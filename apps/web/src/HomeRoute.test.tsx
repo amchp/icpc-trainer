@@ -16,7 +16,6 @@ import { ConnectJudgesPage } from "./ConnectJudgesPage.js";
 import { ConnectedJudgesProvider } from "./ConnectedJudgesContext.js";
 import { CodeforcesConnectJudgePage } from "./CodeforcesConnectJudgePage.js";
 import { AccountPage } from "./AccountPage.js";
-import { PlaygroundPage } from "./PlaygroundPage.js";
 import { ProtectedLayout } from "./ProtectedLayout.js";
 import { QojConnectJudgeTutorialPage } from "./QojConnectJudgeTutorialPage.js";
 import { QojConnectJudgePage } from "./QojConnectJudgePage.js";
@@ -368,14 +367,6 @@ vi.mock("./trpc", () => ({
           };
         })
       }
-    },
-    playground: {
-      run: {
-        mutate: vi.fn(async () => ({
-          ok: true,
-          result: null
-        }))
-      }
     }
   }
 }));
@@ -427,7 +418,6 @@ describe("app shell", () => {
     expect(screen.getByRole("button", { name: "Judges" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /sync/i })).toBeInTheDocument();
     expect(screen.queryByText("Judge sync")).not.toBeInTheDocument();
-    expect(screen.queryByText("API playground")).not.toBeInTheDocument();
   });
 
   it("allows users without a judge to enter normal app paths", async () => {
@@ -826,34 +816,5 @@ describe("app shell", () => {
       })
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("That change conflicts with newer data");
-  });
-
-  it("renders the playground without the shared navbar and with saved credentials only", async () => {
-    renderWithQuery(<PlaygroundPage />);
-
-    expect(await screen.findByText("API playground")).toBeInTheDocument();
-    expect(screen.queryByText("ICPC Trainer")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Provider")).toBeInTheDocument();
-    expect(screen.queryByLabelText("apiKey")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("apiSecret")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("__Host-UOJREMEMBER")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("__Host-UOJSESSID")).not.toBeInTheDocument();
-  });
-
-  it("runs playground calls without sending credential fields", async () => {
-    renderWithQuery(<PlaygroundPage />);
-
-    await waitFor(() => expect(screen.getByText("API playground")).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText("Operation"), { target: { value: "contests" } });
-    fireEvent.click(screen.getByRole("button", { name: /run/i }));
-
-    await waitFor(() =>
-      expect(trpc.playground.run.mutate).toHaveBeenCalledWith({
-        provider: "codeforces",
-        operation: "contests",
-        contestId: "",
-        userHandle: ""
-      })
-    );
   });
 });

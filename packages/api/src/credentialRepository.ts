@@ -3,7 +3,7 @@ import type { DatabaseService } from "@icpc-trainer/db";
 import { JUDGES, USER_TYPES, judgeFromProvider } from "@icpc-trainer/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 
-import type { PlaygroundProvider } from "./playground.js";
+import type { JudgeProvider } from "./judgeProvider.js";
 
 const CODEFORCES_CREDENTIAL_TYPE = "api_credentials";
 export const QOJ_CREDENTIAL_TYPE = "cookie_jar";
@@ -26,7 +26,7 @@ export interface CredentialStatus {
 }
 
 export interface SaveCredentialsInput {
-  readonly provider: PlaygroundProvider;
+  readonly provider: JudgeProvider;
   readonly providerUserKey?: string;
   readonly codeforces?: {
     readonly apiKey?: string;
@@ -37,7 +37,7 @@ export interface SaveCredentialsInput {
   };
 }
 
-const credentialTypeFor = (provider: PlaygroundProvider): string =>
+const credentialTypeFor = (provider: JudgeProvider): string =>
   provider === JUDGES.Codeforces ? CODEFORCES_CREDENTIAL_TYPE : QOJ_CREDENTIAL_TYPE;
 
 const normalizeProviderUserKey = (value: string | undefined): string =>
@@ -123,7 +123,7 @@ const attachTeamUser = async (
 
 export const getLatestCredential = async (
   ctx: CredentialDatabaseContext,
-  provider: PlaygroundProvider,
+  provider: JudgeProvider,
 ): Promise<typeof providerCredentials.$inferSelect | null> => {
   const credential = await ctx.database.db
     .select()
@@ -202,7 +202,7 @@ export const saveEncryptedCredential = async (
 
 export const clearCredentials = async (
   ctx: CredentialDatabaseContext,
-  provider: PlaygroundProvider,
+  provider: JudgeProvider,
 ): Promise<CredentialStatus> => {
   await ctx.database.db
     .delete(providerCredentials)

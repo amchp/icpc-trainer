@@ -415,12 +415,14 @@ test("syncs Codeforces data for drew138 and shows matching problem and contest t
   await runSync(page);
 
   await page.goto("/contests");
-  await expect(page.getByRole("heading", { name: "Contest History" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Contests", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Filter by contest participation" }).click();
+  await page.getByRole("menuitemradio", { name: "Participated", exact: true }).click();
   await expectTableCount(page, expected.contestCount, "contest");
 
   await page.goto("/upsolving");
-  await expect(page.getByRole("heading", { name: "Upsolving" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Problems", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Filter by status" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Solved" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Completed" }).click();
   await expectTableCount(page, expected.problemCount, "problem");
 });

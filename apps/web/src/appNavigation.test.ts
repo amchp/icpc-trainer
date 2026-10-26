@@ -13,13 +13,13 @@ describe("protected navigation", () => {
     expect(groups.map(({ id }) => id)).toEqual(["practice", "learn", "community"]);
     expect(groups.map(({ label }) => label)).toEqual(["Practice", "Learn", "Community"]);
     expect(groups.map((group) => group.items.map(({ to }) => to))).toEqual([
-      [appPaths.findProblems, appPaths.upsolving, appPaths.contestFinder, appPaths.contests],
-      [appPaths.resources, appPaths.animations, appPaths.playground],
+      [appPaths.findProblems, appPaths.contests],
+      [appPaths.resources, appPaths.animations],
       [appPaths.team, appPaths.friends, appPaths.leaderboard]
     ]);
     expect(groups.map((group) => group.items.map(({ label }) => label))).toEqual([
-      ["Find Problems", "Upsolving", "Find a Contest", "Contest History"],
-      ["Guides", "Visualizations", "Playground"],
+      ["Problems", "Contests"],
+      ["Guides", "Visualizations"],
       ["Team", "Friends", "Leaderboard"]
     ]);
     expect(groups.flatMap((group) => group.items).every((item) => item.description.length > 0 && item.description !== item.label)).toBe(true);

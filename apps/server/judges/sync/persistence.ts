@@ -61,7 +61,7 @@ export const getSyncUsers = (
   appUserId: number,
   judge: JUDGES,
   provider: JudgeSyncInput["provider"],
-  role: USER_TYPES = USER_TYPES.Team
+  roles: readonly USER_TYPES[] = [USER_TYPES.Team, USER_TYPES.Friend]
 ): Effect.Effect<ReadonlyArray<SyncUser>, SyncOperationError> =>
   syncEffect({
     provider,
@@ -74,7 +74,7 @@ export const getSyncUsers = (
       .innerJoin(users, eq(users.id, appUserJudgeUsers.userId))
       .where(and(
         eq(appUserJudgeUsers.appUserId, appUserId),
-        eq(appUserJudgeUsers.role, role),
+        inArray(appUserJudgeUsers.role, roles),
         eq(users.judge, judge),
       ))
       .all())

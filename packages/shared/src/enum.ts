@@ -94,20 +94,6 @@ export enum SYNC_ERROR_PHASES {
   Concurrency = "concurrency",
 }
 
-export enum PLAYGROUND_OPERATIONS {
-  Contests = "contests",
-  Contest = "contest",
-  User = "user",
-  Submissions = "submissions",
-}
-
-export type PlaygroundOperation = `${PLAYGROUND_OPERATIONS}`;
-
-export const PLAYGROUND_OPERATION_VALUES = Object.freeze(Object.values(PLAYGROUND_OPERATIONS)) as readonly [
-  PlaygroundOperation,
-  ...PlaygroundOperation[]
-];
-
 export enum JUDGE_RESOURCES {
   Contest = "contest",
   User = "user",

@@ -1,4 +1,4 @@
-import type { PlaygroundProvider } from "@icpc-trainer/api";
+import type { JudgeProvider } from "@icpc-trainer/api";
 import type { ComponentType } from "react";
 
 import { appPaths } from "./appNavigation.js";
@@ -7,7 +7,7 @@ import type { ProviderConnectJudgeFormProps } from "./connectJudgesShared.js";
 import { QojConnectJudgeForm } from "./QojConnectJudgeForm.js";
 
 export interface ConnectJudgeProviderConfig {
-  readonly id: PlaygroundProvider;
+  readonly id: JudgeProvider;
   readonly name: string;
   readonly Form: ComponentType<ProviderConnectJudgeFormProps>;
   readonly tutorialUrl?: string;
@@ -32,5 +32,5 @@ export const connectJudgeProviderById = new Map(
   connectJudgeProviders.map((provider) => [provider.id, provider])
 );
 
-export const isConnectJudgeProvider = (value: string | undefined): value is PlaygroundProvider =>
-  value !== undefined && connectJudgeProviderById.has(value as PlaygroundProvider);
+export const isConnectJudgeProvider = (value: string | undefined): value is JudgeProvider =>
+  value !== undefined && connectJudgeProviderById.has(value as JudgeProvider);

@@ -1,0 +1,293 @@
+import type { ContestFinderRow, UpsolvingContestRow } from "@icpc-trainer/api";
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type Column,
+  type ColumnDef,
+  type OnChangeFn,
+  type SortingState,
+} from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { FilterSelectMenu } from "./FilterSelectMenu.js";
+import { Card } from "./components/ui.js";
+import {
+  combineContests,
+  type CombinedContestRow,
+} from "./combinedTrainingModel.js";
+import { JudgeDisplay, judgeSearchText } from "./JudgeDisplay.js";
+import {
+  JudgeSourceFilterDropdown,
+  defaultJudgeSourceFilters,
+  judgeSourceFor,
+} from "./JudgeSourceFilter.js";
+import { useLocale } from "./i18n/LocaleProvider.js";
+import { compareText, formatNumber } from "./i18n/format.js";
+import { TableFilterBar, FilterField } from "./TableFilterBar.js";
+import type { ContestFilters } from "./trainingFilters.js";
+import { VirtualGridTable } from "./VirtualGridTable.js";
+
+export const defaultContestFilters: ContestFilters = {
+  searchQuery: "",
+  judgeSourceFilters: defaultJudgeSourceFilters,
+  view: "all",
+};
+export function TrainingContestsTable({
+  finder,
+  simulated,
+  filters: controlledFilters,
+  onFiltersChange,
+  partial = false,
+}: {
+  readonly finder: readonly ContestFinderRow[];
+  readonly simulated: readonly UpsolvingContestRow[];
+  readonly filters?: ContestFilters;
+  readonly onFiltersChange?: OnChangeFn<ContestFilters>;
+  readonly partial?: boolean;
+}): React.JSX.Element {
+  const { t } = useTranslation("training");
+  const { t: contestsT } = useTranslation("contests");
+  const { t: finderT } = useTranslation("contestFinder");
+  const { t: commonT } = useTranslation("common");
+  const { locale } = useLocale();
+  const [localFilters, setLocalFilters] = useState(defaultContestFilters);
+  const filters = controlledFilters ?? localFilters;
+  const setFilters = onFiltersChange ?? setLocalFilters;
+  const patch = (next: Partial<ContestFilters>) =>
+    setFilters((current) => ({ ...current, ...next }));
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "friendCount", desc: true },
+  ]);
+  const rows = useMemo(
+    () => combineContests(finder, simulated),
+    [finder, simulated],
+  );
+  const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
+  const filteredRows = useMemo(
+    () =>
+      rows.filter(
+        (row) =>
+          (filters.view === "all" ||
+            row.simulated === (filters.view === "simulated")) &&
+          filters.judgeSourceFilters.includes(judgeSourceFor(row)) &&
+          (search === "" ||
+            [row.name, row.judgeId, judgeSearchText(row.judge), ...row.handles]
+              .join(" ")
+              .toLowerCase()
+              .includes(search)),
+      ),
+    [rows, filters, search],
+  );
+  const columns = useMemo<Array<ColumnDef<CombinedContestRow>>>(
+    () => [
+      {
+        accessorKey: "name",
+        header: contestsT("columns.contest"),
+        sortingFn: (a, b) =>
+          compareText(a.original.name, b.original.name, locale),
+        cell: ({ row }) => (
+          <a
+            href={row.original.link}
+            target="_blank"
+            rel="noreferrer"
+            className="break-words font-medium text-zinc-100 underline-offset-2 transition-colors hover:text-blue-300 hover:underline"
+          >
+            {row.original.name}
+          </a>
+        ),
+      },
+      {
+        accessorKey: "judge",
+        header: contestsT("columns.judge"),
+        cell: ({ row }) => <JudgeDisplay judge={row.original.judge} />,
+      },
+      {
+        accessorKey: "simulated",
+        header: t("status"),
+        cell: ({ row }) => (
+          <span
+            className={`text-xs font-medium ${row.original.simulated ? "text-emerald-300" : "text-zinc-400"}`}
+          >
+            {t(row.original.simulated ? "simulated" : "unsimulated")}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "solvedCount",
+        sortUndefined: "last",
+        accessorFn: (row) => row.solvedCount ?? undefined,
+        header: ({ column }) => (
+          <ContestSort
+            column={column}
+            label={contestsT("columns.solved")}
+            directionLabel={commonT(
+              column.getIsSorted() === "asc"
+                ? "table.ascending"
+                : column.getIsSorted() === "desc"
+                  ? "table.descending"
+                  : "table.unsorted",
+            )}
+          />
+        ),
+        cell: ({ row }) =>
+          row.original.problemCount === null ? (
+            <span className="text-zinc-600">—</span>
+          ) : (
+            <div className="space-y-2">
+              <span className="text-xs tabular-nums">
+                {formatNumber(row.original.solvedCount ?? 0, locale)} /{" "}
+                {formatNumber(row.original.problemCount, locale)}
+              </span>
+              <div className="h-1 overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-emerald-400/70"
+                  style={{
+                    width: `${row.original.problemCount === 0 ? 0 : Math.min(100, ((row.original.solvedCount ?? 0) / row.original.problemCount) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ),
+      },
+      {
+        accessorKey: "friendCount",
+        accessorFn: (row) => row.friendCount ?? undefined,
+        sortUndefined: "last",
+        header: ({ column }) => (
+          <ContestSort
+            column={column}
+            label={finderT("columns.friends")}
+            directionLabel={commonT(
+              column.getIsSorted() === "asc"
+                ? "table.ascending"
+                : column.getIsSorted() === "desc"
+                  ? "table.descending"
+                  : "table.unsorted",
+            )}
+          />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <span className="tabular-nums">
+              {row.original.friendCount === null
+                ? "—"
+                : formatNumber(row.original.friendCount, locale)}
+            </span>
+            {row.original.handles.length > 0 ? (
+              <p className="mt-0.5 truncate text-xs text-zinc-500" title={row.original.handles.join(", ")}>
+                {row.original.handles.join(", ")}
+              </p>
+            ) : null}
+          </div>
+        ),
+      },
+    ],
+    [t, contestsT, finderT, commonT, locale],
+  );
+  const table = useReactTable({
+    data: filteredRows,
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getRowId: (row) => row.key,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+  const visibleRows = table.getRowModel().rows;
+  const resetFilters = () => setFilters(defaultContestFilters);
+  return (
+    <Card className="overflow-hidden">
+      <TableFilterBar
+        searchQuery={filters.searchQuery}
+        onSearchChange={(searchQuery) => patch({ searchQuery })}
+        searchLabel={contestsT("searchLabel")}
+        searchPlaceholder={t("contestSearchPlaceholder")}
+        count={visibleRows.length}
+        itemName={contestsT("contestCount", { count: 1 })}
+        pluralItemName={contestsT("contestCount", { count: 2 })}
+        onReset={resetFilters}
+      >
+        <FilterField label={t("contestScope")} className="w-[13.5rem]">
+          <FilterSelectMenu
+            value={filters.view}
+            triggerLabel={t("filterByContestScope")}
+            menuLabel={t("contestScopeOptions")}
+            options={[
+              { value: "all", label: t("contestScopeAll") },
+              { value: "simulated", label: t("contestScopeParticipated") },
+              { value: "unsimulated", label: t("contestScopeNotParticipated") },
+            ]}
+            onChange={(view) => patch({ view })}
+          />
+        </FilterField>
+        <FilterField label={t("judge")} className="w-44">
+          <JudgeSourceFilterDropdown
+            selectedSources={filters.judgeSourceFilters}
+            onChange={(judgeSourceFilters) => patch({ judgeSourceFilters })}
+          />
+        </FilterField>
+      </TableFilterBar>
+      {visibleRows.length ? (
+        <VirtualGridTable
+          rows={visibleRows}
+          estimateSize={58}
+          getRowKey={(row) => row.id}
+          gridTemplateColumns="2.75rem minmax(16rem, 1fr) 6rem 9rem 7rem minmax(10rem, 20%)"
+          minWidthClassName="min-w-[800px]"
+          headerGroups={table
+            .getHeaderGroups()
+            .map((group) =>
+              group.headers.map((header) =>
+                flexRender(header.column.columnDef.header, header.getContext()),
+              ),
+            )}
+          renderCells={(row) =>
+            row
+              .getVisibleCells()
+              .map((cell) =>
+                flexRender(cell.column.columnDef.cell, cell.getContext()),
+              )
+          }
+        />
+      ) : (
+        <p
+          role="status"
+          className="border-t border-zinc-800 px-5 py-12 text-sm text-zinc-500"
+        >
+          {partial ? t("loading") : contestsT("noMatch")}
+        </p>
+      )}
+    </Card>
+  );
+}
+function ContestSort({
+  column,
+  label,
+  directionLabel,
+}: {
+  readonly column: Column<CombinedContestRow>;
+  readonly label: string;
+  readonly directionLabel: string;
+}): React.JSX.Element {
+  const direction = column.getIsSorted();
+  const Icon =
+    direction === "asc"
+      ? ArrowUp
+      : direction === "desc"
+        ? ArrowDown
+        : ArrowUpDown;
+  return (
+    <button
+      type="button"
+      aria-label={`${label}, ${directionLabel}`}
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm text-[11px] font-medium uppercase tracking-wide text-zinc-500 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      onClick={() => column.toggleSorting(direction !== "desc")}
+    >
+      {label}
+      <Icon className={direction ? "size-3.5 text-blue-300" : "size-3.5"} aria-hidden="true" />
+    </button>
+  );
+}

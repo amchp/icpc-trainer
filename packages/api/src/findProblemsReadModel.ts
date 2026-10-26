@@ -1,10 +1,11 @@
 import { type DatabaseService, schema } from "@icpc-trainer/db";
-import { JUDGES, SUBMISSION_STATUSES, USER_TYPES } from "@icpc-trainer/shared";
+import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, type UpsolvingProblemStatus } from "@icpc-trainer/shared";
 import { and, asc, countDistinct, eq, notExists } from "drizzle-orm";
 
-const { appUserJudgeUsers, contests, problems, problemTags, submissions } = schema;
+const { appUserJudgeUsers, appUserProblemReviews, contests, problems, problemTags, submissions } = schema;
 
 export interface FindProblemRow {
+  readonly status?: UpsolvingProblemStatus;
   readonly contestName: string;
   readonly contestLink: string;
   readonly problemJudgeId: string;
@@ -58,11 +59,16 @@ export const getFindProblemsOverview = async (
       problemLink: problems.link,
       rating: problems.rating,
       solvePercentage: problems.solvePercentage,
-      tag: problemTags.tag
+      tag: problemTags.tag,
+      manualStatus: appUserProblemReviews.status
     })
     .from(problems)
     .innerJoin(contests, eq(contests.id, problems.contestId))
     .leftJoin(problemTags, eq(problemTags.problemId, problems.id))
+    .leftJoin(appUserProblemReviews, and(
+      eq(appUserProblemReviews.problemId, problems.id),
+      eq(appUserProblemReviews.appUserId, appUserId)
+    ))
     .where(eligibility)
     .orderBy(asc(problems.rating), asc(contests.name), asc(problems.judgeId), asc(problemTags.tag))
     .limit(limit ?? -1)
@@ -85,7 +91,21 @@ export const getFindProblemsOverview = async (
     ))
     .groupBy(submissions.problemId)
     .all();
-  const [problemRows, friendSolvedRows] = await Promise.all([problemRowsPromise, friendSolvedRowsPromise]);
+  const teamSubmissionRowsPromise = database.db
+    .select({ problemId: submissions.problemId })
+    .from(submissions)
+    .innerJoin(appUserJudgeUsers, and(
+      eq(appUserJudgeUsers.userId, submissions.userId),
+      eq(appUserJudgeUsers.appUserId, appUserId),
+      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+    ))
+    .where(eq(submissions.judge, JUDGES.Codeforces))
+    .groupBy(submissions.problemId)
+    .all();
+  const [problemRows, friendSolvedRows, teamSubmissionRows] = await Promise.all([
+    problemRowsPromise, friendSolvedRowsPromise, teamSubmissionRowsPromise
+  ]);
+  const attemptedProblemIds = new Set(teamSubmissionRows.map((row) => row.problemId));
   const friendSolvedCountByProblemId = new Map(
     friendSolvedRows.map((row) => [row.problemId, row.friendSolvedCount])
   );
@@ -97,6 +117,7 @@ export const getFindProblemsOverview = async (
     const existing = rowsByProblemId.get(row.problemId);
     if (existing === undefined) {
       rowsByProblemId.set(row.problemId, {
+        status: row.manualStatus ?? (attemptedProblemIds.has(row.problemId) ? "attempted" : "new"),
         contestName: row.contestName,
         contestLink: row.contestLink,
         problemJudgeId: row.problemJudgeId,

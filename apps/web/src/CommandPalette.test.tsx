@@ -61,7 +61,8 @@ describe("CommandPalette", () => {
     const input = screen.getByRole("combobox", { name: "Search pages and guides" });
     fireEvent.change(input, { target: { value: "lead" } });
 
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Leaderboard"]);
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option", { name: "Leaderboard" })).toHaveAccessibleDescription("Rankings by problems solved");
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(navigateMock).toHaveBeenCalledWith({ to: "/leaderboard" });

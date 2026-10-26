@@ -10,7 +10,7 @@ import {
   QOJ_CREDENTIAL_TYPE,
   type CredentialDatabaseContext
 } from "./credentialRepository.js";
-import type { PlaygroundProvider } from "./playground.js";
+import type { JudgeProvider } from "./judgeProvider.js";
 
 export interface StoredCodeforcesCredentials {
   readonly apiKey: string;
@@ -39,7 +39,7 @@ export const getStoredCodeforcesCredentials = async (
   if (!stored) {
     return {
       ok: false,
-      cause: "Connect Codeforces before using the playground."
+      cause: "Connect Codeforces before syncing."
     };
   }
 
@@ -68,7 +68,7 @@ export const getStoredQojCredentials = async (
   if (!stored) {
     return {
       ok: false,
-      cause: "Connect QOJ before using the playground."
+      cause: "Connect QOJ before syncing."
     };
   }
 
@@ -128,7 +128,7 @@ export const getLatestStoredQojCredentials = async (
 
 export const clearStoredCredentials = async (
   ctx: CredentialDatabaseContext,
-  provider: PlaygroundProvider,
+  provider: JudgeProvider,
 ): Promise<void> => {
   await clearCredentials(ctx, provider);
 };

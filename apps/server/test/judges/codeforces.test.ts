@@ -65,7 +65,6 @@ const runWithDatabase = async <A>(
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -622,7 +621,7 @@ describe("Codeforces judge operations", () => {
       runWithDatabase(Effect.flip(getCodeforcesContest("566")))
     ).resolves.toMatchObject({
       _tag: "JudgeCredentialError",
-      cause: "Connect Codeforces before using the playground."
+      cause: "Connect Codeforces before syncing."
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -734,7 +733,7 @@ describe("Codeforces judge operations", () => {
 
     await expect(runWithDatabase(Effect.flip(getCodeforcesUser("x")))).resolves.toMatchObject({
       _tag: "JudgeCredentialError",
-      cause: "Connect Codeforces before using the playground."
+      cause: "Connect Codeforces before syncing."
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });

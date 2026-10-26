@@ -14,7 +14,6 @@ export const appPaths = {
   friends: "/friends",
   judges: "/judges",
   leaderboard: "/leaderboard",
-  playground: "/playground",
   binarySearch: "/resources/binary-search",
   bruteForce: "/resources/brute-force",
   dynamicProgramming: "/resources/dynamic-programming",
@@ -53,7 +52,7 @@ export const isGroupActive = (pathname: string, group: NavGroup): boolean =>
 
 const navItem = (
   t: TFunction<"shell">,
-  key: "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "playground" | "team" | "friends" | "leaderboard",
+  key: "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "team" | "friends" | "leaderboard",
   to: string
 ): NavItem => ({
   to,
@@ -68,8 +67,6 @@ export const protectedNavGroups = (t: TFunction<"shell">): readonly NavGroup[] =
     label: t("groups.practice"),
     items: [
       navItem(t, "findProblems", appPaths.findProblems),
-      navItem(t, "upsolving", appPaths.upsolving),
-      navItem(t, "contestFinder", appPaths.contestFinder),
       navItem(t, "contests", appPaths.contests)
     ]
   },
@@ -79,8 +76,7 @@ export const protectedNavGroups = (t: TFunction<"shell">): readonly NavGroup[] =
     items: [
       // The /resources prefix also covers every guide page beneath it.
       navItem(t, "resources", appPaths.resources),
-      navItem(t, "animations", appPaths.animations),
-      navItem(t, "playground", appPaths.playground)
+      navItem(t, "animations", appPaths.animations)
     ]
   },
   {

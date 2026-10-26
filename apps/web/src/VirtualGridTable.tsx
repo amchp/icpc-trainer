@@ -57,19 +57,19 @@ export function VirtualGridTable<TRow>({
   return (
     <div ref={tableContainerRef} className="overflow-x-auto border-t border-zinc-800">
       <div role="table" className={cn(minWidthClassName, "text-sm")}>
-        <div role="rowgroup" className="sticky top-0 z-10 bg-zinc-950">
+        <div role="rowgroup" className="sticky top-0 z-10 bg-zinc-900">
           {headerGroups.map((headers, headerGroupIndex) => (
             <div
               key={headerGroupIndex}
               role="row"
-              className="grid border-b border-zinc-800"
+              className="grid items-center border-b border-zinc-800"
               style={{ gridTemplateColumns }}
             >
               {showRowNumbers ? (
                 <div
                   role="columnheader"
                   aria-label={t("table.position")}
-                  className="px-3 py-3 text-left align-middle text-xs font-medium text-zinc-500"
+                  className="px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-wide text-zinc-500"
                 >
                   #
                 </div>
@@ -78,7 +78,7 @@ export function VirtualGridTable<TRow>({
                 <div
                   key={headerIndex}
                   role="columnheader"
-                  className="px-3 py-3 text-left align-middle text-xs font-medium text-zinc-500"
+                  className="px-3 py-2.5 text-left text-[11px] font-medium uppercase tracking-wide text-zinc-500"
                 >
                   {header}
                 </div>
@@ -108,7 +108,7 @@ export function VirtualGridTable<TRow>({
                 }}
                 data-index={virtualRow.index}
                 role="row"
-                className="absolute left-0 top-0 grid w-full border-b border-zinc-800 transition-colors hover:bg-zinc-900/60"
+                className="absolute left-0 top-0 grid w-full items-center border-b border-zinc-800/70 transition-colors hover:bg-zinc-900/50"
                 style={{
                   gridTemplateColumns,
                   transform: `translateY(${virtualRow.start - scrollMargin}px)`
@@ -118,7 +118,7 @@ export function VirtualGridTable<TRow>({
                   <div
                     role="cell"
                     aria-label={t("table.positionNumber", { number: virtualRow.index + 1 })}
-                    className="px-3 py-3 align-middle font-mono text-xs tabular-nums text-zinc-500"
+                    className="px-3 py-3 font-mono text-xs tabular-nums text-zinc-600"
                   >
                     {virtualRow.index + 1}
                   </div>
@@ -127,7 +127,7 @@ export function VirtualGridTable<TRow>({
                   <div
                     key={cellIndex}
                     role="cell"
-                    className="px-3 py-3 align-middle text-zinc-300"
+                    className="min-w-0 px-3 py-3 text-zinc-300"
                   >
                     {cell}
                   </div>

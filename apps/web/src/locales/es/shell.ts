@@ -1,25 +1,23 @@
 export const shell = {
   nav: {
-    findProblems: "Buscar problemas",
+    findProblems: "Problemas",
     upsolving: "Upsolving",
-    contests: "Historial de concursos",
+    contests: "Contests",
     contestFinder: "Buscar un concurso",
     resources: "Guías",
     animations: "Visualizaciones",
-    playground: "Playground",
     team: "Equipo",
     friends: "Amigos",
     judges: "Jueces",
     leaderboard: "Clasificación"
   },
   navDescriptions: {
-    findProblems: "Problemas acordes al nivel de tu equipo",
+    findProblems: "Descubre problemas y continúa con el upsolving",
     upsolving: "Termina problemas de concursos que ya hiciste",
-    contestFinder: "Concursos que tus amigos no han resuelto",
-    contests: "Todos los concursos que tu equipo simuló",
+    contestFinder: "Encuentra concursos que no has hecho",
+    contests: "Busca contests y revisa el progreso de tu equipo",
     resources: "Ruta paso a paso de los temas clave",
     animations: "Recorridos interactivos de algoritmos",
-    playground: "Ejecuta código contra un juez",
     team: "Administra a tu equipo",
     friends: "Personas cuyos concursos guían tus elecciones",
     leaderboard: "Clasificación por problemas resueltos"
@@ -56,7 +54,9 @@ export const shell = {
     accountGroup: "Cuenta",
     navigateHint: "para moverte",
     selectHint: "para abrir",
-    closeHint: "para cerrar"
+    closeHint: "para cerrar",
+    guideStep: "Guía {{step}} de {{total}}",
+    judgesDescription: "Conecta tus cuentas de Codeforces y QOJ"
   },
   preparingSession: "Preparando tu sesión...",
   loadingAccount: "Cargando tu cuenta...",

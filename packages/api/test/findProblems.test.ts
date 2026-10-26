@@ -196,7 +196,6 @@ describe("find problems router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -210,6 +209,7 @@ describe("find problems router", () => {
 
     expect(overview.rows.map((row) => row.problemJudgeId)).toEqual(["100A", "100B"]);
     expect(overview.rows.find((row) => row.problemJudgeId === "100A")).toEqual(expect.objectContaining({
+      status: "attempted",
       tags: [],
       rating: 800,
       solvePercentage: 80,

@@ -1,7 +1,8 @@
-import { FindProblemsPage } from "./FindProblemsPage.js";
-import { findProblemsFilterUrlConfig, useUrlTableFilters } from "./urlTableFilters.js";
+import { ProblemsPage } from "./ProblemsPage.js";
+import { problemFilterUrlConfig } from "./trainingFilters.js";
+import { useUrlTableFilters } from "./urlTableFilters.js";
 
 export function FindProblemsRoute(): React.JSX.Element {
-  const [filters, onFiltersChange] = useUrlTableFilters(findProblemsFilterUrlConfig);
-  return <FindProblemsPage filters={filters} onFiltersChange={onFiltersChange} />;
+  const [filters, onFiltersChange] = useUrlTableFilters(problemFilterUrlConfig);
+  return <ProblemsPage filters={filters} onFiltersChange={onFiltersChange} />;
 }

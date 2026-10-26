@@ -1,7 +1,7 @@
 import { APP_LOCALES, APP_NAME } from "@icpc-trainer/shared";
 import { UserButton, useAuth } from "@clerk/clerk-react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Gavel, Languages, Search } from "lucide-react";
+import { Gavel, Search } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,6 +9,7 @@ import { PublicHeader } from "./PublicHeader.js";
 
 import { appPaths, protectedNavGroups, type NavGroupId } from "./appNavigation.js";
 import { CommandPalette, isMacPlatform, useCommandPaletteShortcut } from "./CommandPalette.js";
+import { LocaleFlag } from "./i18n/LocaleFlag.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { MobileTabBar } from "./MobileTabBar.js";
 import { NavGroupMenu } from "./NavGroupMenu.js";
@@ -32,6 +33,7 @@ function AuthenticatedHeader(): React.JSX.Element {
   }, []);
   useCommandPaletteShortcut(openPalette);
   const groups = protectedNavGroups(t);
+  const nextLocale = locale === APP_LOCALES.Spanish ? APP_LOCALES.English : APP_LOCALES.Spanish;
 
   return (
     <>
@@ -58,12 +60,12 @@ function AuthenticatedHeader(): React.JSX.Element {
             <button
               type="button"
               aria-label={t("palette.open")}
-              className="hidden h-8 items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950 pl-3 pr-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 lg:inline-flex"
+              className="hidden h-8 w-56 shrink-0 items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 text-xs text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 lg:inline-flex"
               onClick={openPalette}
             >
               <Search className="size-3.5" aria-hidden="true" />
-              <span className="pr-4 text-xs">{t("palette.open")}</span>
-              <kbd className="rounded-full border border-zinc-700 bg-zinc-900 px-1.5 py-px font-mono text-[10px] text-zinc-400">
+              <span className="min-w-0 flex-1 truncate text-left text-xs">{t("palette.open")}</span>
+              <kbd className="shrink-0 whitespace-nowrap font-sans text-[11px] tracking-wide text-zinc-500">
                 {isMacPlatform() ? "⌘K" : "Ctrl K"}
               </kbd>
             </button>
@@ -77,8 +79,8 @@ function AuthenticatedHeader(): React.JSX.Element {
                 />
                 <UserButton.Action
                   label={t("userMenu.switchLanguage")}
-                  labelIcon={<Languages className="size-4" />}
-                  onClick={() => selectLocale(locale === APP_LOCALES.Spanish ? APP_LOCALES.English : APP_LOCALES.Spanish)}
+                  labelIcon={<LocaleFlag locale={nextLocale} />}
+                  onClick={() => selectLocale(nextLocale)}
                 />
               </UserButton.MenuItems>
             </UserButton>

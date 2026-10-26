@@ -19,7 +19,7 @@ import { appUserFromConnectionParams, appUserFromHttpRequest } from "./auth.js";
 import { createFriendSubmissionSyncService } from "./friendSubmissionSync.js";
 import { runContestFinderCatalogSyncJob } from "./contestFinderCatalogSync.js";
 import { createAsyncEventHub } from "./asyncEventHub.js";
-import { createJudgeCredentialValidation, createJudgePlayground } from "./playground.js";
+import { createJudgeCredentialValidation } from "./judgeCredentialValidation.js";
 import { getPostHog } from "./posthog.js";
 import type { Analytics } from "@icpc-trainer/api";
 
@@ -97,7 +97,6 @@ export const startServer = (
       qoj: makeQojJudge(database)
     };
     const judges = {
-      ...createJudgePlayground(database),
       ...createJudgeCredentialValidation(database),
       ...createJudgeSyncService(judgeRegistry, database),
       ...createFriendSubmissionSyncService(database, judgeRegistry)

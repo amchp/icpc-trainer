@@ -38,12 +38,43 @@ const seed = (judge = JUDGES.Codeforces) => Effect.gen(function* () {
   }))).run());
   const callerFor = (owner: typeof appUser | undefined) => appRouter.createCaller({
     database, appUser: owner,
-    judges: { run: async (input) => ({ ok: true as const, result: input }), validateCredentials: async () => undefined }
   });
   return { database, appUser, otherAppUser, user, problems, now, callerFor };
 });
 
 describe("manual Upsolving status", () => {
+  it.each(["review_later", "in_progress"] as const)("saves private %s on catalog problems without a simulated contest", async (manualStatus) => {
+    const program = Effect.gen(function* () {
+      const { database, appUser, otherAppUser, user, problems, now, callerFor } = yield* seed();
+      yield* Effect.promise(() => database.db.delete(schema.userContestStates).run());
+      const problem = problems.find((row) => row.judgeId === "100C")!;
+      const caller = callerFor(appUser);
+      const otherCaller = callerFor(otherAppUser);
+      const input = { judge: JUDGES.Codeforces, problemJudgeId: problem.judgeId };
+      const catalogStatus = async (client = caller) => (await client.findProblems.overview()).rows.find((row) => row.problemJudgeId === problem.judgeId)?.status;
+      yield* Effect.promise(() => caller.upsolving.setProblemStatus({ ...input, status: manualStatus }));
+      expect(yield* Effect.promise(() => catalogStatus())).toBe(manualStatus);
+      expect(yield* Effect.promise(() => catalogStatus(otherCaller))).toBe("new");
+      expect((yield* Effect.promise(() => caller.upsolving.overview())).rows).toHaveLength(0);
+      yield* Effect.promise(() => database.db.insert(schema.submissions).values({
+        judgeId: "catalog-wa", judge: JUDGES.Codeforces, problemId: problem.id, userId: user.id,
+        status: SUBMISSION_STATUSES.WA, submittedAt: now, createdAt: now, updatedAt: now
+      }).run());
+      expect(yield* Effect.promise(() => catalogStatus())).toBe(manualStatus);
+      yield* Effect.promise(() => caller.upsolving.setProblemStatus({ ...input, status: null }));
+      expect(yield* Effect.promise(() => catalogStatus())).toBe("attempted");
+      const noTeamUser = yield* Effect.promise(() => createTestAppUser(database, "no_team"));
+      yield* Effect.promise(() => callerFor(noTeamUser).upsolving.setProblemStatus({ ...input, status: manualStatus }));
+      expect(yield* Effect.promise(() => catalogStatus(callerFor(noTeamUser)))).toBe(manualStatus);
+      yield* Effect.promise(() => database.db.insert(schema.submissions).values({
+        judgeId: "catalog-ac", judge: JUDGES.Codeforces, problemId: problem.id, userId: user.id,
+        status: SUBMISSION_STATUSES.AC, submittedAt: now, createdAt: now, updatedAt: now
+      }).run());
+      expect(yield* Effect.promise(() => catalogStatus())).toBeUndefined();
+      yield* Effect.promise(() => expect(caller.upsolving.setProblemStatus({ ...input, status: manualStatus })).rejects.toMatchObject({ code: "BAD_REQUEST" }));
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
+  });
   it.each([
     [JUDGES.Codeforces, "review_later"], [JUDGES.Codeforces, "in_progress"],
     [JUDGES.Qoj, "review_later"], [JUDGES.Qoj, "in_progress"]
@@ -105,14 +136,14 @@ describe("manual Upsolving status", () => {
     await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
   });
 
-  it("requires sign-in, a simulated Team Contest and a valid manual status", async () => {
+  it("requires sign-in, catalog or simulated Team access and a valid manual status", async () => {
     const program = Effect.gen(function* () {
-      const { database, appUser, callerFor } = yield* seed();
+      const { database, appUser, callerFor } = yield* seed(JUDGES.Qoj);
       const outsider = yield* Effect.promise(() => createTestAppUser(database, "outsider"));
-      const input = { judge: JUDGES.Codeforces, problemJudgeId: "100A", status: "in_progress" as const };
+      const input = { judge: JUDGES.Qoj, problemJudgeId: "100A", status: "in_progress" as const };
       yield* Effect.promise(() => expect(callerFor(undefined).upsolving.setProblemStatus(input)).rejects.toMatchObject({ code: "UNAUTHORIZED" }));
       yield* Effect.promise(() => expect(callerFor(outsider).upsolving.setProblemStatus(input)).rejects.toMatchObject({ code: "NOT_FOUND" }));
-      yield* Effect.promise(() => expect(callerFor(appUser).upsolving.setProblemStatus({ ...input, judge: JUDGES.Qoj })).rejects.toMatchObject({ code: "NOT_FOUND" }));
+      yield* Effect.promise(() => expect(callerFor(appUser).upsolving.setProblemStatus({ ...input, judge: JUDGES.Codeforces })).rejects.toMatchObject({ code: "NOT_FOUND" }));
       yield* Effect.promise(() => expect(callerFor(appUser).upsolving.setProblemStatus({ ...input, problemJudgeId: "missing" })).rejects.toMatchObject({ code: "NOT_FOUND" }));
       yield* Effect.promise(() => expect(callerFor(appUser).upsolving.setProblemStatus({ ...input, status: "solved" as never })).rejects.toMatchObject({ code: "BAD_REQUEST" }));
       expect(yield* Effect.promise(() => database.db.select().from(schema.appUserProblemReviews).all())).toHaveLength(0);

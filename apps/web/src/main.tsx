@@ -101,6 +101,15 @@ const clerkAppearance = {
     },
     userButtonPopoverActionButtonText: {
       color: "#f4f4f5"
+    },
+    // Custom menu items default to Clerk's muted secondary text; match the built-in actions.
+    userButtonPopoverCustomItemButton: {
+      color: "#f4f4f5",
+      opacity: 1
+    },
+    userButtonPopoverCustomItemButtonIconBox: {
+      color: "#f4f4f5",
+      opacity: 1
     }
   }
 } as const;

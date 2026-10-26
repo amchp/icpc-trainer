@@ -139,7 +139,6 @@ describe("QOJ judge HTML fixtures", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -172,7 +171,6 @@ describe("QOJ judge HTML fixtures", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });

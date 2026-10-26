@@ -3,6 +3,7 @@ import { createAsyncEventHub, type AsyncEventHub } from "./asyncEventHub.js";
 export interface ObservableProviderJob<State> {
   running: boolean;
   latest: State;
+  rerun?: () => void;
   readonly hub: AsyncEventHub<State>;
 }
 
@@ -32,9 +33,16 @@ export const startObservableProviderJob = <State>(
   onError?: (
     error: unknown,
     publish: PublishProviderJobState<State>
-  ) => void | Promise<void>
+  ) => void | Promise<void>,
+  queueWhileRunning = false
 ): boolean => {
   if (job.running) {
+    if (queueWhileRunning) {
+      // Coalesce new requests into one follow-up run using the latest callback.
+      job.rerun = () => {
+        startObservableProviderJob(job, initialRunningState, run, onError, queueWhileRunning);
+      };
+    }
     return false;
   }
 
@@ -47,6 +55,9 @@ export const startObservableProviderJob = <State>(
     .catch((error: unknown) => onError?.(error, publish))
     .finally(() => {
       job.running = false;
+      const rerun = job.rerun;
+      job.rerun = undefined;
+      rerun?.();
     });
 
   return true;
@@ -76,7 +87,8 @@ export interface ObservableProviderJobRegistry<Provider extends string, Event, S
 export const createObservableProviderJobRegistry = <Provider extends string, Event, State>(
   providers: readonly Provider[],
   initialState: (provider: Provider) => State,
-  reduce: (current: State, event: Event) => State
+  reduce: (current: State, event: Event) => State,
+  options: { readonly queueWhileRunning?: boolean } = {}
 ): ObservableProviderJobRegistry<Provider, Event, State> => {
   const jobs = Object.fromEntries(
     providers.map((provider) => [
@@ -108,7 +120,8 @@ export const createObservableProviderJobRegistry = <Provider extends string, Eve
           : async (error) => {
               const publish = (event: Event): void => publishEvent(job, event);
               await onError(error, publish);
-            }
+            },
+        options.queueWhileRunning
       );
     },
     observe: (provider) => observeProviderJob(jobFor(provider))

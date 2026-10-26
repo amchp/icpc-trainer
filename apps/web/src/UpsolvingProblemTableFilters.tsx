@@ -56,7 +56,7 @@ export function UpsolvingProblemTableFilters({
   );
 }
 
-function StatusFilterDropdown({
+export function StatusFilterDropdown({
   values,
   onChange
 }: {

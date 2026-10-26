@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -110,12 +110,10 @@ describe("AppHeader", () => {
     const practice = screen.getByRole("menu", { name: "Practice" });
     expect(within(practice).getAllByRole("menuitem").map((item) => item.getAttribute("href"))).toEqual([
       "/find-problems",
-      "/upsolving",
-      "/contest-finder",
       "/contests"
     ]);
     expect(within(practice).queryByText(/waiting/)).not.toBeInTheDocument();
-    expect(within(practice).getByRole("menuitem", { name: /Find Problems/ })).toHaveAttribute("aria-current", "page");
+    expect(within(practice).getByRole("menuitem", { name: /Problems/ })).toHaveAttribute("aria-current", "page");
 
     fireEvent.click(within(nav).getByRole("button", { name: "Learn" }));
     expect(screen.queryByRole("menu", { name: "Practice" })).not.toBeInTheDocument();
@@ -123,6 +121,40 @@ describe("AppHeader", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("opens group menus on mouse hover and pins them on click", () => {
+    vi.useFakeTimers();
+    try {
+      render(<AppHeader />);
+      const trigger = within(primaryNavigation()).getByRole("button", { name: "Practice" });
+      const wrapper = trigger.parentElement as HTMLElement;
+
+      fireEvent.pointerEnter(wrapper, { pointerType: "mouse" });
+      expect(screen.getByRole("menu", { name: "Practice" })).toBeInTheDocument();
+
+      fireEvent.pointerLeave(wrapper, { pointerType: "mouse" });
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      fireEvent.pointerEnter(wrapper, { pointerType: "mouse" });
+      fireEvent.click(trigger);
+      fireEvent.pointerLeave(wrapper, { pointerType: "mouse" });
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.getByRole("menu", { name: "Practice" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores touch hover so taps still toggle menus", () => {
+    render(<AppHeader />);
+    const trigger = within(primaryNavigation()).getByRole("button", { name: "Practice" });
+
+    fireEvent.pointerEnter(trigger.parentElement as HTMLElement, { pointerType: "touch" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu", { name: "Practice" })).toBeInTheDocument();
   });
 
   it("highlights the Learn group on nested guide pages", () => {

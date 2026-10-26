@@ -11,7 +11,7 @@ export const findProblems = {
   minRating: "Rating mínimo",
   maxRating: "Rating máximo",
   random: "Aleatorio",
-  allTags: "Todas las etiquetas",
+  allTags: "Todas",
   selectedTags: "{{count}} etiquetas",
   filterByTag: "Filtrar por etiqueta",
   tagOptions: "Opciones de etiquetas",

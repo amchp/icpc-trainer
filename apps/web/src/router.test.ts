@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { router } from "./router.js";
 
 describe("router", () => {
+  it("preserves legacy problem and contest URLs as filtered combined views", async () => {
+    await router.navigate({ to: "/upsolving", search: { q: "regional", status: "in_progress", judges: "qoj" } });
+    expect(router.state.location.pathname).toBe("/find-problems");
+    expect(router.state.location.search).toMatchObject({ view: "upsolving", q: "regional", status: "in_progress", judges: "qoj" });
+    await router.navigate({ to: "/contest-finder", search: { q: "alice", judges: "qoj" } });
+    expect(router.state.location.pathname).toBe("/contests");
+    expect(router.state.location.search).toMatchObject({ view: "unsimulated", q: "alice", judges: "qoj" });
+  });
   it("routes animation workspaces outside the judge-connection layout and preserves search", async () => {
     await router.navigate({ to: "/animations/$groupId", params: { groupId: "permutations" }, search: { q: "recursive", topic: "brute-force" } });
     expect(router.state.location.pathname).toBe("/animations/permutations");

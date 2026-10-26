@@ -1,4 +1,4 @@
-import type { PlaygroundProvider } from "@icpc-trainer/api";
+import type { JudgeProvider } from "@icpc-trainer/api";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,7 @@ import { connectJudgeProviderById } from "./connectJudgeProviders.js";
 export function ConnectJudgeProviderPage({
   provider
 }: {
-  readonly provider: PlaygroundProvider;
+  readonly provider: JudgeProvider;
 }): React.JSX.Element {
   const { t } = useTranslation("judges");
   const navigate = useNavigate();

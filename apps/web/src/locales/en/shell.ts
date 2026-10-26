@@ -1,25 +1,23 @@
 export const shell = {
   nav: {
-    findProblems: "Find Problems",
+    findProblems: "Problems",
     upsolving: "Upsolving",
-    contests: "Contest History",
+    contests: "Contests",
     contestFinder: "Find a Contest",
     resources: "Guides",
     animations: "Visualizations",
-    playground: "Playground",
     team: "Team",
     friends: "Friends",
     judges: "Judges",
     leaderboard: "Leaderboard"
   },
   navDescriptions: {
-    findProblems: "Problems matched to your team's level",
+    findProblems: "Discover problems and continue upsolving",
     upsolving: "Finish problems from contests you've done",
-    contestFinder: "Contests your friends haven't spoiled",
-    contests: "Every contest your team has simulated",
+    contestFinder: "Find contests you haven't done",
+    contests: "Find contests and review your team’s progress",
     resources: "Step-by-step roadmap of core topics",
     animations: "Interactive algorithm walkthroughs",
-    playground: "Run code against a judge",
     team: "Manage your team roster",
     friends: "People whose contests guide your picks",
     leaderboard: "Rankings by problems solved"
@@ -56,7 +54,9 @@ export const shell = {
     accountGroup: "Account",
     navigateHint: "to navigate",
     selectHint: "to open",
-    closeHint: "to close"
+    closeHint: "to close",
+    guideStep: "Guide {{step}} of {{total}}",
+    judgesDescription: "Connect Codeforces and QOJ accounts"
   },
   preparingSession: "Preparing your session...",
   loadingAccount: "Loading your account...",

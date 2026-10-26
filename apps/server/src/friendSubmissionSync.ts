@@ -97,7 +97,8 @@ export const createFriendSubmissionSyncService = (
     (key) => emptyFriendSubmissionSyncState(key.includes(":")
       ? key.split(":")[1] as Provider
       : key as Provider),
-    applyFriendSubmissionSyncEventToState
+    applyFriendSubmissionSyncEventToState,
+    { queueWhileRunning: true }
   );
   const jobKey = (appUserId: number, provider: Provider): string => `${appUserId}:${provider}`;
 

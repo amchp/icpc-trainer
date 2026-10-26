@@ -1,7 +1,7 @@
 import type { FriendSubmissionSyncInput } from "@icpc-trainer/api";
 import { JUDGE_PROVIDERS, JUDGES, LOCALIZED_MESSAGE_CODES, RUN_STATUSES } from "@icpc-trainer/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 
 import { type FriendSubmissionSyncState } from "./FriendSubmissionSyncPanel.js";
 import { localizedErrorMessage, localizedMessageText } from "./i18n/localizedMessage.js";
@@ -31,11 +31,28 @@ const emptySyncStates = (): Record<FriendSubmissionSyncProvider, FriendSubmissio
   qoj: emptySyncState(JUDGES.Qoj)
 });
 
-export function useFriendSubmissionSync(): {
+interface FriendSubmissionSyncContextValue {
   readonly states: readonly FriendSubmissionSyncState[];
   readonly syncing: boolean;
   readonly syncFriendSubmissions: () => Promise<void>;
-} {
+}
+
+const FriendSubmissionSyncContext = createContext<FriendSubmissionSyncContextValue | null>(null);
+
+export function FriendSubmissionSyncProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  const value = useFriendSubmissionSyncState();
+  return <FriendSubmissionSyncContext.Provider value={value}>{children}</FriendSubmissionSyncContext.Provider>;
+}
+
+export function useFriendSubmissionSync(): FriendSubmissionSyncContextValue {
+  const context = useContext(FriendSubmissionSyncContext);
+  if (context === null) {
+    throw new Error("useFriendSubmissionSync must be used inside FriendSubmissionSyncProvider.");
+  }
+  return context;
+}
+
+function useFriendSubmissionSyncState(): FriendSubmissionSyncContextValue {
   const toaster = useToaster();
   const queryClient = useQueryClient();
   const [syncStates, setSyncStates] = useState<Record<FriendSubmissionSyncProvider, FriendSubmissionSyncState>>(

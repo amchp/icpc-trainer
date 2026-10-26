@@ -152,7 +152,6 @@ describe("contest finder router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined,
           startFriendSubmissionSync: async () => undefined,
           observeFriendSubmissionSync: async function* (input) {

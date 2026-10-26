@@ -42,7 +42,8 @@ export const createFriendsRouter = (t: TrpcInstance) =>
     roster: t.procedure.input(listInputSchema).query(({ ctx, input }) => getUserRoster(ctx.database, requireAppUser(ctx.appUser).id, USER_TYPES.Friend, input?.limit)),
     add: t.procedure.input(addFriendInputSchema).mutation(({ ctx, input }) => {
       const appUser = requireAppUser(ctx.appUser);
-      return addUserToRoster(ctx.database, appUser.id, USER_TYPES.Friend, input, "friend").then((result) => {
+      return addUserToRoster(ctx.database, appUser.id, USER_TYPES.Friend, input, "friend").then(async (result) => {
+        await ctx.judges.startFriendSubmissionSync?.({ appUserId: appUser.id });
         ctx.analytics?.capture({
           distinctId: appUser.clerkUserId,
           event: "friend_added",

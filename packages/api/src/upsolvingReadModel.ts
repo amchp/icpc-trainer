@@ -8,12 +8,13 @@ import {
 } from "@icpc-trainer/shared";
 import { and, asc, avg, count, countDistinct, desc, eq, sum } from "drizzle-orm";
 
-const { contests, problems, submissions } = schema;
+const { contests, problems, problemTags, submissions } = schema;
 const { appUserJudgeUsers, appUserProblemReviews, userContestStates } = schema;
 
 export type { UpsolvingProblemStatus };
 
 export interface UpsolvingProblemRow {
+  readonly tags?: readonly string[];
   readonly contestName: string;
   readonly judge: JudgeProvider;
   readonly problemJudgeId: string;
@@ -139,6 +140,27 @@ export const getUpsolvingOverview = async (
     .all();
   const manualStatusByProblemId = new Map(savedReviews.map((row) => [row.problemId, row.status]));
 
+  const tagRows = problemRows.length === 0 ? [] : await database.db
+    .select({ problemId: problemTags.problemId, tag: problemTags.tag })
+    .from(problemTags)
+    .innerJoin(problems, eq(problems.id, problemTags.problemId))
+    .innerJoin(userContestStates, eq(userContestStates.contestId, problems.contestId))
+    .innerJoin(appUserJudgeUsers, and(
+      eq(appUserJudgeUsers.userId, userContestStates.userId),
+      eq(appUserJudgeUsers.appUserId, appUserId),
+      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+    ))
+    .where(eq(userContestStates.simulated, true))
+    .groupBy(problemTags.problemId, problemTags.tag)
+    .orderBy(asc(problemTags.tag))
+    .all();
+  const tagsByProblemId = new Map<number, string[]>();
+  for (const row of tagRows) {
+    const tags = tagsByProblemId.get(row.problemId) ?? [];
+    tags.push(row.tag);
+    tagsByProblemId.set(row.problemId, tags);
+  }
+
   const rows = problemRows.map<UpsolvingProblemRow>((row) => {
     const submissionState = submissionStateByProblemId.get(row.problemId);
     const submissionCount = submissionState?.submissionCount ?? 0;
@@ -151,6 +173,7 @@ export const getUpsolvingOverview = async (
           : UPSOLVING_PROBLEM_STATUSES.New);
 
     return {
+      tags: tagsByProblemId.get(row.problemId) ?? [],
       contestName: row.contestName,
       judge: row.judge,
       problemJudgeId: row.problemJudgeId,

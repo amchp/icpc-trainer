@@ -1,10 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, CornerDownLeft, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, Gavel, Search, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { appPaths, learningGuides, protectedNavGroups } from "./appNavigation.js";
 import { cn } from "./lib.js";
+import { navIcons } from "./NavGroupMenu.js";
 
 export interface PaletteEntry {
   readonly id: string;
@@ -12,6 +13,10 @@ export interface PaletteEntry {
   readonly group: string;
   readonly to: string;
   readonly keywords: string;
+  readonly description?: string;
+  readonly icon?: LucideIcon;
+  /** Roadmap position, shown instead of an icon for guides. */
+  readonly step?: number;
 }
 
 export const filterPaletteEntries = (entries: readonly PaletteEntry[], query: string): PaletteEntry[] => {
@@ -54,16 +59,28 @@ function usePaletteEntries(): readonly PaletteEntry[] {
       label: item.label,
       group: group.label,
       to: item.to,
-      keywords: item.description
+      keywords: item.description,
+      description: item.description,
+      icon: navIcons[item.to]
     }))),
-    ...learningGuides.map((guide) => ({
+    ...learningGuides.map((guide, index) => ({
       id: guide.to,
       label: resources(guide.labelKey),
       group: t("palette.guidesGroup"),
       to: guide.to,
-      keywords: guide.id.replaceAll("-", " ")
+      keywords: guide.id.replaceAll("-", " "),
+      description: t("palette.guideStep", { step: index + 1, total: learningGuides.length }),
+      step: index + 1
     })),
-    { id: appPaths.judges, label: t("userMenu.judges"), group: t("palette.accountGroup"), to: appPaths.judges, keywords: "codeforces qoj" }
+    {
+      id: appPaths.judges,
+      label: t("userMenu.judges"),
+      group: t("palette.accountGroup"),
+      to: appPaths.judges,
+      keywords: "codeforces qoj",
+      description: t("palette.judgesDescription"),
+      icon: Gavel
+    }
   ], [resources, t]);
 }
 
@@ -127,7 +144,7 @@ export function CommandPalette({
     <dialog
       ref={dialogRef}
       aria-label={t("palette.label")}
-      className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] text-sm overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-950 p-0 text-zinc-100 shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop:bg-black/70"
+      className="mx-auto mt-[12vh] w-[min(40rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 p-0 text-sm text-zinc-100 shadow-[0_32px_96px_rgba(0,0,0,0.7)] ring-1 ring-white/5 backdrop:bg-black/60 backdrop:backdrop-blur-sm"
       onClose={() => onOpenChange(false)}
       onCancel={(event) => {
         event.preventDefault();
@@ -140,8 +157,8 @@ export function CommandPalette({
     >
       {open ? (
         <>
-          <div className="flex items-center gap-3 border-b border-zinc-800 px-4">
-            <Search className="size-4 shrink-0 text-zinc-500" aria-hidden="true" />
+          <div className="flex items-center gap-3 border-b border-zinc-800 px-5">
+            <Search className="size-[18px] shrink-0 text-zinc-500" aria-hidden="true" />
             <input
               ref={inputRef}
               role="combobox"
@@ -153,19 +170,22 @@ export function CommandPalette({
               placeholder={t("palette.placeholder")}
               value={query}
               autoFocus
-              className="h-12 w-full bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
+              className="h-14 w-full bg-transparent text-base text-zinc-100 outline-none placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:hidden"
               onChange={(event) => {
                 setQuery(event.target.value);
                 setActiveIndex(0);
               }}
               onKeyDown={onKeyDown}
             />
-            <kbd className="hidden shrink-0 rounded border border-zinc-700 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 sm:inline">Esc</kbd>
+            <kbd className="hidden shrink-0 rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 sm:inline">Esc</kbd>
           </div>
 
-          <ul id={listId} role="listbox" aria-label={t("palette.label")} className="max-h-[min(60vh,24rem)] overflow-y-auto p-1.5">
+          <ul id={listId} role="listbox" aria-label={t("palette.label")} className="max-h-[min(60vh,28rem)] overflow-y-auto overscroll-contain p-2">
             {results.length === 0 ? (
-              <li role="presentation" className="px-3 py-8 text-center text-sm text-zinc-500">{t("palette.empty")}</li>
+              <li role="presentation" className="flex flex-col items-center gap-2 px-3 py-12 text-center text-sm text-zinc-500">
+                <Search className="size-5 text-zinc-700" aria-hidden="true" />
+                {t("palette.empty")}
+              </li>
             ) : null}
             {results.map((entry, index) => {
               const showHeading = entry.group !== previousGroup;
@@ -174,7 +194,7 @@ export function CommandPalette({
               return (
                 <li key={entry.id} role="presentation">
                   {showHeading ? (
-                    <div role="presentation" className="px-3 pb-1 pt-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                    <div role="presentation" className="px-3 pb-1.5 pt-3 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500 first:pt-1.5">
                       {entry.group}
                     </div>
                   ) : null}
@@ -182,22 +202,33 @@ export function CommandPalette({
                     id={optionId(entry)}
                     role="option"
                     aria-selected={active}
+                    aria-labelledby={`${optionId(entry)}-label`}
+                    aria-describedby={entry.description ? `${optionId(entry)}-description` : undefined}
                     className={cn(
-                      "flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm",
-                      active ? "bg-zinc-800/80 text-zinc-50" : "text-zinc-300"
+                      "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 transition-colors",
+                      active ? "bg-zinc-900 text-zinc-50" : "text-zinc-300"
                     )}
                     onMouseMove={() => setActiveIndex(index)}
                     onClick={() => select(entry)}
                   >
-                    <span className="truncate">{entry.label}</span>
-                    {active ? <CornerDownLeft className="size-3.5 shrink-0 text-zinc-500" aria-hidden="true" /> : null}
+                    <PaletteEntryIcon entry={entry} active={active} />
+                    <span className="min-w-0 flex-1">
+                      <span id={`${optionId(entry)}-label`} className={cn("block truncate text-sm font-medium", active ? "text-zinc-50" : "text-zinc-200")}>{entry.label}</span>
+                      {entry.description ? (
+                        <span id={`${optionId(entry)}-description`} className="block truncate text-xs text-zinc-500">{entry.description}</span>
+                      ) : null}
+                    </span>
+                    <CornerDownLeft
+                      className={cn("size-3.5 shrink-0 text-zinc-500 transition-opacity", active ? "opacity-100" : "opacity-0")}
+                      aria-hidden="true"
+                    />
                   </div>
                 </li>
               );
             })}
           </ul>
 
-          <div className="hidden items-center gap-4 border-t border-zinc-800 px-4 py-2 text-[11px] text-zinc-500 sm:flex" aria-hidden="true">
+          <div className="hidden items-center gap-4 border-t border-zinc-800 bg-zinc-900/40 px-5 py-2.5 text-[11px] text-zinc-500 sm:flex" aria-hidden="true">
             <span className="flex items-center gap-1.5">
               <ArrowUp className="size-3" /><ArrowDown className="size-3" /> {t("palette.navigateHint")}
             </span>
@@ -211,5 +242,23 @@ export function CommandPalette({
         </>
       ) : null}
     </dialog>
+  );
+}
+
+function PaletteEntryIcon({ entry, active }: { readonly entry: PaletteEntry; readonly active: boolean }): React.JSX.Element {
+  const Icon = entry.icon;
+  return (
+    <span
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-md border transition-colors",
+        active ? "border-blue-500/40 bg-blue-500/10 text-blue-300" : "border-zinc-800 bg-zinc-900/60 text-zinc-400"
+      )}
+    >
+      {Icon ? (
+        <Icon className="size-4" aria-hidden="true" />
+      ) : (
+        <span className="font-mono text-[11px] tabular-nums" aria-hidden="true">{String(entry.step ?? 0).padStart(2, "0")}</span>
+      )}
+    </span>
   );
 }

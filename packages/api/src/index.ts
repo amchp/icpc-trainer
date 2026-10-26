@@ -19,7 +19,6 @@ import { createFriendsRouter } from "./friends.js";
 import { createJudgesRouter, type JudgeSyncService } from "./judges.js";
 import { createLearningProgressRouter } from "./learningProgress.js";
 import { createLeaderboardRouter } from "./leaderboard.js";
-import { createPlaygroundRouter, type JudgePlaygroundService } from "./playground.js";
 import {
   createUpsolvingRouter,
   type UpsolvingContestRow,
@@ -60,7 +59,7 @@ export interface Analytics {
 
 export interface ApiContext {
   readonly database: DatabaseService;
-  readonly judges: JudgePlaygroundService & JudgeCredentialValidationService & Partial<JudgeSyncService> & Partial<FriendSubmissionSyncService>;
+  readonly judges: JudgeCredentialValidationService & Partial<JudgeSyncService> & Partial<FriendSubmissionSyncService>;
   readonly credentialEvents?: CredentialStatusEventService;
   readonly appUser?: AppUser;
   readonly canManageClass?: boolean;
@@ -90,7 +89,6 @@ export const appRouter = t.router({
   judges: createJudgesRouter(t),
   learningProgress: createLearningProgressRouter(t),
   leaderboard: createLeaderboardRouter(t),
-  playground: createPlaygroundRouter(t),
   team: createTeamRouter(t),
   upsolving: createUpsolvingRouter(t)
 });
@@ -179,14 +177,7 @@ export {
   SyncStepStatus
 } from "./judges.js";
 
-export type {
-  JudgePlaygroundService,
-  PlaygroundError,
-  PlaygroundInput,
-  PlaygroundOperation,
-  PlaygroundProvider,
-  PlaygroundResult
-} from "./playground.js";
+export type { JudgeProvider } from "./judgeProvider.js";
 
 export type {
   RefetchContestInput,

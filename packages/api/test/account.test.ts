@@ -18,7 +18,6 @@ describe("account router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -47,7 +46,6 @@ describe("account router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -67,7 +65,6 @@ describe("account router", () => {
       const firstUser = yield* Effect.promise(() => createTestAppUser(database, "first_user"));
       const secondUser = yield* Effect.promise(() => createTestAppUser(database, "second_user"));
       const judges = {
-        run: async <T>(input: T) => ({ ok: true as const, result: input }),
         validateCredentials: async () => undefined
       };
       const firstCaller = appRouter.createCaller({ database, appUser: firstUser, judges });
@@ -95,7 +92,6 @@ describe("account router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });

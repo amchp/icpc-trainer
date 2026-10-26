@@ -11,7 +11,6 @@ import { BinarySearchRoute } from "./BinarySearchRoute.js";
 import { BruteForceRoute } from "./BruteForceRoute.js";
 import { ConnectJudgeProviderRoute } from "./ConnectJudgeProviderRoute.js";
 import { ConnectJudgesRoute } from "./ConnectJudgesRoute.js";
-import { ContestFinderRoute } from "./ContestFinderRoute.js";
 import { ContestsRoute } from "./ContestsRoute.js";
 import { DataStructuresRoute } from "./DataStructuresRoute.js";
 import { DynamicProgrammingRoute } from "./DynamicProgrammingRoute.js";
@@ -21,7 +20,6 @@ import { GraphTheoryRoute } from "./GraphTheoryRoute.js";
 import { GreedyRoute } from "./GreedyRoute.js";
 import { IntroductionRoute } from "./IntroductionRoute.js";
 import { LeaderboardRoute } from "./LeaderboardRoute.js";
-import { PlaygroundRoute } from "./PlaygroundRoute.js";
 import { ProgrammingFundamentalsRoute } from "./ProgrammingFundamentalsRoute.js";
 import { ProtectedLayout } from "./ProtectedLayout.js";
 import { QojConnectJudgeTutorialPage } from "./QojConnectJudgeTutorialPage.js";
@@ -30,13 +28,11 @@ import { ResourcesLayout } from "./ResourcesLayout.js";
 import { StandaloneLayout } from "./StandaloneLayout.js";
 import { TeamRoute } from "./TeamRoute.js";
 import { TimeComplexityRoute } from "./TimeComplexityRoute.js";
-import { UpsolvingRoute } from "./UpsolvingRoute.js";
 import {
-  validateFindProblemsFilterSearch,
-  validateJudgeFilterSearch,
-  validateLeaderboardFilterSearch,
-  validateUpsolvingFilterSearch
+  validateLeaderboardFilterSearch
 } from "./urlTableFilters.js";
+
+import { validateProblemSearch, validateContestSearch } from "./trainingFilters.js";
 
 const rootRoute = createRootRoute({
   component: Outlet
@@ -106,38 +102,36 @@ const qojConnectJudgeTutorialRoute = createRoute({
   component: QojConnectJudgeTutorialPage
 });
 
-const playgroundRoute = createRoute({
-  getParentRoute: () => standaloneRoute,
-  path: appPaths.playground,
-  component: PlaygroundRoute
-});
-
 const upsolvingRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.upsolving,
-  validateSearch: validateUpsolvingFilterSearch,
-  component: UpsolvingRoute
+  validateSearch: validateProblemSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: appPaths.findProblems, search: { ...search, view: "upsolving" }, replace: true });
+  }
 });
 
 const contestsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.contests,
-  validateSearch: validateJudgeFilterSearch,
+  validateSearch: validateContestSearch,
   component: ContestsRoute
 });
 
 const findProblemsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.findProblems,
-  validateSearch: validateFindProblemsFilterSearch,
+  validateSearch: validateProblemSearch,
   component: FindProblemsRoute
 });
 
 const contestFinderRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.contestFinder,
-  validateSearch: validateJudgeFilterSearch,
-  component: ContestFinderRoute
+  validateSearch: validateContestSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: appPaths.contests, search: { ...search, view: "unsimulated" }, replace: true });
+  }
 });
 
 const friendsRoute = createRoute({
@@ -267,7 +261,6 @@ const routeTree = rootRoute.addChildren([
     resourcesSubpathRoute
   ]),
   standaloneRoute.addChildren([
-    playgroundRoute,
     connectJudgesRoute,
     qojConnectJudgeTutorialRoute,
     connectJudgeProviderRoute

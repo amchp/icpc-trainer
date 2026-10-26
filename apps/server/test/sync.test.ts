@@ -99,7 +99,6 @@ const withDatabase = async <A>(
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -210,7 +209,7 @@ describe("createJudgeSyncService", () => {
     }
   });
 
-  it("completes without Codeforces calls when there are no team users", async () => {
+  it("completes without Codeforces calls when there are no team users or friends", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -228,6 +227,83 @@ describe("createJudgeSyncService", () => {
         errors: 0
       }
     });
+  });
+
+  it.each(["codeforces", "qoj"] as const)("includes friends in the main %s sync and isolates the roster", async (provider) => {
+    await withDatabase(async (database, appUserId) => {
+      const judge = provider === "codeforces" ? JUDGES.Codeforces : JUDGES.Qoj;
+      const otherJudge = judge === JUDGES.Codeforces ? JUDGES.Qoj : JUDGES.Codeforces;
+      const timestamp = new Date("2025-01-01T00:00:00.000Z");
+      const otherAppUser = await createTestAppUser(database, "other-app-user");
+      const roster = [
+        { username: "team-user", judge, appUserId, role: USER_TYPES.Team },
+        { username: "friend-user", judge, appUserId, role: USER_TYPES.Friend },
+        { username: "generic-user", judge, appUserId, role: USER_TYPES.User },
+        { username: "other-friend", judge, appUserId: otherAppUser.id, role: USER_TYPES.Friend },
+        { username: "other-judge-friend", judge: otherJudge, appUserId, role: USER_TYPES.Friend }
+      ];
+      for (const entry of roster) {
+        const [user] = await database.db.insert(users).values({
+          username: entry.username, judge: entry.judge, createdAt: timestamp, updatedAt: timestamp
+        }).returning().all();
+        if (user === undefined) throw new Error("Expected seeded roster user.");
+        await database.db.insert(appUserJudgeUsers).values({
+          appUserId: entry.appUserId, userId: user.id, role: entry.role,
+          createdAt: timestamp, updatedAt: timestamp
+        }).run();
+      }
+      const [contest] = await database.db.insert(contests).values({
+        judgeId: "100123", judge, name: "Shared contest", link: "https://example.com/contest/100123",
+        participants: 10, stars: 1, createdAt: timestamp, updatedAt: timestamp
+      }).returning().all();
+      if (contest === undefined) throw new Error("Expected seeded contest.");
+      await database.db.insert(problems).values({
+        judgeId: "100123A", judge, name: "Shared problem", link: "https://example.com/problem/A",
+        contestId: contest.id, solves: 1, rating: 1000, createdAt: timestamp, updatedAt: timestamp
+      }).run();
+      const getSubmissions = vi.fn((input?: { readonly userHandle: string }) => Effect.succeed([{
+        judgeId: `${input?.userHandle}-submission`,
+        judgeContestId: "100123",
+        judgeProblemId: "100123A",
+        problemName: "Shared problem",
+        verdict: SUBMISSION_STATUSES.AC,
+        submittedAt: timestamp
+      }]));
+      const getContest = vi.fn(() => Effect.fail(new Error("Should use the saved contest.")));
+      const testJudge = {
+        getSubmissions,
+        getContest,
+        getContests: () => Effect.succeed([]),
+        getUser: (handle: string) => Effect.succeed({ handle })
+      };
+      const events = await collect(createSyncService(database, { [provider]: testJudge }).sync({ provider, appUserId }));
+
+      expect(getSubmissions.mock.calls.map(([input]) => input?.userHandle).sort())
+        .toEqual(["friend-user", "team-user"]);
+      expect(getContest).not.toHaveBeenCalled();
+      expect(events).toContainEqual(expectStepEvent(JudgeSyncStep.Submissions, { current: "friend-user", total: 2 }));
+      expect(events.at(-1)).toMatchObject({
+        type: "completed", provider, summary: { usersProcessed: 2, submissionsInserted: 2, errors: 0 }
+      });
+      const rows = await database.db.select({ username: users.username, status: submissions.status })
+        .from(submissions).innerJoin(users, eq(users.id, submissions.userId)).all();
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(expect.arrayContaining([
+        { username: "team-user", status: SUBMISSION_STATUSES.AC },
+        { username: "friend-user", status: SUBMISSION_STATUSES.AC }
+      ]));
+
+      // Friends still sync when the viewer has no team users for this judge.
+      await database.db.delete(appUserJudgeUsers).where(and(
+        eq(appUserJudgeUsers.appUserId, appUserId), eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      )).run();
+      getSubmissions.mockClear();
+      const friendOnlyEvents = await collect(createSyncService(database, { [provider]: testJudge }).sync({ provider, appUserId }));
+      expect(getSubmissions).toHaveBeenCalledExactlyOnceWith({ userHandle: "friend-user" });
+      expect(friendOnlyEvents.at(-1)).toMatchObject({
+        type: "completed", summary: { usersProcessed: 1, submissionsInserted: 0, submissionsSkipped: 1, errors: 0 }
+      });
+    }, { saveCredentials: false });
   });
 
   it("observes idle state before sync starts", async () => {

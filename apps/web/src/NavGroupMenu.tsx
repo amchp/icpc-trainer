@@ -7,7 +7,6 @@ import {
   Crosshair,
   History,
   Sparkles,
-  SquareTerminal,
   Trophy,
   UserPlus,
   Users,
@@ -19,14 +18,13 @@ import { appPaths, isGroupActive, isPathActive, type NavGroup, type NavItem } fr
 import { DropdownContent } from "./components/ui.js";
 import { cn } from "./lib.js";
 
-const navIcons: Record<string, LucideIcon> = {
+export const navIcons: Record<string, LucideIcon> = {
   [appPaths.findProblems]: Crosshair,
   [appPaths.upsolving]: History,
   [appPaths.contestFinder]: Compass,
   [appPaths.contests]: CalendarClock,
   [appPaths.resources]: BookOpen,
   [appPaths.animations]: Sparkles,
-  [appPaths.playground]: SquareTerminal,
   [appPaths.team]: Users,
   [appPaths.friends]: UserPlus,
   [appPaths.leaderboard]: Trophy
@@ -97,10 +95,25 @@ export function NavGroupMenu({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusFirstOnOpen = useRef(false);
+  const openedByHover = useRef(false);
+  const closeTimer = useRef<number | undefined>(undefined);
   const active = isGroupActive(pathname, group);
 
   const menuItems = (): HTMLElement[] =>
     Array.from(wrapperRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+
+  const cancelHoverClose = () => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = undefined;
+  };
+
+  useEffect(() => {
+    if (!open) {
+      openedByHover.current = false;
+    }
+  }, [open]);
+
+  useEffect(() => cancelHoverClose, []);
 
   useEffect(() => {
     if (!open) {
@@ -145,7 +158,27 @@ export function NavGroupMenu({
   };
 
   return (
-    <div ref={wrapperRef} className="relative">
+    <div
+      ref={wrapperRef}
+      className="relative"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "mouse") {
+          return;
+        }
+        cancelHoverClose();
+        if (!open) {
+          openedByHover.current = true;
+          onOpenChange(true);
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "mouse" || !openedByHover.current) {
+          return;
+        }
+        // The grace period lets the pointer cross the gap between trigger and menu.
+        closeTimer.current = window.setTimeout(() => onOpenChange(false), 150);
+      }}
+    >
       <button
         ref={triggerRef}
         type="button"
@@ -156,7 +189,14 @@ export function NavGroupMenu({
           navTriggerClassName,
           active || open ? "bg-zinc-900/80 text-zinc-100" : "text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100"
         )}
-        onClick={() => onOpenChange(!open)}
+        onClick={() => {
+          // A click after hover-opening pins the menu instead of closing it.
+          if (open && openedByHover.current) {
+            openedByHover.current = false;
+            return;
+          }
+          onOpenChange(!open);
+        }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {
             event.preventDefault();

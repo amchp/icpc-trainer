@@ -31,6 +31,16 @@ const statusTextClassNames: Record<UpsolvingProblemStatus, string> = {
   solved: "text-emerald-300"
 };
 
+// Codeforces rank colours, so ratings read the way competitors already know them.
+export const ratingClassName = (rating: number): string =>
+  rating >= 2400 ? "text-red-400"
+    : rating >= 2100 ? "text-orange-300"
+    : rating >= 1900 ? "text-violet-300"
+    : rating >= 1600 ? "text-blue-300"
+    : rating >= 1400 ? "text-cyan-300"
+    : rating >= 1200 ? "text-green-400"
+    : "text-zinc-400";
+
 const problemLetterPattern = /^[A-Z][0-9]?\.\s+/;
 
 const problemLetterFromJudgeId = (row: UpsolvingProblemRow): string | null => {
@@ -63,26 +73,27 @@ export const toSearchableUpsolvingProblemRow = (
   searchText: searchableText(row)
 });
 
-export const createUpsolvingProblemColumns = (
+export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingProblemRow = SearchableUpsolvingProblemRow,>(
   t: TFunction<"upsolving">,
   locale: AppLocale,
   onStatusChange?: (row: UpsolvingProblemRow, status: UpsolvingManualProblemStatus | null) => void,
-  saving = false
-): Array<ColumnDef<SearchableUpsolvingProblemRow>> => [
+  saving = false,
+  canChangeStatus: (row: TRow) => boolean = () => true
+): Array<ColumnDef<TRow>> => [
   {
     accessorKey: "displayProblemName",
     header: t("columns.problem"),
     cell: ({ row }) => (
       <div className="min-w-0 whitespace-normal">
         <a
-          className="whitespace-normal break-words font-medium text-blue-300 hover:text-blue-200 hover:underline"
+          className="whitespace-normal break-words font-medium text-zinc-100 underline-offset-2 transition-colors hover:text-blue-300 hover:underline"
           href={row.original.problemLink}
           target="_blank"
           rel="noreferrer"
         >
           {row.original.displayProblemName}
         </a>
-        <p className="mt-1 whitespace-normal break-words text-xs text-zinc-500">
+        <p className="mt-0.5 truncate text-xs text-zinc-500" title={row.original.contestName}>
           {row.original.contestName}
         </p>
       </div>
@@ -118,7 +129,11 @@ export const createUpsolvingProblemColumns = (
         onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
       />
     ),
-    cell: ({ row }) => <span className="tabular-nums">{formatNumber(row.original.rating, locale)}</span>
+    cell: ({ row }) => (
+      <span className={cn("font-medium tabular-nums", ratingClassName(row.original.rating))}>
+        {formatNumber(row.original.rating, locale)}
+      </span>
+    )
   },
   {
     accessorKey: "solvePercentage",
@@ -130,7 +145,15 @@ export const createUpsolvingProblemColumns = (
       />
     ),
     cell: ({ row }) => (
-      <span className="tabular-nums">{formatPercent(row.original.solvePercentage, locale)}</span>
+      <div className="flex flex-col gap-1">
+        <span className="tabular-nums text-zinc-300">{formatPercent(row.original.solvePercentage, locale)}</span>
+        <span aria-hidden="true" className="h-1 w-12 overflow-hidden rounded-full bg-zinc-800">
+          <span
+            className="block h-full rounded-full bg-zinc-500"
+            style={{ width: `${Math.min(100, Math.max(0, row.original.solvePercentage))}%` }}
+          />
+        </span>
+      </div>
     )
   },
   {
@@ -143,13 +166,15 @@ export const createUpsolvingProblemColumns = (
       />
     ),
     cell: ({ row }) => (
-      <span className="tabular-nums">{formatNumber(row.original.friendSolvedCount, locale)}</span>
+      <span className={cn("tabular-nums", row.original.friendSolvedCount === 0 ? "text-zinc-600" : "text-zinc-200")}>
+        {formatNumber(row.original.friendSolvedCount, locale)}
+      </span>
     )
   },
   {
     id: "actions",
     header: t("columns.actions"),
-    cell: ({ row }) => onStatusChange ? (
+    cell: ({ row }) => onStatusChange && canChangeStatus(row.original) ? (
       <UpsolvingProblemActions problem={row.original} saving={saving} onChange={onStatusChange} />
     ) : null
   }
@@ -172,7 +197,7 @@ function SortableHeader({
     <button
       type="button"
       aria-label={`${label}, ${directionLabel}`}
-      className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-zinc-500 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm text-[11px] font-medium uppercase tracking-wide text-zinc-500 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       onClick={onClick}
     >
       {label}

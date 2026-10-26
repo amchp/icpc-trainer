@@ -7,7 +7,6 @@ import { appRouter } from "../src/index.js";
 import { createTestAppUser } from "./testAppUser.js";
 
 const judges = {
-  run: async () => ({ ok: true as const, result: { ok: true } }),
   validateCredentials: async () => undefined
 };
 

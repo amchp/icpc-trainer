@@ -125,7 +125,7 @@ function RatingInput({
   );
 }
 
-function TagFilterDropdown({
+export function TagFilterDropdown({
   tags,
   selectedTags,
   onChange

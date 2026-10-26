@@ -12,6 +12,7 @@ import { AuthenticatedLocaleSync } from "./i18n/AuthenticatedLocaleSync.js";
 import { LanguageButton } from "./i18n/LanguageButton.js";
 import { clearAuthenticatedQueryCache } from "./queryKeys.js";
 import { setAuthToken } from "./trpc.js";
+import { FriendSubmissionSyncProvider } from "./useFriendSubmissionSync.js";
 
 function AuthenticatedProviders({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const { t } = useTranslation("shell");
@@ -69,7 +70,9 @@ function AuthenticatedProviders({ children }: { readonly children: ReactNode }):
     <Fragment key={authScope}>
       <AuthenticatedLocaleSync>
         <ConnectedJudgesProvider>
-          <SyncProvider>{children}</SyncProvider>
+          <SyncProvider>
+            <FriendSubmissionSyncProvider>{children}</FriendSubmissionSyncProvider>
+          </SyncProvider>
         </ConnectedJudgesProvider>
       </AuthenticatedLocaleSync>
     </Fragment>

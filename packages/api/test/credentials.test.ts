@@ -36,7 +36,6 @@ describe("credentials router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -73,7 +72,6 @@ describe("credentials router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -141,7 +139,6 @@ describe("credentials router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -187,7 +184,6 @@ describe("credentials router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -244,7 +240,6 @@ describe("credentials router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => {
             throw new Error("Codeforces credentials failed validation.");
           }
@@ -283,7 +278,6 @@ describe("credentials router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -330,7 +324,6 @@ describe("credentials router", () => {
           subscribe: async function* () {}
         },
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });

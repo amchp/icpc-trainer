@@ -18,11 +18,14 @@ body {
     #09090b;
 }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
+/* Layered so Tailwind text-* utilities on controls still win over the inherited font. */
+@layer base {
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
 }
 
 .guide-copy :not(pre) > code {

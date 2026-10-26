@@ -89,12 +89,12 @@ The app page that ranks **Unsimulated Contests** using **Friend** **Contest Part
 _Avoid_: Gym finder
 
 **Review Later**:
-An **App User**'s private, manually selected **Upsolving Problem** status for reading its solution later, which can be cleared to restore submission-based status. Unsuccessful **Team User Submissions** preserve this status; an accepted **Team User Submission** makes the **Problem** **Solved**.
-Displayed as **In review** in the Upsolving interface; persisted as `review_later`.
+An **App User**'s private, manually selected **Problem** status for reading its solution later, which can be cleared to restore submission-based status. Unsuccessful **Team User Submissions** preserve this status; an accepted **Team User Submission** makes the **Problem** **Solved**.
+Displayed as **In review** in the Problems interface; persisted as `review_later`.
 _Avoid_: Submission verdict, scheduled reminder
 
 **In Progress**:
-An **App User**'s private, manually selected **Upsolving Problem** status for a **Problem** they are actively working on, which can be cleared to restore submission-based status. Unsuccessful **Team User Submissions** preserve this status; an accepted **Team User Submission** makes the **Problem** **Solved**.
+An **App User**'s private, manually selected **Problem** status for a **Problem** they are actively working on, which can be cleared to restore submission-based status. Unsuccessful **Team User Submissions** preserve this status; an accepted **Team User Submission** makes the **Problem** **Solved**.
 _Avoid_: Attempted, Submission verdict
 
 **Solved**:
@@ -102,7 +102,7 @@ An **Upsolving Problem** status supported by at least one accepted **Team User S
 Displayed as **Completed** in the Upsolving interface; persisted as `solved`.
 
 **Standard Status**:
-An **Upsolving Problem**'s status determined by **Team User Submissions**, without a manually selected **Review Later** or **In Progress** status. Reverting to **Standard Status** restores the status supported by the current **Submissions**.
+A **Problem**'s status determined by **Team User Submissions**, without a manually selected **Review Later** or **In Progress** status. Reverting to **Standard Status** restores the status supported by the current **Submissions**.
 _Avoid_: Previous manual status
 
 **Leaderboard**:
@@ -114,8 +114,12 @@ The single application-wide set of **Judge Users** curated for **Leaderboard** f
 _Avoid_: Current Class, personal class, custom list, team
 
 **Find Problems**:
-The app page where a user browses saved Codeforces **Problems** by difficulty and tags, then selects a random visible **Problem** for practice.
+The preset in the combined **Problems** view where a user browses saved Codeforces **Problems** by difficulty and tags, then selects a random visible **Problem** for practice. It restores the 800–2400 rating range, all tags, and unsolved problems. The **Upsolving** preset restores unsolved **Problems** from **Simulated Contests** across all judges and ratings.
 _Avoid_: Problem finder, Codeforces catalog, practice picker
+
+The **Problems** view combines **Find Problems** and **Upsolving** rows with shared search, Judge, status, tag, and rating filters. A **Problem** appears once per Judge and judge problem ID; its **Upsolving** status takes precedence when both sets contain it. Manual status actions are available for both **Find Problems** and **Upsolving** rows. These statuses remain private to the **App User**, and marking a catalog problem does not make its contest simulated. The **Quick filters** menu restores the selected view’s default filters. Rating bounds allow blank values for no limit; edits apply on Enter or when leaving the field.
+
+The **Contests** view combines **Contest Finder** results and **Simulated Contests** with shared search, Judge, and simulation filters. It preserves friend participation for discovery and solved-problem progress for simulated contests. `/find-problems` and `/contests` are the combined entry points; `/upsolving` and `/contest-finder` open the corresponding filtered views.
 
 **Learning Roadmap**:
 A visual sequence of recommended **Learning Topics**. Its order guides a learner but never locks access to an available **Learning Guide**.
@@ -155,7 +159,7 @@ _Avoid_: Quiz score, reading position
 
 Dev: "Should sync fetch submissions for every Codeforces user?"
 
-Domain expert: "Only for Team Users. Friends and generic users are outside this sync."
+Domain expert: "For the App User's Team Users and Friends on the judge being synced. Generic users and other App Users' rosters are outside this sync."
 
 Dev: "If a Submission references a missing Problem, do we create the Problem immediately?"
 

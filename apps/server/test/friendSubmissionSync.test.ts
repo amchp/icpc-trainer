@@ -2,7 +2,7 @@ import type { FriendSubmissionSyncEvent } from "@icpc-trainer/api";
 import { type DatabaseService, DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { JUDGES, USER_TYPES } from "@icpc-trainer/shared";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Judge, SyncFriendSubmissionsInput, SyncFriendSubmissionsResult } from "../judges/judges.js";
 import { createFriendSubmissionSyncService } from "../src/friendSubmissionSync.js";
@@ -24,10 +24,14 @@ const withDatabase = async <A>(run: (database: DatabaseService) => Promise<A>): 
   return await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
 };
 
-const seedFriendSyncTarget = async (database: DatabaseService, appUserId: number): Promise<void> => {
+const seedFriendSyncTarget = async (
+  database: DatabaseService,
+  appUserId: number,
+  username = `friend-${appUserId}`
+): Promise<void> => {
   const timestamp = new Date("2026-01-01T00:00:00.000Z");
   const [friend] = await database.db.insert(users).values({
-    username: `friend-${appUserId}`,
+    username,
     judge: JUDGES.Codeforces,
     createdAt: timestamp,
     updatedAt: timestamp
@@ -74,6 +78,41 @@ const testJudge = (
 });
 
 describe("createFriendSubmissionSyncService", () => {
+  it("queues another sync for friends added while the current sync is running", async () => {
+    await withDatabase(async (database) => {
+      const appUser = await createTestAppUser(database);
+      await seedFriendSyncTarget(database, appUser.id, "first-friend");
+      const syncedHandles: string[][] = [];
+      let finishFirstSync!: () => void;
+      const firstSync = new Promise<void>((resolve) => { finishFirstSync = resolve; });
+      const service = createFriendSubmissionSyncService(database, {
+        codeforces: testJudge((input) => Effect.gen(function* () {
+          syncedHandles.push(input.friends.map((friend) => friend.username));
+          if (syncedHandles.length === 1) {
+            yield* Effect.promise(() => firstSync);
+          }
+          return { friendsProcessed: input.friends.length };
+        }))
+      });
+
+      await service.startFriendSubmissionSync({ appUserId: appUser.id });
+      await vi.waitFor(() => expect(syncedHandles).toEqual([["first-friend"]]));
+      await seedFriendSyncTarget(database, appUser.id, "new-friend");
+      await service.startFriendSubmissionSync({ appUserId: appUser.id });
+      await service.startFriendSubmissionSync({ appUserId: appUser.id });
+      expect(syncedHandles).toHaveLength(1);
+      finishFirstSync();
+
+      await vi.waitFor(() => expect(syncedHandles).toHaveLength(2));
+      expect(syncedHandles[1]).toEqual(expect.arrayContaining(["first-friend", "new-friend"]));
+      const observer = service.observeFriendSubmissionSync({
+        provider: "codeforces", appUserId: appUser.id
+      })[Symbol.asyncIterator]();
+      expect((await observer.next()).value).toMatchObject({ status: "completed", friendsProcessed: 2 });
+      await observer.return?.();
+    });
+  });
+
   it("observes idle state before sync starts", async () => {
     await withDatabase(async (database) => {
       const service = createFriendSubmissionSyncService(database, {});

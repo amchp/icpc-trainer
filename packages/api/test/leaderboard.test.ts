@@ -147,7 +147,6 @@ const callerFor = (
   appUser,
   canManageClass,
   judges: {
-    run: async (input) => ({ ok: true as const, result: input }),
     validateCredentials: async () => undefined
   }
 });

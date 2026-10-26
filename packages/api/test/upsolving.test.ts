@@ -140,6 +140,10 @@ describe("upsolving router", () => {
       if (!other || !teammate || !friend || !solved || !attempted || !newProblem) {
         throw new Error("Expected seeded users and problems.");
       }
+      yield* Effect.promise(() => database.db.insert(schema.problemTags).values([
+        { problemId: solved.id, tag: "math" },
+        { problemId: attempted.id, tag: "dp" }
+      ]).run());
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, other.id, USER_TYPES.Team));
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, teammate.id, USER_TYPES.Team));
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, friend.id, USER_TYPES.Friend));
@@ -213,7 +217,6 @@ describe("upsolving router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined
         }
       });
@@ -232,11 +235,13 @@ describe("upsolving router", () => {
       expect.objectContaining({
         problemJudgeId: "100A",
         problemName: "A. Team Solved",
+        tags: ["math"],
         friendSolvedCount: 0,
         status: "solved"
       }),
       expect.objectContaining({
         problemJudgeId: "100B",
+        tags: ["dp"],
         friendSolvedCount: 1,
         status: "attempted"
       })
@@ -287,7 +292,6 @@ describe("upsolving router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined,
           refetchContest: async () => {
             refetchCalls += 1;
@@ -334,7 +338,6 @@ describe("upsolving router", () => {
         database,
         appUser,
         judges: {
-          run: async (input) => ({ ok: true as const, result: input }),
           validateCredentials: async () => undefined,
           refetchContest: async (input) => {
             refetchInputs.push(input);
