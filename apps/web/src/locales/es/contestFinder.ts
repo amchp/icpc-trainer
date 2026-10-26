@@ -1,5 +1,5 @@
 export const contestFinder = {
-  title: "Buscar concursos",
+  title: "Buscar un concurso",
   subtitle: "Encuentra concursos que tus amigos resolvieron",
   addFriendsTitle: "Primero agrega amigos.",
   addFriendsBefore: "Agrega amigos desde",

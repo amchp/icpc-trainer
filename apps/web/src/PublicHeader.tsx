@@ -2,7 +2,7 @@ import { APP_NAME } from "@icpc-trainer/shared";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { appPaths } from "./appNavigation.js";
+import { appPaths, publicNavItems } from "./appNavigation.js";
 import { LanguageButton } from "./i18n/LanguageButton.js";
 import { SignInAction } from "./SignInAction.js";
 
@@ -16,8 +16,9 @@ export function PublicHeader(): React.JSX.Element {
           <span className="hidden text-sm font-semibold sm:inline">{APP_NAME}</span>
         </Link>
         <nav className="flex items-center gap-3 text-sm font-medium text-zinc-300">
-          <Link to={appPaths.resources} activeProps={{ className: "text-white" }}>{t("nav.resources")}</Link>
-          <Link to={appPaths.animations} activeProps={{ className: "text-white" }}>{t("nav.animations")}</Link>
+          {publicNavItems(t).map((item) => (
+            <Link key={item.to} to={item.to} activeProps={{ className: "text-white" }}>{item.label}</Link>
+          ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <LanguageButton />

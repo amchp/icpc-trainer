@@ -415,7 +415,7 @@ test("syncs Codeforces data for drew138 and shows matching problem and contest t
   await runSync(page);
 
   await page.goto("/contests");
-  await expect(page.getByRole("heading", { name: "Contests" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Contest History" })).toBeVisible();
   await expectTableCount(page, expected.contestCount, "contest");
 
   await page.goto("/upsolving");

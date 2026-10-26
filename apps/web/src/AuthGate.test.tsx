@@ -48,8 +48,8 @@ describe("AuthGate public learning access", () => {
     render(<AuthGate><div>Private content</div></AuthGate>);
     expect(screen.queryByText("Private content")).not.toBeInTheDocument();
     expect(screen.getByTestId("sign-in")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Resources" })).toHaveAttribute("href", "/resources");
-    expect(screen.getByRole("link", { name: "Animations" })).toHaveAttribute("href", "/animations");
+    expect(screen.getByRole("link", { name: "Guides" })).toHaveAttribute("href", "/resources");
+    expect(screen.getByRole("link", { name: "Visualizations" })).toHaveAttribute("href", "/animations");
   });
 
   it("reevaluates access during client-side navigation in both directions", async () => {

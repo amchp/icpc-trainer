@@ -124,9 +124,10 @@ export function Badge({
 }
 
 export function DropdownContent({
+  align = "end",
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
+}: React.HTMLAttributes<HTMLDivElement> & { readonly align?: "start" | "end" }): React.JSX.Element {
   const menuRef = React.useRef<HTMLDivElement>(null);
 
   React.useLayoutEffect(() => {
@@ -149,7 +150,8 @@ export function DropdownContent({
       const opensAbove = desiredHeight > below && above > below;
       menu.style.maxHeight = `${Math.min(320, opensAbove ? above : below)}px`;
       const bounds = menu.getBoundingClientRect();
-      menu.style.left = `${Math.max(margin, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - margin))}px`;
+      const preferredLeft = align === "start" ? anchor.left : anchor.right - bounds.width;
+      menu.style.left = `${Math.max(margin, Math.min(preferredLeft, window.innerWidth - bounds.width - margin))}px`;
       menu.style.top = `${opensAbove ? anchor.top - bounds.height - gap : anchor.bottom + gap}px`;
     };
 
@@ -165,7 +167,7 @@ export function DropdownContent({
       observer?.disconnect();
       menu.hidePopover?.();
     };
-  }, []);
+  }, [align]);
 
   return (
     <div

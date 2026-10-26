@@ -1,5 +1,5 @@
 export const contestFinder = {
-  title: "Contest Finder",
+  title: "Find a Contest",
   subtitle: "Find contests your friends solved",
   addFriendsTitle: "Add friends first.",
   addFriendsBefore: "Add friends from",

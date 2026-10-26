@@ -1,5 +1,5 @@
 export const contests = {
-  title: "Contests",
+  title: "Contest History",
   subtitle: "Review contests from synced team data",
   loadError: "Unable to load contests.",
   searchLabel: "Search contests",

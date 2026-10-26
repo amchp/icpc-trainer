@@ -4,7 +4,7 @@ import { AppHeader } from "./AppHeader.js";
 
 export function ResourcesLayout(): React.JSX.Element {
   return (
-    <div className="min-h-screen text-zinc-100">
+    <div className="min-h-screen pb-16 text-zinc-100 lg:pb-0">
       <AppHeader />
       <Outlet />
     </div>

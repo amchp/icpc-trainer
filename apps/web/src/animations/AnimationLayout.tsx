@@ -25,7 +25,7 @@ function AnimationShell(): React.JSX.Element {
   useEffect(() => setPresenting(false), [pathname, setPresenting]);
 
   return (
-    <div className="min-h-screen text-zinc-100">
+    <div className="min-h-screen pb-16 text-zinc-100 lg:pb-0">
       <div hidden={presenting} data-animation-navigation><AppHeader /></div>
       <Outlet />
     </div>

@@ -1,5 +1,5 @@
 export const contests = {
-  title: "Concursos",
+  title: "Historial de concursos",
   subtitle: "Revisa concursos a partir de los datos sincronizados de tu equipo",
   loadError: "No se pudieron cargar los concursos.",
   searchLabel: "Buscar concursos",

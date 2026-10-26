@@ -241,7 +241,20 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ isSignedIn: true }),
-  UserButton: () => <button type="button" aria-label="User account" />
+  UserButton: Object.assign(
+    ({ children }: { readonly children?: ReactNode }) => (
+      <div>
+        <button type="button" aria-label="User account" />
+        {children}
+      </div>
+    ),
+    {
+      MenuItems: ({ children }: { readonly children: ReactNode }) => <>{children}</>,
+      Action: ({ label, onClick }: { readonly label: string; readonly onClick: () => void }) => (
+        <button type="button" onClick={onClick}>{label}</button>
+      )
+    }
+  )
 }));
 
 vi.mock("./trpc", () => ({
@@ -411,7 +424,7 @@ describe("app shell", () => {
     renderWithQuery(<ProtectedLayout />);
 
     await waitFor(() => expect(screen.getByText("ICPC Trainer")).toBeInTheDocument());
-    expect(screen.getByText("Judges")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Judges" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /sync/i })).toBeInTheDocument();
     expect(screen.queryByText("Judge sync")).not.toBeInTheDocument();
     expect(screen.queryByText("API playground")).not.toBeInTheDocument();
@@ -434,7 +447,7 @@ describe("app shell", () => {
   });
 
   it.each([
-    ["Team", TeamPage], ["Contests", ContestsPage], ["Upsolving", UpsolvingPage]
+    ["Team", TeamPage], ["Contest History", ContestsPage], ["Upsolving", UpsolvingPage]
   ] as const)("explains why %s needs a judge and offers connection", async (title, Page) => {
     credentialStatusMock.mockResolvedValue({ codeforces: { saved: false }, qoj: { saved: false } });
     renderWithQuery(<Page />);
