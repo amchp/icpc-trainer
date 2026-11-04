@@ -9,7 +9,7 @@ import { attachJudgeUser, createTestAppUser } from "./testAppUser.js";
 const { contests, problems, submissions, userContestStates, users } = schema;
 
 describe("upsolving router", () => {
-  it("returns all simulated problem rows with team user status only", async () => {
+  it("returns all simulated problem rows with profile status only", async () => {
     const program = Effect.gen(function* () {
       const database = yield* DatabaseServiceTag;
       yield* database.migrate;
@@ -82,7 +82,7 @@ describe("upsolving router", () => {
         {
           judgeId: "100A",
           judge: JUDGES.Codeforces,
-          name: "A. Team Solved",
+          name: "A. Profiles Solved",
           link: "https://codeforces.com/gym/100/problem/A",
           contestId: syncedContest.id,
           solves: 25,
@@ -94,7 +94,7 @@ describe("upsolving router", () => {
         {
           judgeId: "100B",
           judge: JUDGES.Codeforces,
-          name: "B. Team Tried",
+          name: "B. Profiles Tried",
           link: "https://codeforces.com/gym/100/problem/B",
           contestId: syncedContest.id,
           solves: 5,
@@ -144,8 +144,8 @@ describe("upsolving router", () => {
         { problemId: solved.id, tag: "math" },
         { problemId: attempted.id, tag: "dp" }
       ]).run());
-      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, other.id, USER_TYPES.Team));
-      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, teammate.id, USER_TYPES.Team));
+      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, other.id, USER_TYPES.Profile));
+      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, teammate.id, USER_TYPES.Profile));
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, friend.id, USER_TYPES.Friend));
       yield* Effect.promise(() => database.db.insert(userContestStates).values([
         {
@@ -234,7 +234,7 @@ describe("upsolving router", () => {
     expect(overview.rows).toEqual(expect.arrayContaining([
       expect.objectContaining({
         problemJudgeId: "100A",
-        problemName: "A. Team Solved",
+        problemName: "A. Profiles Solved",
         tags: ["math"],
         friendSolvedCount: 0,
         status: "solved"

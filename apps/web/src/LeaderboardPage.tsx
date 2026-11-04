@@ -19,7 +19,7 @@ import { trpc } from "./trpc.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 import type { LeaderboardFilterState } from "./urlTableFilters.js";
 
-const scopes: readonly LeaderboardScope[] = ["all", "team", "friends", "class"];
+const scopes: readonly LeaderboardScope[] = ["all", "profiles", "friends", "class"];
 
 export function LeaderboardPage({
   filters,

@@ -2,6 +2,7 @@ import { Outlet, useLocation } from "@tanstack/react-router";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { AppHeader } from "../AppHeader.js";
+import { FeedbackFooter } from "../FeedbackFooter.js";
 
 const PresentationContext = createContext<{
   presenting: boolean;
@@ -25,9 +26,10 @@ function AnimationShell(): React.JSX.Element {
   useEffect(() => setPresenting(false), [pathname, setPresenting]);
 
   return (
-    <div className="min-h-screen pb-16 text-zinc-100 lg:pb-0">
+    <div className="flex min-h-screen flex-col pb-16 text-zinc-100 lg:pb-0">
       <div hidden={presenting} data-animation-navigation><AppHeader /></div>
       <Outlet />
+      {!presenting ? <FeedbackFooter /> : null}
     </div>
   );
 }

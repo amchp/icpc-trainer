@@ -15,12 +15,12 @@ describe("protected navigation", () => {
     expect(groups.map((group) => group.items.map(({ to }) => to))).toEqual([
       [appPaths.findProblems, appPaths.contests],
       [appPaths.resources, appPaths.animations],
-      [appPaths.team, appPaths.friends, appPaths.leaderboard]
+      [appPaths.profiles, appPaths.friends, appPaths.leaderboard]
     ]);
     expect(groups.map((group) => group.items.map(({ label }) => label))).toEqual([
       ["Problems", "Contests"],
       ["Guides", "Visualizations"],
-      ["Team", "Friends", "Leaderboard"]
+      ["Profiles", "Friends", "Leaderboard"]
     ]);
     expect(groups.flatMap((group) => group.items).every((item) => item.description.length > 0 && item.description !== item.label)).toBe(true);
   });
@@ -33,7 +33,7 @@ describe("protected navigation", () => {
     const learn = protectedNavGroups(t).find((group) => group.id === "learn")!;
     expect(isGroupActive(appPaths.dynamicProgramming, learn)).toBe(true);
     expect(isGroupActive("/animations/sorting", learn)).toBe(true);
-    expect(isGroupActive(appPaths.team, learn)).toBe(false);
+    expect(isGroupActive(appPaths.profiles, learn)).toBe(false);
   });
 
   it("lists guides in roadmap order and keeps the guest links", () => {

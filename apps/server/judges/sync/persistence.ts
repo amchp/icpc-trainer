@@ -61,8 +61,8 @@ export const getSyncUsers = (
   appUserId: number,
   judge: JUDGES,
   provider: JudgeSyncInput["provider"],
-  roles: readonly USER_TYPES[] = [USER_TYPES.Team, USER_TYPES.Friend]
-): Effect.Effect<ReadonlyArray<SyncUser>, SyncOperationError> =>
+  roles: readonly USER_TYPES[] = [USER_TYPES.Profile, USER_TYPES.Friend]
+): Effect.Effect<ReadonlyArray<SyncUser & { readonly role: USER_TYPES }>, SyncOperationError> =>
   syncEffect({
     provider,
     phase: SYNC_OPERATION_PHASES.Database,
@@ -78,7 +78,7 @@ export const getSyncUsers = (
         eq(users.judge, judge),
       ))
       .all())
-      .map((row) => row.users)
+      .map((row) => ({ ...row.users, role: row.app_user_judge_users.role }))
   );
 
 export const findProblemsByJudgeId = (

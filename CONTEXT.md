@@ -29,7 +29,7 @@ A **Judge User**'s distinct **Problem** with at least one accepted **Submission*
 _Avoid_: Accepted submission count, solved submission
 
 **App User**:
-A person signed into ICPC Trainer through Clerk. App Users own **Judge Credentials** and choose which **Judge Users** are Team Users or Friends for their workspace.
+A person signed into ICPC Trainer through Clerk. App Users own **Judge Credentials** and choose which **Judge Users** are Profiles or Friends for their workspace.
 _Avoid_: User, judge account, handle
 
 **Login Identity**:
@@ -44,8 +44,8 @@ _Avoid_: App User, login, account user
 Evidence that a **Judge User** participated in a **Contest**, without requiring problem-level **Submission** detail. Participation can support **Contest Finder**, but it does not make a **Contest** simulated unless distinct identified **Problems** are known.
 _Avoid_: Contest submission, partial submission
 
-**Team User**:
-A **Judge User** attached to a specific **App User** for team practice and upsolving. Team Users are app-scoped roster relationships; the same **Judge User** can be Team for one **App User** and Friend for another.
+**Profile**:
+A **Judge User** attached to a specific **App User** for tracking their own solved problems and upsolving. Profiles are app-scoped ownership relationships; the same **Judge User** can be Profile for one **App User** and Friend for another.
 _Avoid_: Primary user, account user, teammate
 
 **Friend**:
@@ -53,15 +53,15 @@ A **Judge User** attached to a specific **App User** whose **Contest Participati
 _Avoid_: Contact, peer
 
 **Class**:
-The one global, admin-curated set of up to 100 existing **Judge Users** with synchronized accepted **Submissions**. Class membership can overlap an **App User**'s Team Users or Friends.
+The one global, admin-curated set of up to 100 existing **Judge Users** with synchronized accepted **Submissions**. Class membership can overlap an **App User**'s Profiles or Friends.
 _Avoid_: App User class, personal class, roster role
 
 **Leaderboard**:
-The protected ranking of canonical **Judge Users** by distinct **Problems** first solved through stored accepted **Submissions**, optionally narrowed by viewer-local dates, Judge, Team Users, Friends, or Class.
+The protected ranking of canonical **Judge Users** by distinct **Problems** first solved through stored accepted **Submissions**, optionally narrowed by viewer-local dates, Judge, Profiles, Friends, or Class.
 _Avoid_: App User ranking, live Judge ranking
 
 **Judge Credential**:
-Saved authentication material owned by exactly one **App User** that lets ICPC Trainer access a **Judge**. Different **App Users** may save the same judge credential material, and credentials are stored separately from **Team Users**.
+Saved authentication material owned by exactly one **App User** that lets ICPC Trainer access a **Judge**. Different **App Users** may save the same judge credential material, and credentials are stored separately from **Profiles**.
 _Avoid_: Login Identity, primary user
 
 **Judges Page**:
@@ -80,8 +80,10 @@ _Avoid_: Pending contest
 The backend-owned state of an active judge synchronization run, including whether it is running and its latest progress events.
 _Avoid_: Frontend sync state, sync progress cache
 
+Codeforces synchronization reads Submissions in pages from newest to oldest for both Profiles and Friends. The first sync initializes local submission history, including Submissions whose Problems are not imported; later syncs stop fetching pages at the first recorded Submission. Outstanding verdicts keep the fetch boundary open until judging finishes. Stored history preserves earlier Contest Participation and lets Profiles retry missing Contest Problems without downloading old Submissions again. Friends never trigger Contest problem lookups. QOJ currently reads a single profile snapshot rather than a chronological submission feed.
+
 **Upsolving**:
-Reviewing **Problems** from **Simulated Contests** using **Team User** **Submission** status and difficulty metrics.
+Reviewing **Problems** from **Simulated Contests** using **Profile** **Submission** status and difficulty metrics.
 _Avoid_: Gym view, contest split
 
 **Contest Finder**:
@@ -89,20 +91,20 @@ The app page that ranks **Unsimulated Contests** using **Friend** **Contest Part
 _Avoid_: Gym finder
 
 **Review Later**:
-An **App User**'s private, manually selected **Problem** status for reading its solution later, which can be cleared to restore submission-based status. Unsuccessful **Team User Submissions** preserve this status; an accepted **Team User Submission** makes the **Problem** **Solved**.
+An **App User**'s private, manually selected **Problem** status for reading its solution later, which can be cleared to restore submission-based status. Unsuccessful **Profile Submissions** preserve this status; an accepted **Profile Submission** makes the **Problem** **Solved**.
 Displayed as **In review** in the Problems interface; persisted as `review_later`.
 _Avoid_: Submission verdict, scheduled reminder
 
 **In Progress**:
-An **App User**'s private, manually selected **Problem** status for a **Problem** they are actively working on, which can be cleared to restore submission-based status. Unsuccessful **Team User Submissions** preserve this status; an accepted **Team User Submission** makes the **Problem** **Solved**.
+An **App User**'s private, manually selected **Problem** status for a **Problem** they are actively working on, which can be cleared to restore submission-based status. Unsuccessful **Profile Submissions** preserve this status; an accepted **Profile Submission** makes the **Problem** **Solved**.
 _Avoid_: Attempted, Submission verdict
 
 **Solved**:
-An **Upsolving Problem** status supported by at least one accepted **Team User Submission**. Accepted **Submissions** take precedence over **Review Later** and **In Progress**.
+An **Upsolving Problem** status supported by at least one accepted **Profile Submission**. Accepted **Submissions** take precedence over **Review Later** and **In Progress**.
 Displayed as **Completed** in the Upsolving interface; persisted as `solved`.
 
 **Standard Status**:
-A **Problem**'s status determined by **Team User Submissions**, without a manually selected **Review Later** or **In Progress** status. Reverting to **Standard Status** restores the status supported by the current **Submissions**.
+A **Problem**'s status determined by **Profile Submissions**, without a manually selected **Review Later** or **In Progress** status. Reverting to **Standard Status** restores the status supported by the current **Submissions**.
 _Avoid_: Previous manual status
 
 **Leaderboard**:
@@ -110,7 +112,7 @@ The app page that ranks **Judge Users** by their number of **Problem Solves**, e
 _Avoid_: Scoreboard, App User ranking
 
 **Class**:
-The single application-wide set of **Judge Users** curated for **Leaderboard** filtering. Class membership is independent of an **App User**'s Team Users and Friends.
+The single application-wide set of **Judge Users** curated for **Leaderboard** filtering. Class membership is independent of an **App User**'s Profiles and Friends.
 _Avoid_: Current Class, personal class, custom list, team
 
 **Find Problems**:
@@ -119,7 +121,7 @@ _Avoid_: Problem finder, Codeforces catalog, practice picker
 
 The **Problems** view combines **Find Problems** and **Upsolving** rows with shared search, Judge, status, tag, and rating filters. A **Problem** appears once per Judge and judge problem ID; its **Upsolving** status takes precedence when both sets contain it. Manual status actions are available for both **Find Problems** and **Upsolving** rows. These statuses remain private to the **App User**, and marking a catalog problem does not make its contest simulated. The **Quick filters** menu restores the selected view’s default filters. Rating bounds allow blank values for no limit; edits apply on Enter or when leaving the field.
 
-The **Contests** view combines **Contest Finder** results and **Simulated Contests** with shared search, Judge, and simulation filters. It preserves friend participation for discovery and solved-problem progress for simulated contests. `/find-problems` and `/contests` are the combined entry points; `/upsolving` and `/contest-finder` open the corresponding filtered views.
+The **Contests** view combines **Contest Finder** results and **Simulated Contests** with shared search, Judge, and participation filters. It preserves friend participation for discovery and solved-problem progress for simulated contests. `/find-problems` and `/contests` are the combined entry points. Both use ordinary URL filters such as `participation=participated` or `participation=not-participated`; Upsolving links directly to `/find-problems?participation=participated`, and Find contest links directly to `/contests?participation=not-participated`. Legacy `/upsolving`, `/contest-finder`, and `view` query parameters remain compatible with the participation filter.
 
 **Learning Roadmap**:
 A visual sequence of recommended **Learning Topics**. Its order guides a learner but never locks access to an available **Learning Guide**.
@@ -155,11 +157,13 @@ _Avoid_: Class, problem
 An **App User**'s saved status for a **Learning Guide**.
 _Avoid_: Quiz score, reading position
 
+The authenticated home page (`/`) is an activity menu. Without a connected **Judge**, it offers **Connect a judge** and **Learn**. With at least one connected **Judge**, it offers **Find problems**, **Upsolving**, **Find contest**, **Learn**, **Add profiles**, **Add friends**, and **Connect a judge**. The shared judge-connection state controls the menu, independently of registered **Profiles** or synchronized **Submissions**. The question-mark link at the far right of the authenticated header opens this home menu directly. Skipping judge setup or successfully connecting Codeforces or QOJ returns to this dashboard.
+
 ## Example Dialogue
 
 Dev: "Should sync fetch submissions for every Codeforces user?"
 
-Domain expert: "For the App User's Team Users and Friends on the judge being synced. Generic users and other App Users' rosters are outside this sync."
+Domain expert: "For the App User's Profiles and Friends on the judge being synced. Only Profiles may trigger Contest problem lookups; Friends sync Submissions against saved Problems. Generic users and other App Users' rosters are outside this sync."
 
 Dev: "If a Submission references a missing Problem, do we create the Problem immediately?"
 
@@ -173,6 +177,6 @@ Dev: "Should two accepted Submissions for the same Problem increase the Leaderbo
 
 Domain expert: "No. They represent one Problem Solve, dated at the earliest accepted Submission."
 
-Dev: "If a Judge User is in Class, must that user also be on my Team or Friends roster?"
+Dev: "If a Judge User is in Class, must that user also be in my Profiles or Friends?"
 
 Domain expert: "No. Class is one application-wide Leaderboard list, independent of every App User's personal rosters."

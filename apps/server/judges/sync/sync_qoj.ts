@@ -6,7 +6,7 @@ import {
   JudgeSyncStep
 } from "@icpc-trainer/api";
 import { type DatabaseService, schema } from "@icpc-trainer/db";
-import { JUDGES, SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
+import { JUDGES, SYNC_OPERATION_PHASES, USER_TYPES } from "@icpc-trainer/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -159,7 +159,9 @@ const runQojSyncProgram = (
     for (const [index, user] of syncUsers.entries()) {
       yield* discoveryProgress.running(index, user.username);
 
-      const userContestsResult = yield* Effect.either(getUserContestIds(database, provider, judge, user));
+      const userContestsResult = yield* Effect.either(user.role === USER_TYPES.Friend
+        ? Effect.succeed([])
+        : getUserContestIds(database, provider, judge, user));
       if (userContestsResult._tag === "Left") {
         summary.errors += 1;
         yield* emit(syncOperationErrorEvent(

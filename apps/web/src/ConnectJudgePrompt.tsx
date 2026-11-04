@@ -6,7 +6,7 @@ import { Card } from "./components/ui.js";
 import { cn } from "./lib.js";
 
 export function ConnectJudgePrompt({ feature, className }: {
-  readonly feature: "upsolving" | "contests" | "team" | "contestFinder" | "friends";
+  readonly feature: "upsolving" | "contests" | "profiles" | "contestFinder" | "friends";
   readonly className?: string;
 }): React.JSX.Element {
   const { t } = useTranslation("judges");

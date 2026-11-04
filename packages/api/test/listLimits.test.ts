@@ -28,7 +28,7 @@ it("supports a limited and full response for every table endpoint", async () => 
           judge: JUDGES.Codeforces, createdAt: now, updatedAt: now }))
       ).returning().all();
       await database.db.insert(schema.appUserJudgeUsers).values(users.map((user, i) => ({
-        userId: user.id, appUserId: appUser.id, role: i < 2 ? USER_TYPES.Team : USER_TYPES.Friend,
+        userId: user.id, appUserId: appUser.id, role: i < 2 ? USER_TYPES.Profile : USER_TYPES.Friend,
         createdAt: now, updatedAt: now
       }))).run();
       await database.db.insert(schema.userContestStates).values(contests.map((contest, i) => ({
@@ -36,7 +36,7 @@ it("supports a limited and full response for every table endpoint", async () => 
         submissionCount: 1, acceptedCount: 1, distinctProblemCount: 1, updatedAt: now
       }))).run();
       await database.db.insert(schema.submissions).values([
-        ...problems.slice(0, 60).map((problem, i) => ({ userId: users[0]!.id, problemId: problem.id, judgeId: `team-${i}` })),
+        ...problems.slice(0, 60).map((problem, i) => ({ userId: users[0]!.id, problemId: problem.id, judgeId: `profiles-${i}` })),
         ...users.slice(1).map((user, i) => ({ userId: user.id, problemId: problems[0]!.id, judgeId: `other-${i}` }))
       ].map((row) => ({ ...row, judge: JUDGES.Codeforces, status: SUBMISSION_STATUSES.AC,
         submittedAt: now, createdAt: now, updatedAt: now }))).run();
@@ -63,11 +63,11 @@ it("supports a limited and full response for every table endpoint", async () => 
       ]);
       expect(allFriends.users).toHaveLength(60);
       expect(smallFriends.users).toEqual(allFriends.users.slice(0, 50));
-      const [smallTeam, allTeam] = await Promise.all([
-        caller.team.roster({ limit: 1 }), caller.team.roster()
+      const [smallProfiles, allProfiles] = await Promise.all([
+        caller.profiles.roster({ limit: 1 }), caller.profiles.roster()
       ]);
-      expect(allTeam.users).toHaveLength(2);
-      expect(smallTeam.users).toEqual(allTeam.users.slice(0, 1));
+      expect(allProfiles.users).toHaveLength(2);
+      expect(smallProfiles.users).toEqual(allProfiles.users.slice(0, 1));
       const [smallRanking, allRanking] = await Promise.all([
         caller.leaderboard.list({ scope: "all", limit: 50 }), caller.leaderboard.list({ scope: "all" })
       ]);
@@ -76,7 +76,7 @@ it("supports a limited and full response for every table endpoint", async () => 
       expect(allRanking.hasNextPage).toBe(false);
       expect(smallRanking.hasNextPage).toBe(true);
       for (const read of [caller.findProblems.overview, caller.upsolving.overview,
-        caller.contestFinder.overview, caller.team.roster, caller.friends.roster]) {
+        caller.contestFinder.overview, caller.profiles.roster, caller.friends.roster]) {
         await expect(read({ limit: 51 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       }
     });

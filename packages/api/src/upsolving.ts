@@ -54,7 +54,7 @@ const setProblemStatus = async (ctx: ApiContext, input: {
           .innerJoin(appUserJudgeUsers, and(
             eq(appUserJudgeUsers.userId, userContestStates.userId),
             eq(appUserJudgeUsers.appUserId, appUser.id),
-            eq(appUserJudgeUsers.role, USER_TYPES.Team)
+            eq(appUserJudgeUsers.role, USER_TYPES.Profile)
           ))
           .where(and(
             eq(userContestStates.contestId, problems.contestId),
@@ -74,7 +74,7 @@ const setProblemStatus = async (ctx: ApiContext, input: {
       .innerJoin(appUserJudgeUsers, and(
         eq(appUserJudgeUsers.userId, submissions.userId),
         eq(appUserJudgeUsers.appUserId, appUser.id),
-        eq(appUserJudgeUsers.role, USER_TYPES.Team)
+        eq(appUserJudgeUsers.role, USER_TYPES.Profile)
       ))
       .where(and(eq(submissions.problemId, problem.id), eq(submissions.status, SUBMISSION_STATUSES.AC)))
       .get();

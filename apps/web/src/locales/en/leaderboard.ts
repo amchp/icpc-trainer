@@ -5,7 +5,7 @@ export const leaderboard = {
   judgeLabel: "Judge",
   scopes: {
     all: "All",
-    team: "Team",
+    profiles: "Profiles",
     friends: "Friends",
     class: "Class"
   },

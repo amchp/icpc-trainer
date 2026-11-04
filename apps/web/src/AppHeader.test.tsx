@@ -80,6 +80,17 @@ afterEach(() => {
 const primaryNavigation = () => screen.getByRole("navigation", { name: "Primary" });
 
 describe("AppHeader", () => {
+  it("links directly to the home menu with only a question mark at the far right", () => {
+    render(<AppHeader />);
+
+    const help = screen.getByRole("link", { name: "Site help" });
+    expect(help).toHaveAttribute("href", "/");
+    expect(help.textContent).toBe("?");
+    expect(help).not.toHaveAttribute("aria-haspopup");
+    expect(help.parentElement?.lastElementChild).toBe(help);
+    expect(help).not.toHaveClass("hidden");
+  });
+
   it("provides public navigation and sign-in without account controls for guests", () => {
     auth.isSignedIn = false;
     render(<AppHeader />);
@@ -183,7 +194,7 @@ describe("AppHeader", () => {
 
     fireEvent.click(within(tabBar).getByRole("button", { name: "Community" }));
     const sheet = screen.getByRole("dialog", { name: "Community" });
-    expect(within(sheet).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/team", "/friends", "/leaderboard"]);
+    expect(within(sheet).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/profiles", "/friends", "/leaderboard"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog", { name: "Community" })).not.toBeInTheDocument();

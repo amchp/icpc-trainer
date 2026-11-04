@@ -13,7 +13,7 @@ import { CommandPalette, filterPaletteEntries, useCommandPaletteShortcut, type P
 const entries: PaletteEntry[] = [
   { id: "a", label: "Leaderboard", group: "Community", to: "/leaderboard", keywords: "Rankings by problems solved" },
   { id: "b", label: "Graph Theory", group: "Guides", to: "/resources/graph-theory", keywords: "graph theory" },
-  { id: "c", label: "Team", group: "Community", to: "/team", keywords: "Manage your team roster" }
+  { id: "c", label: "Profiles", group: "Community", to: "/profiles", keywords: "Manage your profiles roster" }
 ];
 
 function Harness(): React.JSX.Element {

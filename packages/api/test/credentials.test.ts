@@ -128,7 +128,7 @@ describe("credentials router", () => {
     expect(result.roles).toHaveLength(2);
   });
 
-  it("adds saved judge handles as team users without storing handles as credential keys", async () => {
+  it("adds saved judge handles as profiles without storing handles as credential keys", async () => {
     process.env.ICPC_TRAINER_CREDENTIAL_KEY = Buffer.alloc(32, 7).toString("base64");
 
     const program = Effect.gen(function* () {
@@ -170,10 +170,10 @@ describe("credentials router", () => {
       username: "tourist",
       judge: "codeforces"
     });
-    expect(result.role).toMatchObject({ role: USER_TYPES.Team });
+    expect(result.role).toMatchObject({ role: USER_TYPES.Profile });
   });
 
-  it("allows the same team username on different judges when saving credentials", async () => {
+  it("allows the same profilename on different judges when saving credentials", async () => {
     process.env.ICPC_TRAINER_CREDENTIAL_KEY = Buffer.alloc(32, 7).toString("base64");
 
     const program = Effect.gen(function* () {
@@ -226,7 +226,7 @@ describe("credentials router", () => {
       })
     ]));
     expect(result.roles).toHaveLength(2);
-    expect(result.roles.every((role) => role.role === USER_TYPES.Team)).toBe(true);
+    expect(result.roles.every((role) => role.role === USER_TYPES.Profile)).toBe(true);
   });
 
   it("does not store credentials when judge validation fails", async () => {
@@ -267,7 +267,7 @@ describe("credentials router", () => {
     expect(stored).toHaveLength(0);
   });
 
-  it("keeps team users when clearing judge credentials", async () => {
+  it("keeps profiles when clearing judge credentials", async () => {
     process.env.ICPC_TRAINER_CREDENTIAL_KEY = Buffer.alloc(32, 7).toString("base64");
 
     const program = Effect.gen(function* () {
@@ -305,7 +305,7 @@ describe("credentials router", () => {
       username: "qoj-user",
       judge: JUDGES.Qoj
     });
-    expect(result.role).toMatchObject({ role: USER_TYPES.Team });
+    expect(result.role).toMatchObject({ role: USER_TYPES.Profile });
   });
 
   it("publishes status-only credential events after saving credentials", async () => {

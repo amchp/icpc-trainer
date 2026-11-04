@@ -1,6 +1,8 @@
 import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { selectLocale } from "./helpers.js";
+
 import { animations as en } from "../../src/locales/en/animations.js";
 import { animations as es } from "../../src/locales/es/animations.js";
 
@@ -41,7 +43,6 @@ const inventory = {
 
 const tool = (page: Page, id: string) => page.locator(`[data-animation-tool="${id}"]`);
 const workspace = (page: Page) => page.locator("[data-animation-workspace]");
-const language = (page: Page) => page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ });
 const noPageOverflow = async (page: Page): Promise<void> => {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 };
@@ -52,7 +53,7 @@ const expectSignedOut = async (page: Page): Promise<void> => {
 };
 const openEnglish = async (page: Page, path: string): Promise<void> => {
   await page.goto(path);
-  await language(page).selectOption("en");
+  await selectLocale(page, "en");
 };
 
 for (const locale of ["en", "es"] as const) {
@@ -61,7 +62,7 @@ for (const locale of ["en", "es"] as const) {
     for (const groupId of Object.keys(inventory) as (keyof typeof inventory)[]) {
       test(`${groupId} exposes every retained member in lesson order`, async ({ page }) => {
         await page.goto(`/animations/${groupId}`);
-        await language(page).selectOption(locale);
+        await selectLocale(page, locale);
         await expect(page.getByRole("heading", { level: 1, name: copy.groups[groupId].title, exact: true })).toBeVisible();
         const members = workspace(page).locator("[data-animation-tool]");
         await expect(members).toHaveCount(inventory[groupId].length);
@@ -152,7 +153,7 @@ test("member searches deduplicate groups and filters survive back and reload", a
   await page.reload();
   await expect(page.locator("[data-animation-card]")).toHaveCount(1);
   await expect(page.getByRole("searchbox")).toHaveValue("iterative permutations");
-  await language(page).selectOption("es");
+  await selectLocale(page, "es");
   await page.getByRole("combobox", { name: es.topicLabel, exact: true }).selectOption("");
   await page.getByRole("searchbox").fill("busqueda binaria");
   await expect(page.locator('[data-animation-card="binary-search-comparison"]')).toBeVisible();
@@ -273,7 +274,7 @@ test("a shared group remains public before sign-in and after sign-out", async ({
     await expect(workspace(page)).toHaveAttribute("data-animation-workspace", "permutations");
     expect(new URL(page.url()).searchParams.get("q")).toBe("recursive");
     expect(new URL(page.url()).searchParams.get("topic")).toBe("brute-force");
-    await language(page).selectOption("en");
+    await selectLocale(page, "en");
     await expect(tool(page, "recursive-permutations").getByText(/^Step 1 of/)).toBeVisible();
     await clerk.signOut({ page });
     await page.goto(path);

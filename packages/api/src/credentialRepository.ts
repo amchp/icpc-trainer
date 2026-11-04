@@ -56,7 +56,7 @@ const qojUsernameFromCookieJar = (cookieJar: string | undefined): string | null 
   return value ? decodeURIComponent(value) : null;
 };
 
-const trackedTeamUsername = (input: SaveCredentialsInput): string | null => {
+const trackedProfileUsername = (input: SaveCredentialsInput): string | null => {
   const username = input.provider === JUDGES.Qoj
     ? input.providerUserKey?.trim() || qojUsernameFromCookieJar(input.qoj?.cookieJar)
     : input.providerUserKey?.trim();
@@ -66,7 +66,7 @@ const trackedTeamUsername = (input: SaveCredentialsInput): string | null => {
     : null;
 };
 
-const attachTeamUser = async (
+const attachProfileUser = async (
   ctx: CredentialDatabaseContext,
   username: string,
   judge: JUDGES,
@@ -107,14 +107,14 @@ const attachTeamUser = async (
     .values({
       appUserId: ctx.appUserId,
       userId: user.id,
-      role: USER_TYPES.Team,
+      role: USER_TYPES.Profile,
       createdAt: timestamp,
       updatedAt: timestamp
     })
     .onConflictDoUpdate({
       target: [appUserJudgeUsers.appUserId, appUserJudgeUsers.userId],
       set: {
-        role: USER_TYPES.Team,
+        role: USER_TYPES.Profile,
         updatedAt: timestamp
       }
     })
@@ -163,7 +163,7 @@ export const saveEncryptedCredential = async (
   encryptedPayload: string,
 ): Promise<CredentialStatus> => {
   const now = new Date();
-  const teamUsername = trackedTeamUsername(input);
+  const profileUsername = trackedProfileUsername(input);
   const judge = judgeFromProvider(input.provider);
 
   await ctx.database.db
@@ -193,8 +193,8 @@ export const saveEncryptedCredential = async (
     })
     .run();
 
-  if (teamUsername !== null) {
-    await attachTeamUser(ctx, teamUsername, judge, now);
+  if (profileUsername !== null) {
+    await attachProfileUser(ctx, profileUsername, judge, now);
   }
 
   return getCredentialStatus(ctx);

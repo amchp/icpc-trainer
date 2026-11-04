@@ -18,7 +18,7 @@ describe("find problems router", () => {
 
       yield* Effect.promise(() => database.db.insert(users).values([
         {
-          username: "team",
+          username: "profiles",
           judge: JUDGES.Codeforces,
           createdAt: timestamp,
           updatedAt: timestamp
@@ -120,16 +120,16 @@ describe("find problems router", () => {
 
       const problemRows = yield* Effect.promise(() => database.db.select().from(problems).all());
       const userRows = yield* Effect.promise(() => database.db.select().from(users).all());
-      const team = userRows.find((user) => user.username === "team");
+      const profiles = userRows.find((user) => user.username === "profiles");
       const friend = userRows.find((user) => user.username === "friend");
       const otherFriend = userRows.find((user) => user.username === "other-friend");
       const untagged = problemRows.find((problem) => problem.judgeId === "100A");
       const tagged = problemRows.find((problem) => problem.judgeId === "100B");
       const duplicateTagSource = problemRows.find((problem) => problem.judgeId === "100C");
-      if (!team || !friend || !otherFriend || !untagged || !tagged || !duplicateTagSource) {
+      if (!profiles || !friend || !otherFriend || !untagged || !tagged || !duplicateTagSource) {
         throw new Error("Expected seeded users and problems.");
       }
-      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, team.id, USER_TYPES.Team));
+      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, profiles.id, USER_TYPES.Profile));
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, friend.id, USER_TYPES.Friend));
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, otherFriend.id, USER_TYPES.Friend));
 
@@ -141,10 +141,10 @@ describe("find problems router", () => {
 
       yield* Effect.promise(() => database.db.insert(submissions).values([
         {
-          judgeId: "team-wa",
+          judgeId: "profiles-wa",
           judge: JUDGES.Codeforces,
           problemId: untagged.id,
-          userId: team.id,
+          userId: profiles.id,
           status: SUBMISSION_STATUSES.WA,
           submittedAt: timestamp,
           createdAt: timestamp,
@@ -181,10 +181,10 @@ describe("find problems router", () => {
           updatedAt: timestamp
         },
         {
-          judgeId: "team-ac",
+          judgeId: "profiles-ac",
           judge: JUDGES.Codeforces,
           problemId: duplicateTagSource.id,
-          userId: team.id,
+          userId: profiles.id,
           status: SUBMISSION_STATUSES.AC,
           submittedAt: timestamp,
           createdAt: timestamp,
@@ -253,13 +253,13 @@ describe("find problems router", () => {
         seededProblems.flatMap((problem) => ["dp", "math", "trees"].map((tag) => ({ problemId: problem.id, tag })))
       ).run());
       const judgeUsers = yield* Effect.promise(() => database.db.insert(users).values(
-        ["team", "friend", "foreign-team"].map((username) => ({
+        ["profiles", "friend", "foreign-profiles"].map((username) => ({
           username, judge: JUDGES.Codeforces, createdAt: timestamp, updatedAt: timestamp
         }))
       ).returning().all());
-      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, judgeUsers[0]!.id, USER_TYPES.Team));
+      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, judgeUsers[0]!.id, USER_TYPES.Profile));
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, judgeUsers[1]!.id, USER_TYPES.Friend));
-      yield* Effect.promise(() => attachJudgeUser(database, otherAppUser.id, judgeUsers[2]!.id, USER_TYPES.Team));
+      yield* Effect.promise(() => attachJudgeUser(database, otherAppUser.id, judgeUsers[2]!.id, USER_TYPES.Profile));
       yield* Effect.promise(() => attachJudgeUser(database, otherAppUser.id, judgeUsers[0]!.id, USER_TYPES.Friend));
       yield* Effect.promise(() => database.db.insert(submissions).values([
         { userId: judgeUsers[0]!.id, problemId: seededProblems[1]!.id },

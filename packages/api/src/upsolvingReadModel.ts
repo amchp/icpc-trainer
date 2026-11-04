@@ -76,7 +76,7 @@ export const getUpsolvingOverview = async (
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, userContestStates.userId),
       eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .innerJoin(contests, eq(contests.id, userContestStates.contestId))
     .innerJoin(problems, eq(contests.id, problems.contestId))
@@ -99,7 +99,7 @@ export const getUpsolvingOverview = async (
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, submissions.userId),
       eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .innerJoin(problems, eq(problems.id, submissions.problemId))
     .innerJoin(contests, eq(contests.id, problems.contestId))
@@ -148,7 +148,7 @@ export const getUpsolvingOverview = async (
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, userContestStates.userId),
       eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .where(eq(userContestStates.simulated, true))
     .groupBy(problemTags.problemId, problemTags.tag)
@@ -215,7 +215,7 @@ export const getUpsolvingOverview = async (
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, userContestStates.userId),
       eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .where(eq(userContestStates.simulated, true))
     .groupBy(contests.id)

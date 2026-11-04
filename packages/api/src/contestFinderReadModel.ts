@@ -26,18 +26,18 @@ export const getContestFinderOverview = async (
   limit?: number
 ): Promise<ContestFinderOverview> => {
   const attemptedContestIds = new Set<number>();
-  const teamContestStateRows = await database.db
+  const profileContestStateRows = await database.db
     .select({ contestId: userContestStates.contestId })
     .from(userContestStates)
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, userContestStates.userId),
       eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .where(eq(userContestStates.simulated, true))
     .groupBy(userContestStates.contestId)
     .all();
-  for (const row of teamContestStateRows) {
+  for (const row of profileContestStateRows) {
     attemptedContestIds.add(row.contestId);
   }
 

@@ -175,7 +175,7 @@ it("keeps simulated contests visible when discovery fails and retries independen
         id: 1,
         judge: "codeforces",
         judgeId: "100",
-        name: "Team contest",
+        name: "Profiles contest",
         link: "https://codeforces.com/contest/100",
         problemCount: 4,
         solvedCount: 2,
@@ -184,7 +184,7 @@ it("keeps simulated contests visible when discovery fails and retries independen
   });
   mount(<TrainingContestsPage />);
   expect(
-    await screen.findByRole("link", { name: "Team contest" }),
+    await screen.findByRole("link", { name: "Profiles contest" }),
   ).toBeInTheDocument();
   expect(await screen.findByRole("alert")).toHaveTextContent("Find a Contest:");
   api.finder.mockResolvedValue({

@@ -30,7 +30,7 @@ describe("contest finder router", () => {
           updatedAt: timestamp
         },
         {
-          username: "team",
+          username: "profiles",
           judge: JUDGES.Codeforces,
           createdAt: timestamp,
           updatedAt: timestamp
@@ -84,16 +84,16 @@ describe("contest finder router", () => {
       const contestRows = yield* Effect.promise(() => database.db.select().from(contests).all());
       const cfFriend = userRows.find((user) => user.username === "cf-friend");
       const qojFriend = userRows.find((user) => user.username === "qoj-friend");
-      const team = userRows.find((user) => user.username === "team");
+      const profiles = userRows.find((user) => user.username === "profiles");
       const cfContest = contestRows.find((contest) => contest.judgeId === "100");
       const qojContest = contestRows.find((contest) => contest.judgeId === "200");
       const simulatedContest = contestRows.find((contest) => contest.judgeId === "300");
-      if (!cfFriend || !qojFriend || !team || !cfContest || !qojContest || !simulatedContest) {
+      if (!cfFriend || !qojFriend || !profiles || !cfContest || !qojContest || !simulatedContest) {
         throw new Error("Expected seeded rows.");
       }
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, cfFriend.id, USER_TYPES.Friend));
       yield* Effect.promise(() => attachJudgeUser(database, appUser.id, qojFriend.id, USER_TYPES.Friend));
-      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, team.id, USER_TYPES.Team));
+      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, profiles.id, USER_TYPES.Profile));
 
       yield* Effect.promise(() => database.db.insert(userContestStates).values([
         {
@@ -117,7 +117,7 @@ describe("contest finder router", () => {
           updatedAt: timestamp
         },
         {
-          userId: team.id,
+          userId: profiles.id,
           contestId: cfContest.id,
           submissionCount: 5,
           acceptedCount: 1,
@@ -137,7 +137,7 @@ describe("contest finder router", () => {
           updatedAt: timestamp
         },
         {
-          userId: team.id,
+          userId: profiles.id,
           contestId: simulatedContest.id,
           submissionCount: 2,
           acceptedCount: 1,

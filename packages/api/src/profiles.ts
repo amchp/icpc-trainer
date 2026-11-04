@@ -20,7 +20,7 @@ type TrpcInstance = ReturnType<typeof initTRPC.context<ApiContext>>["create"] ex
 const usernameSchema = z.string().trim().min(1).max(64);
 const judgeSchema = z.nativeEnum(JUDGES);
 
-const replaceTeamInputSchema = z.object({
+const replaceProfilesInputSchema = z.object({
   users: z
     .array(z.object({
       username: usernameSchema,
@@ -29,34 +29,34 @@ const replaceTeamInputSchema = z.object({
     .max(20)
 });
 
-const addTeamUserInputSchema = z.object({
+const addProfileUserInputSchema = z.object({
   username: usernameSchema,
   judge: judgeSchema
 });
 
-export type TeamUser = RosterUser<USER_TYPES.Team>;
-export type TeamRoster = UserRoster<USER_TYPES.Team>;
+export type ProfileUser = RosterUser<USER_TYPES.Profile>;
+export type ProfilesRoster = UserRoster<USER_TYPES.Profile>;
 
-export const createTeamRouter = (t: TrpcInstance) =>
+export const createProfilesRouter = (t: TrpcInstance) =>
   t.router({
-    roster: t.procedure.input(listInputSchema).query(({ ctx, input }) => getUserRoster(ctx.database, requireAppUser(ctx.appUser).id, USER_TYPES.Team, input?.limit)),
-    add: t.procedure.input(addTeamUserInputSchema).mutation(({ ctx, input }) => {
+    roster: t.procedure.input(listInputSchema).query(({ ctx, input }) => getUserRoster(ctx.database, requireAppUser(ctx.appUser).id, USER_TYPES.Profile, input?.limit)),
+    add: t.procedure.input(addProfileUserInputSchema).mutation(({ ctx, input }) => {
       const appUser = requireAppUser(ctx.appUser);
-      return addUserToRoster(ctx.database, appUser.id, USER_TYPES.Team, input, "team user").then((result) => {
+      return addUserToRoster(ctx.database, appUser.id, USER_TYPES.Profile, input, "profile").then((result) => {
         ctx.analytics?.capture({
           distinctId: appUser.clerkUserId,
-          event: "team_member_added",
+          event: "profile_added",
           properties: { judge: input.judge }
         });
         return result;
       });
     }),
-    replace: t.procedure.input(replaceTeamInputSchema).mutation(({ ctx, input }) => {
+    replace: t.procedure.input(replaceProfilesInputSchema).mutation(({ ctx, input }) => {
       const appUser = requireAppUser(ctx.appUser);
-      return replaceUserRoster(ctx.database, appUser.id, USER_TYPES.Team, input.users, "team user").then((result) => {
+      return replaceUserRoster(ctx.database, appUser.id, USER_TYPES.Profile, input.users, "profile").then((result) => {
         ctx.analytics?.capture({
           distinctId: appUser.clerkUserId,
-          event: "team_roster_replaced",
+          event: "profiles_replaced",
           properties: { member_count: input.users.length }
         });
         return result;

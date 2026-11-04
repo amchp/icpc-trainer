@@ -25,7 +25,7 @@ export const navIcons: Record<string, LucideIcon> = {
   [appPaths.contests]: CalendarClock,
   [appPaths.resources]: BookOpen,
   [appPaths.animations]: Sparkles,
-  [appPaths.team]: Users,
+  [appPaths.profiles]: Users,
   [appPaths.friends]: UserPlus,
   [appPaths.leaderboard]: Trophy
 };

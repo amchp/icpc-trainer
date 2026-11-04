@@ -20,7 +20,7 @@ export const queryKeys = {
   leaderboardClassMembers: ["leaderboard", "classMembers"] as const,
   leaderboardClassCandidates: (query: string, judge?: string) =>
     ["leaderboard", "classCandidates", query, judge ?? "all"] as const,
-  teamRoster: ["team", "roster"] as const,
+  profilesRoster: ["profiles", "roster"] as const,
   upsolvingOverview: ["upsolving", "overview"] as const
 };
 
@@ -31,7 +31,7 @@ const authenticatedQueryRoots = new Set([
   "friends",
   "learningProgress",
   "leaderboard",
-  "team",
+  "profiles",
   "upsolving"
 ]);
 
@@ -53,7 +53,7 @@ export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
     queryKeys.leaderboardRoot,
-    queryKeys.teamRoster,
+    queryKeys.profilesRoster,
     queryKeys.upsolvingOverview
   ]);
 };
@@ -67,7 +67,7 @@ export const invalidateAfterFriendSubmissionSync = (queryClient: QueryClient): v
   ]);
 };
 
-export const invalidateAfterTeamRosterChange = (queryClient: QueryClient): void => {
+export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,

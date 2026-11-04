@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+import { selectLocale } from "./helpers.js";
+
 test("uses the bilingual problem, tool, answer flow with interactive exhaustive searches", async ({ page }) => {
   await page.goto("/resources/brute-force");
-  await page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ }).selectOption("en");
+  await selectLocale(page, "en");
   await expect(page.getByRole("heading", { name: "Generate. Check. Backtrack." })).toBeVisible();
   await expect(page.getByText("3ⁿ", { exact: true })).toHaveCount(0);
   await expect(page.getByText("00 · Problem", { exact: true })).toHaveCount(4);
@@ -37,7 +39,7 @@ test("uses the bilingual problem, tool, answer flow with interactive exhaustive 
   await sakurako.getByRole("button", { name: "Explore all decisions" }).click();
   await expect(sakurako.getByText(/One accepted assignment/)).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Choose language" }).selectOption("es");
+  await selectLocale(page, "es");
   await expect(page.getByText("00 · Problema", { exact: true })).toHaveCount(4);
   await expect(page.getByRole("button", { name: "Aprender la herramienta" })).toHaveCount(1);
   await page.setViewportSize({ width: 320, height: 700 });

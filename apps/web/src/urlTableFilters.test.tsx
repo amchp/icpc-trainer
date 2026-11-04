@@ -118,12 +118,12 @@ describe("URL table filters", () => {
     });
 
     expect(leaderboardFilterUrlConfig.fromSearch({
-      scope: "team",
+      scope: "profiles",
       judge: "qoj",
       from: "2026-08-01",
       through: "2026-08-31"
     })).toEqual({
-      scope: "team",
+      scope: "profiles",
       judge: "qoj",
       startDate: "2026-08-01",
       endDate: "2026-08-31"

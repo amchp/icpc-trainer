@@ -1,11 +1,11 @@
 export const judges = {
   skip: "Skip for now",
-  skipDescription: "You can connect a judge later from Judges. Browse problems, resources, and animations now.",
+  skipDescription: "Return to the dashboard to choose what to do next. You can connect a judge later from Judges.",
   requiredTitle: "Connect a judge to get started",
   required: {
-    upsolving: "Upsolving uses your team's judge submissions to show problems from simulated contests. Connect a judge, add Team Users, and sync to populate this table.",
-    contests: "This table uses contest data synced from your judges. Connect a judge and sync your team's contests to see them here.",
-    team: "Connect a judge to add Team Users and sync their submissions for team practice and upsolving.",
+    upsolving: "Upsolving uses submissions from your profiles to show problems from simulated contests. Connect a judge, add your profiles, and sync to populate this table.",
+    contests: "This table uses contest data synced from your judges. Connect a judge and sync your contests to see them here.",
+    profiles: "Connect a judge to add your profiles and track your solved problems and upsolving progress.",
     contestFinder: "Connect a judge to sync your Friends' contest participation and find contests to practice. Saved contest data is still available below.",
     friends: "Connect a judge to sync your Friends' submissions and contest participation. You can manage your Friends below."
   },

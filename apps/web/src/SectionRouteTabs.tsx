@@ -15,13 +15,3 @@ export function ContestRouteTabs(): React.JSX.Element {
     </nav>
   );
 }
-
-export function PeopleRouteTabs(): React.JSX.Element {
-  const { t } = useTranslation("shell");
-  return (
-    <nav aria-label={t("sections.peopleLabel")} className="mb-6 inline-flex gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1">
-      <Link to={appPaths.team} className={tabClassName} activeProps={activeProps}>{t("sections.team")}</Link>
-      <Link to={appPaths.friends} className={tabClassName} activeProps={activeProps}>{t("sections.friends")}</Link>
-    </nav>
-  );
-}

@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+import { selectLocale } from "./helpers.js";
+
 test("uses the bilingual exclusive-sentinel journey with editable code-free applications", async ({ page }) => {
   await page.goto("/resources/binary-search");
-  await page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ }).selectOption("en");
+  await selectLocale(page, "en");
   await expect(page.getByRole("heading", { name: "Protect the condition. Cut the range." })).toBeVisible();
   await expect(page.getByText("00 · Problem", { exact: true })).toHaveCount(5);
 
@@ -28,7 +30,7 @@ test("uses the bilingual exclusive-sentinel journey with editable code-free appl
   await magic.getByRole("button", { name: "Show the problem connection" }).click();
   await expect(magic.getByText("Maximum cookies: 4")).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Choose language" }).selectOption("es");
+  await selectLocale(page, "es");
   await expect(page.getByRole("heading", { name: "Protege la condición. Recorta el rango." })).toBeVisible();
   await expect(page.getByText("00 · Problema", { exact: true })).toHaveCount(5);
 

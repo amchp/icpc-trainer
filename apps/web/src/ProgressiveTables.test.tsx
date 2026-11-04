@@ -7,15 +7,15 @@ import { ContestsPage } from "./ContestsPage.js";
 import { UpsolvingPage } from "./UpsolvingPage.js";
 import { ContestFinderPage } from "./ContestFinderPage.js";
 import { FriendsRoster } from "./FriendsRoster.js";
-import { TeamPage } from "./TeamPage.js";
+import { ProfilesPage } from "./ProfilesPage.js";
 
-const api = vi.hoisted(() => ({ upsolving: vi.fn(), problemStatus: vi.fn(), error: vi.fn(), contests: vi.fn(), friends: vi.fn(), team: vi.fn(), replace: vi.fn() }));
+const api = vi.hoisted(() => ({ upsolving: vi.fn(), problemStatus: vi.fn(), error: vi.fn(), contests: vi.fn(), friends: vi.fn(), profiles: vi.fn(), replace: vi.fn() }));
 vi.mock("./trpc.js", () => ({ trpc: {
   upsolving: { overview: { query: api.upsolving }, setProblemStatus: { mutate: api.problemStatus } },
   contestFinder: { overview: { query: api.contests } },
   account: { dataStatus: { query: async () => ({ hasSyncedContests: true }) } },
   friends: { roster: { query: api.friends }, add: { mutate: vi.fn() }, replace: { mutate: api.replace } },
-  team: { roster: { query: api.team }, add: { mutate: vi.fn() }, replace: { mutate: api.replace } }
+  profiles: { roster: { query: api.profiles }, add: { mutate: vi.fn() }, replace: { mutate: api.replace } }
 } }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span> }));
 vi.mock("./ConnectedJudgesContext.js", () => ({ useConnectedJudges: () => ({
@@ -47,7 +47,7 @@ it.each([
   ["Upsolving", UpsolvingPage, api.upsolving],
   ["Contest Finder", ContestFinderPage, api.contests],
   ["Friends", FriendsRoster, api.friends],
-  ["Team", TeamPage, api.team]
+  ["Profiles", ProfilesPage, api.profiles]
 ] as const)("loads the initial %s table then all rows with a footer spinner", async (_name, Page, read) => {
   let finish!: (value: ReturnType<typeof result>) => void;
   const full = new Promise<ReturnType<typeof result>>((resolve) => { finish = resolve; });

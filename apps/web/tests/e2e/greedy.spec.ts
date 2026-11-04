@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+import { selectLocale } from "./helpers.js";
+
 test("uses the bilingual justified-choice journey with five editable challenges", async ({ page }) => {
   await page.goto("/resources/greedy");
-  await page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ }).selectOption("en");
+  await selectLocale(page, "en");
   await expect(page.getByRole("heading", { name: "Choose. Justify. Verify." })).toBeVisible();
   await expect(page.getByText("00 · Problem", { exact: true })).toHaveCount(5);
 
@@ -29,7 +31,7 @@ test("uses the bilingual justified-choice journey with five editable challenges"
   await page.getByRole("button", { name: "Test the rule" }).click();
   await expect(page.getByText("The local rule uses 3 coins; the optimum uses 2.")).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Choose language" }).selectOption("es");
+  await selectLocale(page, "es");
   await expect(page.getByRole("heading", { name: "Elige. Justifica. Verifica." })).toBeVisible();
   await expect(page.getByText("00 · Problema", { exact: true })).toHaveCount(5);
 

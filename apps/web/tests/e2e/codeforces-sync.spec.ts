@@ -333,7 +333,7 @@ const countExpectedCodeforcesSyncRows = async (
   };
 };
 
-const clearTeamRoster = async (page: Page): Promise<void> => {
+const clearProfilesRoster = async (page: Page): Promise<void> => {
   const removeButtons = page.getByRole("button", { name: /^Remove / });
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const count = await removeButtons.count();
@@ -345,7 +345,7 @@ const clearTeamRoster = async (page: Page): Promise<void> => {
     await expect(removeButtons).toHaveCount(count - 1, { timeout: 10_000 });
   }
 
-  throw new Error("Could not clear the team roster.");
+  throw new Error("Could not clear the profiles roster.");
 };
 
 const connectCodeforces = async (page: Page, config: CodeforcesE2EConfig): Promise<void> => {
@@ -358,23 +358,28 @@ const connectCodeforces = async (page: Page, config: CodeforcesE2EConfig): Promi
   await page.getByLabel("API secret").fill(config.apiSecret);
   await page.getByRole("button", { name: "Enter" }).click();
 
-  await expect(page).toHaveURL(/\/judges$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "What would you like to do?" })).toBeVisible();
+  const activities = page.getByRole("navigation", { name: "Choose your next activity" });
+  await expect(activities.getByRole("link")).toHaveCount(7);
+  await expect(activities.getByRole("link", { name: "Connect a judge", exact: true })).toHaveAttribute("href", "/connect-judges");
+  await page.goto("/judges");
   await expect(page.getByRole("heading", { name: "Judges", exact: true })).toBeVisible();
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
 };
 
-const replaceTeamRosterWithCodeforcesUser = async (
+const replaceProfilesRosterWithCodeforcesUser = async (
   page: Page,
   handle: string
 ): Promise<void> => {
-  await page.goto("/team");
-  await expect(page.getByRole("heading", { name: "Team" })).toBeVisible();
-  await clearTeamRoster(page);
+  await page.goto("/profiles");
+  await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible();
+  await clearProfilesRoster(page);
 
   await page.getByLabel("Handle").fill(handle);
-  await page.getByRole("button", { name: "Add user" }).click();
+  await page.getByRole("button", { name: "Add profile" }).click();
 
-  await expect(page.getByLabel("1 user")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel("1 profile")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(handle, { exact: true })).toBeVisible();
 };
 
@@ -411,7 +416,7 @@ test("syncs Codeforces data for drew138 and shows matching problem and contest t
   const expected = await countExpectedCodeforcesSyncRows(config);
 
   await connectCodeforces(page, config);
-  await replaceTeamRosterWithCodeforcesUser(page, config.handle);
+  await replaceProfilesRosterWithCodeforcesUser(page, config.handle);
   await runSync(page);
 
   await page.goto("/contests");

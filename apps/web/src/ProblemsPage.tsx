@@ -63,7 +63,7 @@ export function ProblemsPage({
       </section>
       {status === "ready" &&
       !hasConnectedJudge &&
-      filters?.view === "upsolving" ? (
+      filters?.participation === "participated" ? (
         <ConnectJudgePrompt feature="upsolving" className="mb-4" />
       ) : null}
       <TrainingQueryNotice query={catalog} label={t("problemViews.catalog")} />

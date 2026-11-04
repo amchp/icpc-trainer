@@ -16,17 +16,17 @@ describe("user roster module", () => {
         yield* database.migrate;
         const appUser = yield* Effect.promise(() => createTestAppUser(database));
 
-        return yield* Effect.promise(() => replaceUserRoster(database, appUser.id, USER_TYPES.Team, [
+        return yield* Effect.promise(() => replaceUserRoster(database, appUser.id, USER_TYPES.Profile, [
           { username: " tourist ", judge: JUDGES.Codeforces },
           { username: "Tourist", judge: JUDGES.Codeforces },
           { username: "benq", judge: JUDGES.Qoj }
-        ], "team user"));
+        ], "profile"));
       }).pipe(Effect.provide(DatabaseLive({ url: ":memory:" })))
     );
 
     expect(roster.users).toEqual([
-      { username: "tourist", judge: JUDGES.Codeforces, type: USER_TYPES.Team },
-      { username: "benq", judge: JUDGES.Qoj, type: USER_TYPES.Team }
+      { username: "tourist", judge: JUDGES.Codeforces, type: USER_TYPES.Profile },
+      { username: "benq", judge: JUDGES.Qoj, type: USER_TYPES.Profile }
     ]);
   });
 
@@ -48,7 +48,7 @@ describe("user roster module", () => {
         if (user === undefined) {
           throw new Error("Expected test judge user.");
         }
-        yield* Effect.promise(() => attachJudgeUser(database, appUser.id, user.id, USER_TYPES.Team));
+        yield* Effect.promise(() => attachJudgeUser(database, appUser.id, user.id, USER_TYPES.Profile));
 
         yield* Effect.promise(() =>
           expect(
@@ -56,7 +56,7 @@ describe("user roster module", () => {
               username: "tourist",
               judge: JUDGES.Codeforces
             }, "friend")
-          ).rejects.toThrow("tourist is already saved as a team user.")
+          ).rejects.toThrow("tourist is already saved as a profile.")
         );
       }).pipe(Effect.provide(DatabaseLive({ url: ":memory:" })))
     );
@@ -70,14 +70,14 @@ describe("user roster module", () => {
         const firstAppUser = yield* Effect.promise(() => createTestAppUser(database, "first_app_user"));
         const secondAppUser = yield* Effect.promise(() => createTestAppUser(database, "second_app_user"));
 
-        yield* Effect.promise(() => addUserToRoster(database, firstAppUser.id, USER_TYPES.Team, {
+        yield* Effect.promise(() => addUserToRoster(database, firstAppUser.id, USER_TYPES.Profile, {
           username: "Tourist",
           judge: JUDGES.Codeforces
-        }, "team user"));
-        const secondRoster = yield* Effect.promise(() => addUserToRoster(database, secondAppUser.id, USER_TYPES.Team, {
+        }, "profile"));
+        const secondRoster = yield* Effect.promise(() => addUserToRoster(database, secondAppUser.id, USER_TYPES.Profile, {
           username: "tourist",
           judge: JUDGES.Codeforces
-        }, "team user"));
+        }, "profile"));
 
         return {
           users: yield* Effect.promise(() => database.db.select().from(users).all()),
@@ -92,7 +92,7 @@ describe("user roster module", () => {
       judge: JUDGES.Codeforces
     });
     expect(result.secondRoster.users).toEqual([
-      { username: "Tourist", judge: JUDGES.Codeforces, type: USER_TYPES.Team }
+      { username: "Tourist", judge: JUDGES.Codeforces, type: USER_TYPES.Profile }
     ]);
   });
 
@@ -104,13 +104,13 @@ describe("user roster module", () => {
         yield* database.migrate;
         const appUser = yield* Effect.promise(() => createTestAppUser(database));
         const rows = Array.from({ length: 50 }, (_, index) => ({
-          username: `team-${index}`,
+          username: `profiles-${index}`,
           judge: index % 2 === 0 ? JUDGES.Codeforces : JUDGES.Qoj
         }));
 
         queryCount = 0;
         const roster = yield* Effect.promise(() =>
-          replaceUserRoster(database, appUser.id, USER_TYPES.Team, rows, "team user")
+          replaceUserRoster(database, appUser.id, USER_TYPES.Profile, rows, "profile")
         );
 
         return {

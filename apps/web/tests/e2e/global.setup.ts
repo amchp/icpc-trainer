@@ -59,6 +59,6 @@ setup("authenticate with Clerk", async ({ page }) => {
   await page.goto("/");
   await clerk.signIn({ page, emailAddress: testUserEmail() });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /^(Problems|Problemas)$/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^(What would you like to do\?|¿Qué te gustaría hacer\?)$/ })).toBeVisible();
   await page.context().storageState({ path: authStatePath });
 });

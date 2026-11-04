@@ -1,10 +1,10 @@
 export const training = {
   problemsTitle: "Problemas",
   problemsSubtitle:
-    "Encuentra tu próximo problema o continúa donde tu equipo lo dejó.",
+    "Encuentra tu próximo problema o continúa donde lo dejaste.",
   contestsTitle: "Contests",
   contestsSubtitle:
-    "Descubre contests a través de tus amigos y revisa los que tu equipo ha simulado.",
+    "Descubre contests a través de tus amigos y revisa los que has simulado.",
   contestScope: "Participación",
   contestScopeAll: "Todos",
   contestScopeParticipated: "Participados",

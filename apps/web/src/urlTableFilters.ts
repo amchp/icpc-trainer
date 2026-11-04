@@ -60,7 +60,7 @@ export interface FindProblemsFilterState {
   readonly selectedTags: readonly string[];
 }
 
-export type LeaderboardScopeFilter = "all" | "team" | "friends" | "class";
+export type LeaderboardScopeFilter = "all" | "profiles" | "friends" | "class";
 
 export interface LeaderboardFilterState {
   readonly scope: LeaderboardScopeFilter;
@@ -81,7 +81,7 @@ const judgeSourceIdSet = new Set<string>(judgeSourceIds);
 const upsolvingStatusSet = new Set<string>(upsolvingStatusFilterOptions);
 const leaderboardScopes = new Set<LeaderboardScopeFilter>([
   "all",
-  "team",
+  "profiles",
   "friends",
   "class"
 ]);

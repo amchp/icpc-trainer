@@ -15,7 +15,7 @@ export function ConnectJudgesPage(): React.JSX.Element {
 
         <AvailableJudgeProviderSelection />
         <div className="flex flex-col items-start gap-2">
-          <Link to={appPaths.findProblems} className="rounded-md border border-zinc-800 px-4 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+          <Link to={appPaths.root} className="rounded-md border border-zinc-800 px-4 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
             {t("skip")}
           </Link>
           <p className="text-sm text-zinc-500">{t("skipDescription")}</p>

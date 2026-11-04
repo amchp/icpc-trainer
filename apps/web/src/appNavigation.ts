@@ -25,7 +25,7 @@ export const appPaths = {
   timeComplexity: "/resources/time-complexity",
   dataStructures: "/resources/data-structures",
   root: "/",
-  team: "/team",
+  profiles: "/profiles",
   upsolving: "/upsolving"
 } as const;
 
@@ -52,7 +52,7 @@ export const isGroupActive = (pathname: string, group: NavGroup): boolean =>
 
 const navItem = (
   t: TFunction<"shell">,
-  key: "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "team" | "friends" | "leaderboard",
+  key: "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "profiles" | "friends" | "leaderboard",
   to: string
 ): NavItem => ({
   to,
@@ -83,7 +83,7 @@ export const protectedNavGroups = (t: TFunction<"shell">): readonly NavGroup[] =
     id: "community",
     label: t("groups.community"),
     items: [
-      navItem(t, "team", appPaths.team),
+      navItem(t, "profiles", appPaths.profiles),
       navItem(t, "friends", appPaths.friends),
       navItem(t, "leaderboard", appPaths.leaderboard)
     ]

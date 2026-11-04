@@ -25,7 +25,7 @@ type TrpcInstance = ReturnType<typeof initTRPC.context<ApiContext>>["create"] ex
   : never;
 
 const listInputSchema = z.object({
-  scope: z.enum(["all", "team", "friends", "class"]),
+  scope: z.enum(["all", "profiles", "friends", "class"]),
   judge: z.nativeEnum(JUDGES).optional(),
   startAt: z.iso.datetime({ offset: true }).optional(),
   endAtExclusive: z.iso.datetime({ offset: true }).optional(),

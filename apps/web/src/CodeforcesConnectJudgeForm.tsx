@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { appPaths } from "./appNavigation.js";
 import { Button, Card, FieldLabel, Input, Label, Separator, Textarea } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { ConnectJudgesFormHeader } from "./ConnectJudgesFormHeader.js";
@@ -38,7 +39,7 @@ export function CodeforcesConnectJudgeForm({
           }
         });
         setCredentialStatus(status);
-        void navigate({ to: "/judges" });
+        void navigate({ to: appPaths.root });
       } catch (error) {
         toaster.error({
           title: t("connectError", { judge: "Codeforces" }),

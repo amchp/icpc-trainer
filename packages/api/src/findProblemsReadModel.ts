@@ -44,7 +44,7 @@ export const getFindProblemsOverview = async (
         .where(and(
           eq(submissions.problemId, problems.id),
           eq(appUserJudgeUsers.appUserId, appUserId),
-          eq(appUserJudgeUsers.role, USER_TYPES.Team),
+          eq(appUserJudgeUsers.role, USER_TYPES.Profile),
           eq(submissions.status, SUBMISSION_STATUSES.AC)
         ))
     )
@@ -91,21 +91,21 @@ export const getFindProblemsOverview = async (
     ))
     .groupBy(submissions.problemId)
     .all();
-  const teamSubmissionRowsPromise = database.db
+  const profileSubmissionRowsPromise = database.db
     .select({ problemId: submissions.problemId })
     .from(submissions)
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, submissions.userId),
       eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .where(eq(submissions.judge, JUDGES.Codeforces))
     .groupBy(submissions.problemId)
     .all();
-  const [problemRows, friendSolvedRows, teamSubmissionRows] = await Promise.all([
-    problemRowsPromise, friendSolvedRowsPromise, teamSubmissionRowsPromise
+  const [problemRows, friendSolvedRows, profileSubmissionRows] = await Promise.all([
+    problemRowsPromise, friendSolvedRowsPromise, profileSubmissionRowsPromise
   ]);
-  const attemptedProblemIds = new Set(teamSubmissionRows.map((row) => row.problemId));
+  const attemptedProblemIds = new Set(profileSubmissionRows.map((row) => row.problemId));
   const friendSolvedCountByProblemId = new Map(
     friendSolvedRows.map((row) => [row.problemId, row.friendSolvedCount])
   );

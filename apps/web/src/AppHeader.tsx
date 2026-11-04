@@ -70,7 +70,8 @@ function AuthenticatedHeader(): React.JSX.Element {
               </kbd>
             </button>
             <SyncButton />
-            <UserButton>
+            {/* Clerk captures custom menu actions when mounting the button. */}
+            <UserButton key={locale}>
               <UserButton.MenuItems>
                 <UserButton.Action
                   label={t("userMenu.judges")}
@@ -84,6 +85,19 @@ function AuthenticatedHeader(): React.JSX.Element {
                 />
               </UserButton.MenuItems>
             </UserButton>
+            <Link
+              to={appPaths.root}
+              aria-label={t("siteHelp")}
+              title={t("siteHelp")}
+              aria-current={pathname === appPaths.root ? "page" : undefined}
+              onClick={() => {
+                setOpenGroupId(null);
+                setPaletteOpen(false);
+              }}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-zinc-700 text-sm font-medium text-zinc-300 hover:border-blue-400 hover:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              <span aria-hidden="true">?</span>
+            </Link>
           </div>
         </div>
       </header>

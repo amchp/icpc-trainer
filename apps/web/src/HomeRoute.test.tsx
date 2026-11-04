@@ -22,7 +22,7 @@ import { QojConnectJudgePage } from "./QojConnectJudgePage.js";
 import { SyncProvider } from "./SyncContext.js";
 import { ContestsPage } from "./ContestsPage.js";
 import { UpsolvingPage } from "./UpsolvingPage.js";
-import { TeamPage } from "./TeamPage.js";
+import { ProfilesPage } from "./ProfilesPage.js";
 import { ToasterProvider } from "./Toaster.js";
 import { trpc } from "./trpc.js";
 
@@ -310,7 +310,7 @@ vi.mock("./trpc", () => ({
         }))
       }
     },
-    team: {
+    profiles: {
       roster: {
         query: vi.fn(async () => ({
           users: [],
@@ -322,7 +322,7 @@ vi.mock("./trpc", () => ({
           users: [
             {
               ...input,
-              type: "team"
+              type: "profiles"
             }
           ],
           updatedAt: new Date().toISOString()
@@ -332,7 +332,7 @@ vi.mock("./trpc", () => ({
         mutate: vi.fn(async (input) => ({
           users: input.users.map((user: { readonly username: string; readonly judge: JudgeProvider }) => ({
             ...user,
-            type: "team"
+            type: "profiles"
           })),
           updatedAt: new Date().toISOString()
         }))
@@ -437,7 +437,7 @@ describe("app shell", () => {
   });
 
   it.each([
-    ["Team", TeamPage], ["Contest History", ContestsPage], ["Upsolving", UpsolvingPage]
+    ["Profiles", ProfilesPage], ["Contest History", ContestsPage], ["Upsolving", UpsolvingPage]
   ] as const)("explains why %s needs a judge and offers connection", async (title, Page) => {
     credentialStatusMock.mockResolvedValue({ codeforces: { saved: false }, qoj: { saved: false } });
     renderWithQuery(<Page />);
@@ -446,10 +446,10 @@ describe("app shell", () => {
     expect(screen.getByRole("link", { name: "Connect judge" })).toHaveAttribute("href", "/connect-judges");
   });
 
-  it("lets users skip judge setup", async () => {
+  it("returns users to the dashboard when they skip judge setup", async () => {
     credentialStatusMock.mockResolvedValue({ codeforces: { saved: false }, qoj: { saved: false } });
     renderWithQuery(<ConnectJudgesPage />);
-    expect(await screen.findByRole("link", { name: "Skip for now" })).toHaveAttribute("href", "/find-problems");
+    expect(await screen.findByRole("link", { name: "Skip for now" })).toHaveAttribute("href", "/");
   });
 
   it("shows separate judge progress while a sync is running", async () => {
@@ -752,7 +752,7 @@ describe("app shell", () => {
         })
       )
     );
-    expect(navigateMock).toHaveBeenCalledWith({ to: "/judges" });
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/" });
   });
 
   it.each([
@@ -779,7 +779,7 @@ describe("app shell", () => {
       )
     );
     expect(trpc.credentials.save.mutate).not.toHaveBeenCalled();
-    expect(navigateMock).toHaveBeenCalledWith({ to: "/judges" });
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/" });
   });
 
   it("shows a toast with a clearer message when Codeforces connect cannot reach the server", async () => {
@@ -796,21 +796,21 @@ describe("app shell", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the ICPC Trainer server");
   });
 
-  it("shows a localized conflict when adding a duplicate team user", async () => {
-    vi.mocked(trpc.team.add.mutate).mockRejectedValueOnce(
-      Object.assign(new Error("tourist is already saved as a team user."), {
+  it("shows a localized conflict when adding a duplicate profile", async () => {
+    vi.mocked(trpc.profiles.add.mutate).mockRejectedValueOnce(
+      Object.assign(new Error("tourist is already saved as a profile."), {
         data: { code: "CONFLICT" }
       })
     );
 
-    renderWithQuery(<TeamPage />);
+    renderWithQuery(<ProfilesPage />);
 
     await waitFor(() => expect(screen.getByLabelText("Handle")).toBeEnabled());
     fireEvent.change(screen.getByLabelText("Handle"), { target: { value: "tourist" } });
-    fireEvent.click(screen.getByRole("button", { name: /add user/i }));
+    fireEvent.click(screen.getByRole("button", { name: /add profile/i }));
 
     await waitFor(() =>
-      expect(trpc.team.add.mutate).toHaveBeenCalledWith({
+      expect(trpc.profiles.add.mutate).toHaveBeenCalledWith({
         username: "tourist",
         judge: "codeforces"
       })

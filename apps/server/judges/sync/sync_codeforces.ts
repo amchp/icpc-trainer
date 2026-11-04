@@ -6,11 +6,12 @@ import {
   JudgeSyncStep
 } from "@icpc-trainer/api";
 import { type DatabaseService, type DatabaseServiceTag } from "@icpc-trainer/db";
-import { JUDGES, SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
+import { JUDGES, SYNC_OPERATION_PHASES, USER_TYPES } from "@icpc-trainer/shared";
 import { Effect } from "effect";
 
 import type {
   JudgeContest,
+  GetSubmissionsOptions,
   JudgeSubmission
 } from "../judges.js";
 import {
@@ -35,6 +36,8 @@ import {
 import {
   createJudgeSyncRunner
 } from "./runtime.js";
+import { syncCodeforcesFriendSubmissions } from "./codeforcesFriendSubmissions.js";
+import { fetchCodeforcesSubmissionHistory } from "./submissionHistory.js";
 import {
   createSyncStepProgress,
   startedEvent,
@@ -49,7 +52,7 @@ const CODEFORCES_REGULAR_CONTEST_URL = "https://codeforces.com/contest";
 export interface CodeforcesSyncOperations {
   readonly getContest: (contestId: string) => Effect.Effect<JudgeContest, unknown, DatabaseServiceTag | AppUserIdTag>;
   readonly getSubmissions: (
-    options?: { readonly userHandle: string }
+    options?: GetSubmissionsOptions
   ) => Effect.Effect<ReadonlyArray<JudgeSubmission>, unknown, DatabaseServiceTag | AppUserIdTag>;
 }
 
@@ -85,19 +88,6 @@ const pendingContestParticipations = (
   }));
 };
 
-const getUserSubmissions = (
-  database: DatabaseService,
-  provider: JudgeSyncInput["provider"],
-  operations: CodeforcesSyncOperations,
-  userHandle: string
-): Effect.Effect<ReadonlyArray<JudgeSubmission>, SyncOperationError, AppUserIdTag> =>
-  runJudgeOperation(database, {
-    provider,
-    phase: SYNC_OPERATION_PHASES.Submissions,
-    step: JudgeSyncStep.Submissions,
-    action: `submissions for user ${userHandle}`,
-    userHandle
-  }, operations.getSubmissions({ userHandle }));
 
 const codeforcesContestLink = (contestJudgeId: string): string =>
   isGymContestJudgeId(contestJudgeId)
@@ -162,8 +152,24 @@ const runCodeforcesSyncProgram = (
     for (const [index, user] of syncUsers.entries()) {
       yield* submissionProgress.running(index, user.username);
 
+      if (user.role === USER_TYPES.Friend) {
+        const result = yield* Effect.either(syncCodeforcesFriendSubmissions(database, user, operations.getSubmissions));
+        if (result._tag === "Left") {
+          summary.errors += 1;
+          yield* emit(syncOperationErrorEvent(result.left, submissionProgress.stepsTotal, submissionProgress.stepsLeft()));
+        } else {
+          summary.usersProcessed += 1;
+          summary.submissionsFetched += result.right.fetched;
+          summary.submissionsInserted += result.right.inserted;
+          summary.submissionsUpdated += result.right.updated;
+          summary.submissionsSkipped += result.right.skipped;
+        }
+        yield* submissionProgress.completeCurrent(user.username);
+        continue;
+      }
+
       const userSubmissionsResult = yield* Effect.either(
-        getUserSubmissions(database, provider, operations, user.username)
+        fetchCodeforcesSubmissionHistory(database, user, operations.getSubmissions)
       );
 
       if (userSubmissionsResult._tag === "Left") {
@@ -180,7 +186,7 @@ const runCodeforcesSyncProgram = (
       const userSyncResult = yield* Effect.either(
         syncUserSubmissions(database, provider, judgeId, user, {
           queueMissingSubmissions: true,
-          userSubmissions: userSubmissionsResult.right
+          userSubmissions: userSubmissionsResult.right.submissions
         })
       );
 
@@ -193,7 +199,7 @@ const runCodeforcesSyncProgram = (
         ));
       } else {
         summary.usersProcessed += 1;
-        summary.submissionsFetched += userSyncResult.right.fetched;
+        summary.submissionsFetched += userSubmissionsResult.right.fetched;
         summary.submissionsInserted += userSyncResult.right.inserted;
         summary.submissionsUpdated += userSyncResult.right.updated;
         summary.submissionsSkipped += userSyncResult.right.skipped;

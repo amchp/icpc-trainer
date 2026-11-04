@@ -89,6 +89,57 @@ const runWithCodeforcesAuth = async <A>(
 ): Promise<A> => runWithDatabase(effect, auth);
 
 describe("Codeforces judge operations", () => {
+  it.each([0, 1, 1000, 2000])("stops at a known submission after %i newer submissions", async (newerCount) => {
+    const submissions = Array.from({ length: newerCount + 1001 }, (_, index) => ({
+      id: newerCount + 2000 - index,
+      contestId: 566,
+      creationTimeSeconds: 1450000000 + newerCount + 2000 - index,
+      problem: { contestId: 566, index: "A", name: "Example" },
+      verdict: "OK"
+    }));
+    const fetchMock = vi.fn(async (value: unknown) => {
+      const url = expectRequestedUrl(value, "/api/user.status");
+      const from = Number(url.searchParams.get("from"));
+      const count = Number(url.searchParams.get("count"));
+      expect(count).toBe(1000);
+      return jsonResponse({ status: "OK", result: submissions.slice(from - 1, from - 1 + count) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await runWithCodeforcesAuth(getCodeforcesSubmissions({
+      userHandle: "tourist", knownSubmissionIds: new Set(["2000"])
+    }));
+    expect(result).toHaveLength(newerCount);
+    expect(result.map((submission) => submission.judgeId)).toEqual(
+      submissions.slice(0, newerCount).map((submission) => String(submission.id))
+    );
+    expect(fetchMock.mock.calls.map(([value]) => Number(new URL(String(value)).searchParams.get("from"))))
+      .toEqual(Array.from({ length: Math.floor(newerCount / 1000) + 1 }, (_, index) => index * 1000 + 1));
+  });
+
+  it("reads the full history when no stored submission is encountered", async () => {
+    const page = Array.from({ length: 1000 }, (_, index) => ({
+      id: 2000 - index, contestId: 566, creationTimeSeconds: 1450000000,
+      problem: { index: "A", name: "Example" }, verdict: "OK"
+    }));
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ status: "OK", result: page }))
+      .mockResolvedValueOnce(jsonResponse({ status: "OK", result: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await runWithCodeforcesAuth(getCodeforcesSubmissions({ userHandle: "tourist" }))).toHaveLength(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("identifies submissions still waiting for a verdict", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ status: "OK", result: [
+      { id: 3, contestId: 566, creationTimeSeconds: 1450000000, problem: { index: "A", name: "Example" } },
+      { id: 2, contestId: 566, creationTimeSeconds: 1450000000, problem: { index: "A", name: "Example" }, verdict: "TESTING" },
+      { id: 1, contestId: 566, creationTimeSeconds: 1450000000, problem: { index: "A", name: "Example" }, verdict: "OK" }
+    ] })));
+    const result = await runWithCodeforcesAuth(getCodeforcesSubmissions({ userHandle: "tourist" }));
+    expect(result.filter((submission) => submission.isPending).map((submission) => submission.judgeId)).toEqual(["3", "2"]);
+    expect(result.filter((submission) => !submission.isPending).map((submission) => submission.judgeId)).toEqual(["1"]);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     if (originalCredentialKey === undefined) {
@@ -160,7 +211,7 @@ describe("Codeforces judge operations", () => {
     const url = expectRequestedUrl(fetchMock.mock.calls[0]?.[0], "/api/user.status");
     expect(url.searchParams.get("handle")).toBe("Fefer_Ivan");
     expect(url.searchParams.get("from")).toBe("1");
-    expect(url.searchParams.get("count")).toBe("100000");
+    expect(url.searchParams.get("count")).toBe("1000");
 
     expect(submissions).toEqual([
       {

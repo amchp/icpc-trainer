@@ -6,10 +6,12 @@ describe("router", () => {
   it("preserves legacy problem and contest URLs as filtered combined views", async () => {
     await router.navigate({ to: "/upsolving", search: { q: "regional", status: "in_progress", judges: "qoj" } });
     expect(router.state.location.pathname).toBe("/find-problems");
-    expect(router.state.location.search).toMatchObject({ view: "upsolving", q: "regional", status: "in_progress", judges: "qoj" });
+    expect(router.state.location.search).toMatchObject({ participation: "participated", q: "regional", status: "in_progress", judges: "qoj" });
+    expect(router.state.location.search).not.toHaveProperty("view");
     await router.navigate({ to: "/contest-finder", search: { q: "alice", judges: "qoj" } });
     expect(router.state.location.pathname).toBe("/contests");
-    expect(router.state.location.search).toMatchObject({ view: "unsimulated", q: "alice", judges: "qoj" });
+    expect(router.state.location.search).toMatchObject({ participation: "not-participated", q: "alice", judges: "qoj" });
+    expect(router.state.location.search).not.toHaveProperty("view");
   });
   it("routes animation workspaces outside the judge-connection layout and preserves search", async () => {
     await router.navigate({ to: "/animations/$groupId", params: { groupId: "permutations" }, search: { q: "recursive", topic: "brute-force" } });
@@ -23,10 +25,11 @@ describe("router", () => {
     await router.navigate({ to: "/animations/$groupId", params: { groupId: "not-an-animation" } });
     expect(router.state.matches.at(-1)?.routeId).toBe("/animations-app/animations/$groupId");
   });
-  it("redirects the index route to Find Problems", async () => {
+  it("keeps the index route on the activity home page", async () => {
     await router.navigate({ to: "/" });
 
-    expect(router.state.location.pathname).toBe("/find-problems");
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.matches.at(-1)?.routeId).toBe("/app/");
   });
 
   it("routes resources subpaths to the resources area", async () => {

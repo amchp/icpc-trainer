@@ -21,7 +21,7 @@ export const providerFromJudge = (judge: JUDGES): JudgeProvider =>
 
 export enum USER_TYPES {
   User = "user",
-  Team = "team",
+  Profile = "profile",
   Friend = "friend",
 }
 

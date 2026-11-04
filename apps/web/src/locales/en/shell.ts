@@ -1,4 +1,25 @@
 export const shell = {
+  siteHelp: "Site help",
+  feedback: {
+    label: "Have feedback? Write to",
+    subject: "ICPC Trainer feedback"
+  },
+  home: {
+    title: "What would you like to do?",
+    noJudgeSubtitle: "Connect a judge to sync your training, or start learning right away.",
+    activitiesLabel: "Choose your next activity",
+    loading: "Loading your options…",
+    connectionError: "We couldn’t check your judge connections. Try again to see all your options. You can still connect a judge or learn.",
+    activities: {
+      findProblems: { title: "Find problems", description: "Find your next problem by difficulty, judge, or topic." },
+      upsolving: { title: "Upsolving", description: "Finish unsolved problems from contests your profiles have simulated." },
+      findContest: { title: "Find contest", description: "Discover contests you haven’t done, using your friends’ participation." },
+      learn: { title: "Learn", description: "Follow a learning guide or explore an algorithm visualization." },
+      addProfiles: { title: "Add profiles", description: "Add your own judge handles to track solved problems and upsolving progress." },
+      addFriends: { title: "Add friends", description: "Add friends’ judge handles to help you discover contests to practice." },
+      connectJudge: { title: "Connect a judge", description: "Connect Codeforces or QOJ to sync your profiles and contest history." }
+    }
+  },
   nav: {
     findProblems: "Problems",
     upsolving: "Upsolving",
@@ -6,7 +27,7 @@ export const shell = {
     contestFinder: "Find a Contest",
     resources: "Guides",
     animations: "Visualizations",
-    team: "Team",
+    profiles: "Profiles",
     friends: "Friends",
     judges: "Judges",
     leaderboard: "Leaderboard"
@@ -15,10 +36,10 @@ export const shell = {
     findProblems: "Discover problems and continue upsolving",
     upsolving: "Finish problems from contests you've done",
     contestFinder: "Find contests you haven't done",
-    contests: "Find contests and review your team’s progress",
+    contests: "Find contests and review your progress",
     resources: "Step-by-step roadmap of core topics",
     animations: "Interactive algorithm walkthroughs",
-    team: "Manage your team roster",
+    profiles: "Manage your judge accounts",
     friends: "People whose contests guide your picks",
     leaderboard: "Rankings by problems solved"
   },
@@ -33,7 +54,7 @@ export const shell = {
     peopleLabel: "People",
     contestFinder: "Find a Contest",
     contests: "Contest History",
-    team: "Team",
+    profiles: "Profiles",
     friends: "Friends"
   },
   signIn: "Sign in",

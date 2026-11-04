@@ -102,12 +102,12 @@ describe("LeaderboardPage", () => {
       limit: 50
     }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Team" }));
+    fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Judge" }), {
       target: { value: "qoj" }
     });
     await waitFor(() => expect(trpcMocks.list).toHaveBeenCalledWith(expect.objectContaining({
-      scope: "team",
+      scope: "profiles",
       judge: "qoj"
     })));
   });

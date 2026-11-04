@@ -101,7 +101,7 @@ const seedScoringFixture = async (database: typeof DatabaseServiceTag.Service) =
     return row;
   };
 
-  await attachJudgeUser(database, appUser.id, user("Alice").id, USER_TYPES.Team);
+  await attachJudgeUser(database, appUser.id, user("Alice").id, USER_TYPES.Profile);
   await attachJudgeUser(database, appUser.id, user("Bob").id, USER_TYPES.Friend);
   await database.db.insert(classMembers).values({
     userId: user("Carol").id,
@@ -240,12 +240,12 @@ describe("leaderboard router", () => {
       ]);
     }));
 
-  it("re-ranks Team, Friends, Class, and Judge populations independently", () =>
+  it("re-ranks Profiles, Friends, Class, and Judge populations independently", () =>
     withDatabase(async (database) => {
       const { appUser } = await seedScoringFixture(database);
       const caller = callerFor(database, appUser);
 
-      await expect(caller.leaderboard.list({ scope: "team" })).resolves.toMatchObject({
+      await expect(caller.leaderboard.list({ scope: "profiles" })).resolves.toMatchObject({
         rows: [{ username: "Alice", rank: 1 }]
       });
       await expect(caller.leaderboard.list({ scope: "friends" })).resolves.toMatchObject({

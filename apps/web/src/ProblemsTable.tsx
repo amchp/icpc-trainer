@@ -90,8 +90,8 @@ export function ProblemsTable({
     () =>
       rows.filter(
         (row) =>
-          (filters.view === "all" ||
-            row.inUpsolving === (filters.view === "upsolving")) &&
+          (filters.participation === "all" ||
+            row.inUpsolving === (filters.participation === "participated")) &&
           filters.judgeSourceFilters.includes(
             judgeSourceForLink(row.judge, row.problemLink),
           ) &&
@@ -164,15 +164,15 @@ export function ProblemsTable({
       >
         <FilterField label={t("contestScope")} className="w-[13.5rem]">
           <FilterSelectMenu
-            value={filters.view}
+            value={filters.participation}
             triggerLabel={t("filterByContestScope")}
             menuLabel={t("contestScopeOptions")}
             options={[
               { value: "all", label: t("contestScopeAll") },
-              { value: "upsolving", label: t("contestScopeParticipated") },
-              { value: "unparticipated", label: t("contestScopeNotParticipated") },
+              { value: "participated", label: t("contestScopeParticipated") },
+              { value: "not-participated", label: t("contestScopeNotParticipated") },
             ]}
-            onChange={(view) => patch({ view })}
+            onChange={(participation) => patch({ participation })}
           />
         </FilterField>
         <FilterField label={t("judge")} className="w-44">

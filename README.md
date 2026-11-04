@@ -10,7 +10,7 @@ The repository contains:
 - tRPC typed HTTP API
 - Effect-backed backend services
 - Drizzle ORM with libSQL/Turso
-- Clerk-owned app users mapped to judge users marked as team users or friends
+- Clerk-owned app users mapped to judge users marked as your profiles or friends
 
 The **Animations** page (`/animations`) is a searchable library of 44 existing algorithm tools in 31 lesson groups. Resources, Learning Guides, and Animations are public: no sign-in or connected judge is required. Sign in only to save learning progress. Search in English or Spanish, open related tools together, or use presentation mode while teaching. Shared workspace links open each tool at its starting state. Full problem solutions remain in the Learning Guides.
 
@@ -73,6 +73,10 @@ pnpm --filter @icpc-trainer/server db:migrate:prod
 The command applies every bundled Drizzle migration and then verifies the migration journal. Server startup and `GET /health` also reject a remote database whose latest applied migration is older than the release, preventing a schema-behind deployment from serving traffic. A database ahead of the application remains accepted so an additive release can be rolled back safely.
 
 If an emergency manual migration is required, run the same command from a built checkout with the production `ICPC_TRAINER_DATABASE_URL` and `ICPC_TRAINER_DATABASE_AUTH_TOKEN` configured. The production command rejects missing credentials and local database URLs so it cannot silently migrate an ephemeral fallback database. Keep migrations backward-compatible with the immediately preceding application release. Never remove migration `0003_milky_gabe_jones` or drop `class_members` during an application rollback.
+
+Migration `0006_profiles_and_incremental_submissions` adds submission history and converts roster roles from `team` to `profile`. Coordinate the API, web, and scheduled-task releases: older servers only recognize `team`, so they cannot read the converted profile memberships. This release requires a data rollback plan before reverting to an older server; accepting a newer schema alone does not make that rollback compatible.
+
+For this migration, stop the previous API and scheduled-task writers before applying the migration, then activate the matching API, web, and task builds. If reverting, stop the new writers, run `UPDATE app_user_judge_users SET role = 'team' WHERE role = 'profile';`, and restore the previous builds together. Retain the additive submission-history table and migration journal. Before deploying the new builds again after that rollback, stop the old writers and explicitly run `UPDATE app_user_judge_users SET role = 'profile' WHERE role = 'team';`: the recorded migration will not run again automatically.
 
 ## Environment
 

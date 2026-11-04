@@ -80,6 +80,7 @@ export interface JudgeSubmission {
   readonly problemName: string;
   readonly verdict: SUBMISSION_STATUSES;
   readonly submittedAt: Date;
+  readonly isPending?: boolean;
 }
 
 export interface GetContestsOptions {
@@ -88,6 +89,7 @@ export interface GetContestsOptions {
 
 export interface GetSubmissionsOptions {
   readonly userHandle: string;
+  readonly knownSubmissionIds?: ReadonlySet<string>;
 }
 
 export interface SyncFriendSubmissionsInput {

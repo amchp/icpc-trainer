@@ -1,7 +1,7 @@
 import { TableLoadState } from "./TableLoadState.js";
 import { useProgressiveQuery } from "./useProgressiveQuery.js";
 import { ConnectJudgePrompt } from "./ConnectJudgePrompt.js";
-import type { TeamRoster } from "@icpc-trainer/api";
+import type { ProfilesRoster } from "@icpc-trainer/api";
 import { JUDGES } from "@icpc-trainer/shared";
 import { Loader2, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
@@ -25,32 +25,31 @@ import {
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { JudgeDisplay, type JudgeDisplayId } from "./JudgeDisplay.js";
 import { judgeLabel, type JudgeProvider } from "./judgeConfig.js";
-import { invalidateAfterTeamRosterChange, queryKeys } from "./queryKeys.js";
+import { invalidateAfterProfilesRosterChange, queryKeys } from "./queryKeys.js";
 import { trpc } from "./trpc.js";
-import { PeopleRouteTabs } from "./SectionRouteTabs.js";
 import { useRosterMutations } from "./useRosterMutations.js";
 
 const toJudge = (value: JudgeProvider | JUDGES): JUDGES =>
   value === JUDGES.Qoj ? JUDGES.Qoj : JUDGES.Codeforces;
 
-export function TeamPage(): React.JSX.Element {
+export function ProfilesPage(): React.JSX.Element {
   const { t } = useTranslation("roster");
   const { connectedJudges, hasConnectedJudge, status } = useConnectedJudges();
   const [draftUsername, setDraftUsername] = useState("");
   const [draftJudge, setDraftJudge] = useState<JUDGES>(JUDGES.Codeforces);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const query = useProgressiveQuery({
-    queryKey: queryKeys.teamRoster,
-    queryFn: (input) => trpc.team.roster.query(input),
+    queryKey: queryKeys.profilesRoster,
+    queryFn: (input) => trpc.profiles.roster.query(input),
     enabled: status === "ready" && hasConnectedJudge
   });
-  const roster = query.data ?? { users: [], updatedAt: null } satisfies TeamRoster;
-  const rosterMutations = useRosterMutations<TeamRoster>({
-    add: trpc.team.add.mutate,
-    errorTitle: t("userSaveError"),
-    invalidateAfterSave: invalidateAfterTeamRosterChange,
-    queryKey: queryKeys.teamRoster,
-    replace: trpc.team.replace.mutate
+  const roster = query.data ?? { users: [], updatedAt: null } satisfies ProfilesRoster;
+  const rosterMutations = useRosterMutations<ProfilesRoster>({
+    add: trpc.profiles.add.mutate,
+    errorTitle: t("profileSaveError"),
+    invalidateAfterSave: invalidateAfterProfilesRosterChange,
+    queryKey: queryKeys.profilesRoster,
+    replace: trpc.profiles.replace.mutate
   });
   const judgeOptions = connectedJudges.length > 0
     ? connectedJudges
@@ -69,14 +68,13 @@ export function TeamPage(): React.JSX.Element {
   if (!hasConnectedJudge) {
     return (
       <main className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8">
-        <PeopleRouteTabs />
-        <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t("teamTitle")}</h1>
-        <ConnectJudgePrompt feature="team" />
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t("profilesTitle")}</h1>
+        <ConnectJudgePrompt feature="profiles" />
       </main>
     );
   }
 
-  const addUser = async (): Promise<void> => {
+  const addProfile = async (): Promise<void> => {
     if (query.isPartial) return;
     const saved = await rosterMutations.addUser(draftUsername, selectedJudge);
     if (saved) {
@@ -85,18 +83,17 @@ export function TeamPage(): React.JSX.Element {
     }
   };
 
-  const removeUser = async (username: string, judge: JUDGES): Promise<void> => {
+  const removeProfile = async (username: string, judge: JUDGES): Promise<void> => {
     if (query.isPartial) return;
     await rosterMutations.removeUser(roster.users, username, judge);
   };
 
   return (
     <main className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8">
-      <PeopleRouteTabs />
       <section className="mb-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t("teamTitle")}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{t("teamSubtitle")}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("profilesTitle")}</h1>
+          <p className="mt-1 text-sm text-zinc-500">{t("profilesSubtitle")}</p>
         </div>
       </section>
 
@@ -104,7 +101,7 @@ export function TeamPage(): React.JSX.Element {
         className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_14rem_auto] sm:items-end"
         onSubmit={(event) => {
           event.preventDefault();
-          void addUser();
+          void addProfile();
         }}
       >
           <Label>
@@ -141,7 +138,7 @@ export function TeamPage(): React.JSX.Element {
             ) : (
               <Plus className="size-4" aria-hidden="true" />
             )}
-            {t("addUser")}
+            {t("addProfile")}
           </Button>
         </form>
 
@@ -151,13 +148,13 @@ export function TeamPage(): React.JSX.Element {
           ) : roster.users.length > 0 ? (
             <>
               <div className="mb-2 flex justify-end">
-                <TableCount count={roster.users.length} itemName={t("userCount", { count: 1 })} pluralItemName={t("userCount", { count: 2 })} />
+                <TableCount count={roster.users.length} itemName={t("profileCount", { count: 1 })} pluralItemName={t("profileCount", { count: 2 })} />
               </div>
               <Table className="border-t border-zinc-800">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-12">#</TableHead>
-                    <TableHead>{t("user")}</TableHead>
+                    <TableHead>{t("profile")}</TableHead>
                     <TableHead>{t("judge")}</TableHead>
                     <TableHead className="w-24 text-right">{t("action")}</TableHead>
                   </TableRow>
@@ -179,7 +176,7 @@ export function TeamPage(): React.JSX.Element {
                           type="button"
                           variant="ghost"
                           className="h-8 text-zinc-400 hover:text-red-300"
-                          onClick={() => void removeUser(user.username, user.judge)}
+                          onClick={() => void removeProfile(user.username, user.judge)}
                           disabled={query.isPartial || rosterMutations.saving}
                           aria-label={t("removeLabel", { username: user.username })}
                         >
@@ -195,10 +192,10 @@ export function TeamPage(): React.JSX.Element {
           ) : query.isPartial ? null : (
             <>
               <div className="mb-2 flex justify-end">
-                <TableCount count={roster.users.length} itemName={t("userCount", { count: 1 })} pluralItemName={t("userCount", { count: 2 })} />
+                <TableCount count={roster.users.length} itemName={t("profileCount", { count: 1 })} pluralItemName={t("profileCount", { count: 2 })} />
               </div>
               <p className="py-8 text-center text-sm text-zinc-500">
-                {t("noTeam")}
+                {t("noProfiles")}
               </p>
             </>
           )}

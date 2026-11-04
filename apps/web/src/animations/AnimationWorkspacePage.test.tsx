@@ -23,6 +23,22 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("animation workspace", () => {
+  it("preserves edited binary search inputs and the current step when entering and exiting presentation", async () => {
+    const { container } = renderWorkspace("binary-search-comparison");
+    await waitFor(() => expect(container.querySelector("[data-animation-tool]")).not.toBeNull());
+    const comparison = within(container.querySelector('[data-animation-tool="binary-search-comparison"]') as HTMLElement);
+    fireEvent.change(comparison.getByRole("textbox", { name: "Object sizes" }), { target: { value: "1, 3, 3, 9" } });
+    fireEvent.change(comparison.getByRole("textbox", { name: "New cube size" }), { target: { value: "3" } });
+    fireEvent.click(comparison.getByRole("button", { name: "Next step" }));
+    expect(comparison.getByText(/^Step 2 of/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Present" }));
+    expect(comparison.getByRole("textbox", { name: "Object sizes" })).toHaveValue("1, 3, 3, 9");
+    expect(comparison.getByRole("textbox", { name: "New cube size" })).toHaveValue("3");
+    expect(comparison.getByText(/^Step 2 of/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Exit presentation" }));
+    expect(comparison.getByText(/^Step 2 of/)).toBeInTheDocument();
+  });
+
   it("keeps both real permutation traces mounted and independently advanced in presentation", async () => {
     const { container } = renderWorkspace();
     await waitFor(() => expect(container.querySelectorAll("[data-animation-tool]")).toHaveLength(2));

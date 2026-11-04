@@ -99,16 +99,16 @@ describe("account router", () => {
       const emptyStatus = yield* Effect.promise(() => caller.account.dataStatus());
 
       yield* Effect.promise(() => database.db.insert(users).values({
-        username: "team",
+        username: "profiles",
         judge: JUDGES.Codeforces,
         createdAt: timestamp,
         updatedAt: timestamp
       }).run());
-      const team = yield* Effect.promise(() => database.db.select().from(users).get());
-      if (team === undefined) {
-        throw new Error("Expected team judge user.");
+      const profiles = yield* Effect.promise(() => database.db.select().from(users).get());
+      if (profiles === undefined) {
+        throw new Error("Expected profiles judge user.");
       }
-      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, team.id, USER_TYPES.Team));
+      yield* Effect.promise(() => attachJudgeUser(database, appUser.id, profiles.id, USER_TYPES.Profile));
 
       yield* Effect.promise(() => database.db.insert(contests).values([
         {
@@ -138,7 +138,7 @@ describe("account router", () => {
         throw new Error("Expected simulated contest.");
       }
       yield* Effect.promise(() => database.db.insert(userContestStates).values({
-        userId: team.id,
+        userId: profiles.id,
         contestId: simulatedContest.id,
         submissionCount: 2,
         acceptedCount: 1,

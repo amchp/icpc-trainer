@@ -21,7 +21,7 @@ const seed = (judge = JUDGES.Codeforces) => Effect.gen(function* () {
   }).returning().all());
   if (!user || !contest) throw new Error("Missing seeded user or contest.");
   for (const owner of [appUser, otherAppUser]) {
-    yield* Effect.promise(() => attachJudgeUser(database, owner.id, user.id, USER_TYPES.Team));
+    yield* Effect.promise(() => attachJudgeUser(database, owner.id, user.id, USER_TYPES.Profile));
   }
   const problems = yield* Effect.promise(() => database.db.insert(schema.problems).values(["A", "B", "C"].map((letter) => ({
     judgeId: `100${letter}`, judge, name: letter,
@@ -63,9 +63,9 @@ describe("manual Upsolving status", () => {
       expect(yield* Effect.promise(() => catalogStatus())).toBe(manualStatus);
       yield* Effect.promise(() => caller.upsolving.setProblemStatus({ ...input, status: null }));
       expect(yield* Effect.promise(() => catalogStatus())).toBe("attempted");
-      const noTeamUser = yield* Effect.promise(() => createTestAppUser(database, "no_team"));
-      yield* Effect.promise(() => callerFor(noTeamUser).upsolving.setProblemStatus({ ...input, status: manualStatus }));
-      expect(yield* Effect.promise(() => catalogStatus(callerFor(noTeamUser)))).toBe(manualStatus);
+      const noProfileUser = yield* Effect.promise(() => createTestAppUser(database, "no_profiles"));
+      yield* Effect.promise(() => callerFor(noProfileUser).upsolving.setProblemStatus({ ...input, status: manualStatus }));
+      expect(yield* Effect.promise(() => catalogStatus(callerFor(noProfileUser)))).toBe(manualStatus);
       yield* Effect.promise(() => database.db.insert(schema.submissions).values({
         judgeId: "catalog-ac", judge: JUDGES.Codeforces, problemId: problem.id, userId: user.id,
         status: SUBMISSION_STATUSES.AC, submittedAt: now, createdAt: now, updatedAt: now
@@ -136,7 +136,7 @@ describe("manual Upsolving status", () => {
     await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
   });
 
-  it("requires sign-in, catalog or simulated Team access and a valid manual status", async () => {
+  it("requires sign-in, catalog or simulated Profiles access and a valid manual status", async () => {
     const program = Effect.gen(function* () {
       const { database, appUser, callerFor } = yield* seed(JUDGES.Qoj);
       const outsider = yield* Effect.promise(() => createTestAppUser(database, "outsider"));

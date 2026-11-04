@@ -33,7 +33,7 @@ import { VirtualGridTable } from "./VirtualGridTable.js";
 export const defaultContestFilters: ContestFilters = {
   searchQuery: "",
   judgeSourceFilters: defaultJudgeSourceFilters,
-  view: "all",
+  participation: "all",
 };
 export function TrainingContestsTable({
   finder,
@@ -70,8 +70,8 @@ export function TrainingContestsTable({
     () =>
       rows.filter(
         (row) =>
-          (filters.view === "all" ||
-            row.simulated === (filters.view === "simulated")) &&
+          (filters.participation === "all" ||
+            row.simulated === (filters.participation === "participated")) &&
           filters.judgeSourceFilters.includes(judgeSourceFor(row)) &&
           (search === "" ||
             [row.name, row.judgeId, judgeSearchText(row.judge), ...row.handles]
@@ -212,15 +212,15 @@ export function TrainingContestsTable({
       >
         <FilterField label={t("contestScope")} className="w-[13.5rem]">
           <FilterSelectMenu
-            value={filters.view}
+            value={filters.participation}
             triggerLabel={t("filterByContestScope")}
             menuLabel={t("contestScopeOptions")}
             options={[
               { value: "all", label: t("contestScopeAll") },
-              { value: "simulated", label: t("contestScopeParticipated") },
-              { value: "unsimulated", label: t("contestScopeNotParticipated") },
+              { value: "participated", label: t("contestScopeParticipated") },
+              { value: "not-participated", label: t("contestScopeNotParticipated") },
             ]}
-            onChange={(view) => patch({ view })}
+            onChange={(participation) => patch({ participation })}
           />
         </FilterField>
         <FilterField label={t("judge")} className="w-44">

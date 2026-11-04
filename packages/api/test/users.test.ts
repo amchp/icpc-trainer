@@ -46,7 +46,7 @@ describe("user roster routers", () => {
     await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
   });
 
-  it("adds team users through a create-only endpoint", async () => {
+  it("adds profiles through a create-only endpoint", async () => {
     const program = Effect.gen(function* () {
       const database = yield* DatabaseServiceTag;
       yield* database.migrate;
@@ -59,16 +59,16 @@ describe("user roster routers", () => {
         }
       });
 
-      yield* Effect.promise(() => caller.team.add({
+      yield* Effect.promise(() => caller.profiles.add({
         username: "tourist",
         judge: JUDGES.Codeforces
       }));
 
       yield* Effect.promise(() =>
-        expect(caller.team.add({
+        expect(caller.profiles.add({
           username: "tourist",
           judge: JUDGES.Codeforces
-        })).rejects.toThrow("tourist is already saved as a team user.")
+        })).rejects.toThrow("tourist is already saved as a profile.")
       );
 
       return {
@@ -86,7 +86,7 @@ describe("user roster routers", () => {
       username: "tourist",
       judge: JUDGES.Codeforces
     });
-    expect(result.roles).toMatchObject([{ role: USER_TYPES.Team }]);
+    expect(result.roles).toMatchObject([{ role: USER_TYPES.Profile }]);
   });
 
   it("returns a conflict when adding a friend that already exists as another user type", async () => {
@@ -102,7 +102,7 @@ describe("user roster routers", () => {
         }
       });
 
-      yield* Effect.promise(() => caller.team.add({
+      yield* Effect.promise(() => caller.profiles.add({
         username: "tourist",
         judge: JUDGES.Codeforces
       }));
@@ -111,7 +111,7 @@ describe("user roster routers", () => {
         expect(caller.friends.add({
           username: "tourist",
           judge: JUDGES.Codeforces
-        })).rejects.toThrow("tourist is already saved as a team user.")
+        })).rejects.toThrow("tourist is already saved as a profile.")
       );
 
       return {
@@ -129,6 +129,6 @@ describe("user roster routers", () => {
       username: "tourist",
       judge: JUDGES.Codeforces
     });
-    expect(result.roles).toMatchObject([{ role: USER_TYPES.Team }]);
+    expect(result.roles).toMatchObject([{ role: USER_TYPES.Profile }]);
   });
 });

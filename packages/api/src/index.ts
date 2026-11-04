@@ -26,7 +26,7 @@ import {
   type UpsolvingProblemRow,
   type UpsolvingProblemStatus
 } from "./upsolving.js";
-import { createTeamRouter, type TeamRoster } from "./team.js";
+import { createProfilesRouter, type ProfilesRoster } from "./profiles.js";
 
 export interface JudgeCredentialValidationService {
   readonly validateCredentials: (input: SaveCredentialsInput) => Promise<void>;
@@ -89,7 +89,7 @@ export const appRouter = t.router({
   judges: createJudgesRouter(t),
   learningProgress: createLearningProgressRouter(t),
   leaderboard: createLeaderboardRouter(t),
-  team: createTeamRouter(t),
+  profiles: createProfilesRouter(t),
   upsolving: createUpsolvingRouter(t)
 });
 
@@ -188,5 +188,5 @@ export type {
 } from "./upsolving.js";
 
 export type {
-  TeamRoster
-} from "./team.js";
+  ProfilesRoster
+} from "./profiles.js";

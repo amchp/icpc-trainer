@@ -1,19 +1,21 @@
 import { expect, test } from "@playwright/test";
 
+import { selectLocale } from "./helpers.js";
+
 test.describe.configure({ mode: "serial" });
 
 test("persists language and Learning Progress across the Judge-independent Resources journey", async ({ page }) => {
   await page.goto("/resources");
 
   await expect(page.getByRole("heading", { name: /^(Learn the foundations in order\.|Aprende los fundamentos en orden\.)$/ })).toBeVisible();
-  await page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ }).selectOption("en");
+  await selectLocale(page, "en");
 
   await expect(page).toHaveURL(/\/resources$/);
   await expect(page.getByRole("heading", { name: "Learn the foundations in order." })).toBeVisible();
   await expect(page.getByRole("link", { name: /Programming Fundamentals/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Time & Space Complexity/ })).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Choose language" }).selectOption("es");
+  await selectLocale(page, "es");
   await expect(page.getByRole("heading", { name: "Aprende los fundamentos en orden." })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Aprende los fundamentos en orden." })).toBeVisible();
@@ -38,7 +40,7 @@ test("persists language and Learning Progress across the Judge-independent Resou
   await expect(page.getByText("Guía marcada en progreso")).toBeVisible();
 
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.getByRole("combobox", { name: "Elegir idioma" }).selectOption("en");
+  await selectLocale(page, "en");
   await expect(page.getByRole("heading", { name: "Learn to think in simple blocks." })).toBeVisible();
 });
 
@@ -50,7 +52,7 @@ test("solves, compares, localizes, and resets the problem-first Time & Space Com
 
   await page.goto("/resources/time-complexity");
   await expect(page.getByRole("heading", { name: /^(Time & Space Complexity|Complejidad temporal y espacial)$/ })).toBeVisible();
-  await page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ }).selectOption("en");
+  await selectLocale(page, "en");
   const resetProgress = page.getByRole("button", { name: "Mark as in progress again" });
   if (await resetProgress.count()) {
     await resetProgress.click();
@@ -122,8 +124,7 @@ test("solves, compares, localizes, and resets the problem-first Time & Space Com
 
   await page.setViewportSize({ width: 320, height: 700 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.getByRole("combobox", { name: "Choose language" }).selectOption("es");
+  await selectLocale(page, "es");
   await expect(page.getByRole("heading", { name: "Complejidad temporal y espacial" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Marcar guía como completada" })).toBeVisible();
 
@@ -147,7 +148,7 @@ test("keeps six localized code traces synchronized and responsive without persis
 
   await page.goto("/resources/programming-fundamentals");
   await expect(page.getByRole("heading", { name: /^(Learn to think in simple blocks\.|Aprende a pensar en bloques simples\.)$/ })).toBeVisible();
-  await page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ }).selectOption("en");
+  await selectLocale(page, "en");
 
   const labels = [
     "Problem-solving decision trace",
@@ -197,14 +198,14 @@ test("keeps six localized code traces synchronized and responsive without persis
   await expect(page.getByLabel("Problem-solving decision trace").getByText("Step 1 of 3")).toBeVisible();
   await expect(page.getByLabel("Problem-solving decision trace").getByRole("checkbox", { name: "Solution accepted" })).not.toBeChecked();
 
-  await page.getByRole("combobox", { name: "Choose language" }).selectOption("es");
+  await selectLocale(page, "es");
   const spanishConditional = page.getByLabel("Traza de decisión al resolver un problema");
   await expect(spanishConditional).toBeVisible();
   await expect(page.getByRole("button", { name: "Paso siguiente de la traza" }).first()).toBeVisible();
   await spanishConditional.getByRole("checkbox", { name: "Solución aceptada" }).check();
   await spanishConditional.getByRole("button", { name: "Paso siguiente de la traza" }).click();
   await expect(spanishConditional.getByText("true — Siguiente problema")).toBeVisible();
-  await page.getByRole("combobox", { name: "Elegir idioma" }).selectOption("en");
+  await selectLocale(page, "en");
 
   expect(progressRequests.length).toBeGreaterThan(0);
   expect(progressRequests.every((body) => !/(trace|frame|stepIndex|rain|snow)/i.test(body))).toBe(true);
@@ -213,7 +214,7 @@ test("keeps six localized code traces synchronized and responsive without persis
 test("completes the bilingual Data Structures journey at its stable direct route", async ({ page }) => {
   await page.goto("/resources/data-structures");
   await expect(page.getByRole("heading", { name: /^(Let the problem ask for the structure\.|Deja que el problema pida la estructura\.)$/ })).toBeVisible();
-  await page.getByRole("combobox", { name: /^(Choose language|Elegir idioma)$/ }).selectOption("en");
+  await selectLocale(page, "en");
 
   await expect(page).toHaveURL(/\/resources\/data-structures$/);
   await expect(page.getByRole("button", { name: /Learn the tool/ })).toHaveCount(7);
@@ -421,7 +422,7 @@ test("completes the bilingual Data Structures journey at its stable direct route
   await expect(referenceSection).toContainText("struct Name");
   await expect(page.getByText("Keep practicing")).toHaveCount(0);
 
-  await page.getByRole("combobox", { name: "Choose language" }).selectOption("es");
+  await selectLocale(page, "es");
   await expect(page.getByRole("heading", { name: "Deja que el problema pida la estructura." })).toBeVisible();
   await expect(page.locator("#ranges").getByRole("button", { name: /Aprender la herramienta/ })).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#ranges")).toContainText("¿Cómo puede una pila devolver su mínimo en O(1)?");

@@ -13,13 +13,14 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProblemsTable } from "./ProblemsTable.js";
-import { TrainingContestsTable } from "./TrainingContestsTable.js";
+import { defaultContestFilters, TrainingContestsTable } from "./TrainingContestsTable.js";
 import { combineProblems } from "./combinedTrainingModel.js";
 import {
   defaultProblemFilters,
   problemFilterUrlConfig,
   contestFilterUrlConfig,
   validateProblemSearch,
+  validateContestSearch,
 } from "./trainingFilters.js";
 
 const catalog: FindProblemsOverview = {
@@ -109,7 +110,7 @@ const simulated: UpsolvingContestRow[] = [
     id: 2,
     judge: "qoj",
     judgeId: "200",
-    name: "Team contest",
+    name: "Profiles contest",
     link: "https://qoj.ac/contest/200",
     problemCount: 10,
     solvedCount: 4,
@@ -335,10 +336,10 @@ describe("combined Contests", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("");
     selectContestScope("Not participated");
     expect(screen.getByRole("link", { name: "Discover contest" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Team contest" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Profiles contest" })).not.toBeInTheDocument();
     selectContestScope("Participated");
     expect(
-      screen.getByRole("link", { name: "Team contest" }),
+      screen.getByRole("link", { name: "Profiles contest" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Discover contest" }),
@@ -367,11 +368,11 @@ describe("combined Contests", () => {
   });
 });
 describe("combined filter URLs", () => {
-  it("round trips the default and participated views, custom filters, and cleared selections", () => {
+  it("round trips participation, custom filters, and cleared selections without a problem view", () => {
     for (const preset of [
       defaultProblemFilters,
-      { ...defaultProblemFilters, view: "upsolving" as const },
-      { ...defaultProblemFilters, view: "unparticipated" as const },
+      { ...defaultProblemFilters, participation: "participated" as const },
+      { ...defaultProblemFilters, participation: "not-participated" as const },
     ])
       expect(
         problemFilterUrlConfig.fromSearch(
@@ -380,7 +381,7 @@ describe("combined filter URLs", () => {
       ).toEqual(preset);
     const filters = {
       ...defaultProblemFilters,
-      view: "upsolving" as const,
+      participation: "participated" as const,
       searchQuery: "regional",
       minRating: 0,
       maxRating: 1800,
@@ -397,23 +398,47 @@ describe("combined filter URLs", () => {
       problemFilterUrlConfig.fromSearch({
         minRating: -2,
         maxRating: "bad",
-        view: "bad",
+        participation: "bad",
       }),
     ).toMatchObject({
       minRating: undefined,
       maxRating: undefined,
-      view: "all",
+      participation: "all",
     });
     expect(
       contestFilterUrlConfig.fromSearch({
         q: "alice",
-        view: "simulated",
+        participation: "participated",
         judges: "qoj",
       }),
     ).toEqual({
       searchQuery: "alice",
-      view: "simulated",
+      participation: "participated",
       judgeSourceFilters: ["qoj"],
     });
+  });
+
+  it("translates old problem view links into participation filters and clears them on reset", () => {
+    expect(validateProblemSearch({ view: "upsolving", q: "regional" })).toMatchObject({ participation: "participated", q: "regional" });
+    expect(validateProblemSearch({ view: "unparticipated" })).toMatchObject({ participation: "not-participated" });
+    expect(validateProblemSearch({ view: "upsolving" })).not.toHaveProperty("view");
+    expect(problemFilterUrlConfig.fromSearch({ view: "upsolving" }).participation).toBe("participated");
+    const reset = { view: "upsolving", ...problemFilterUrlConfig.toSearch(defaultProblemFilters) };
+    expect(problemFilterUrlConfig.fromSearch(reset).participation).toBe("all");
+    expect(problemFilterUrlConfig.toSearch({ ...defaultProblemFilters, participation: "not-participated" })).toMatchObject({ participation: "not-participated", view: undefined });
+  });
+
+  it("round trips contest participation and migrates old contest view links without losing other filters", () => {
+    for (const participation of ["all", "participated", "not-participated"] as const) {
+      const filters = { ...defaultContestFilters, participation, searchQuery: "alice", judgeSourceFilters: ["qoj"] as const };
+      expect(contestFilterUrlConfig.fromSearch({ ...validateContestSearch(contestFilterUrlConfig.toSearch(filters)) })).toEqual(filters);
+    }
+    expect(validateContestSearch({ view: "unsimulated", q: "alice", judges: "qoj" })).toMatchObject({ participation: "not-participated", q: "alice", judges: "qoj" });
+    expect(validateContestSearch({ view: "simulated" })).toMatchObject({ participation: "participated" });
+    expect(validateContestSearch({ view: "unsimulated" })).not.toHaveProperty("view");
+    expect(contestFilterUrlConfig.fromSearch({ view: "simulated" }).participation).toBe("participated");
+    expect(contestFilterUrlConfig.fromSearch({ participation: "invalid" }).participation).toBe("all");
+    const reset = { view: "unsimulated", ...contestFilterUrlConfig.toSearch(defaultContestFilters) };
+    expect(contestFilterUrlConfig.fromSearch(reset).participation).toBe("all");
   });
 });

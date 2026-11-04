@@ -1,4 +1,25 @@
 export const shell = {
+  siteHelp: "Ayuda del sitio",
+  feedback: {
+    label: "¿Tienes comentarios? Escríbenos a",
+    subject: "Comentarios sobre ICPC Trainer"
+  },
+  home: {
+    title: "¿Qué te gustaría hacer?",
+    noJudgeSubtitle: "Conecta un juez para sincronizar tu entrenamiento o empieza a aprender de inmediato.",
+    activitiesLabel: "Elige tu próxima actividad",
+    loading: "Cargando tus opciones…",
+    connectionError: "No pudimos comprobar tus conexiones con los jueces. Inténtalo de nuevo para ver todas tus opciones. Puedes conectar un juez o aprender.",
+    activities: {
+      findProblems: { title: "Buscar problemas", description: "Encuentra tu próximo problema por dificultad, juez o tema." },
+      upsolving: { title: "Upsolving", description: "Termina los problemas pendientes de concursos que tus perfiles han simulado." },
+      findContest: { title: "Buscar concurso", description: "Descubre concursos que no has hecho a partir de la participación de tus amigos." },
+      learn: { title: "Aprender", description: "Sigue una guía de aprendizaje o explora una visualización de algoritmos." },
+      addProfiles: { title: "Agregar perfiles", description: "Agrega tus propios handles de jueces para seguir tus problemas resueltos y tu progreso de upsolving." },
+      addFriends: { title: "Agregar amigos", description: "Agrega los handles de tus amigos para descubrir concursos donde practicar." },
+      connectJudge: { title: "Conectar un juez", description: "Conecta Codeforces o QOJ para sincronizar tus perfiles e historial de concursos." }
+    }
+  },
   nav: {
     findProblems: "Problemas",
     upsolving: "Upsolving",
@@ -6,7 +27,7 @@ export const shell = {
     contestFinder: "Buscar un concurso",
     resources: "Guías",
     animations: "Visualizaciones",
-    team: "Equipo",
+    profiles: "Perfiles",
     friends: "Amigos",
     judges: "Jueces",
     leaderboard: "Clasificación"
@@ -15,10 +36,10 @@ export const shell = {
     findProblems: "Descubre problemas y continúa con el upsolving",
     upsolving: "Termina problemas de concursos que ya hiciste",
     contestFinder: "Encuentra concursos que no has hecho",
-    contests: "Busca contests y revisa el progreso de tu equipo",
+    contests: "Busca contests y revisa tu progreso",
     resources: "Ruta paso a paso de los temas clave",
     animations: "Recorridos interactivos de algoritmos",
-    team: "Administra a tu equipo",
+    profiles: "Administra tus cuentas de jueces",
     friends: "Personas cuyos concursos guían tus elecciones",
     leaderboard: "Clasificación por problemas resueltos"
   },
@@ -33,7 +54,7 @@ export const shell = {
     peopleLabel: "Personas",
     contestFinder: "Buscar un concurso",
     contests: "Historial de concursos",
-    team: "Equipo",
+    profiles: "Perfiles",
     friends: "Amigos"
   },
   signIn: "Iniciar sesión",

@@ -54,6 +54,20 @@ export const classMembers = sqliteTable("class_members", {
   ...timestamps
 });
 
+// Retain fetched submissions independently of imported contest problems for incremental sync.
+export const judgeSubmissionHistory = sqliteTable("judge_submission_history", {
+  userId: integer("user_id").references(() => users.id).notNull(),
+  judgeId: text("judge_id").notNull(),
+  judgeContestId: text("judge_contest_id"),
+  judgeProblemId: text("judge_problem_id").notNull(),
+  problemName: text("problem_name").notNull(),
+  status: text("status", { enum: enumValues(SUBMISSION_STATUSES) }).notNull(),
+  submittedAt: integer("submitted_at", { mode: "timestamp_ms" }).notNull(),
+  isPending: integer("is_pending", { mode: "boolean" }).notNull().default(false)
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.judgeId] })
+]);
+
 export const learningProgress = sqliteTable("learning_progress", {
   appUserId: integer("app_user_id").references(() => appUsers.id).notNull(),
   guideId: text("guide_id").notNull(),
@@ -181,6 +195,7 @@ export const schema = {
   users,
   appUserJudgeUsers,
   classMembers,
+  judgeSubmissionHistory,
   learningProgress,
   contests,
   problems,

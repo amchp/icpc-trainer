@@ -17,7 +17,7 @@ export const getAccountDataStatus = async (database: DatabaseService, appUserId:
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, userContestStates.userId),
       eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Team)
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .where(eq(userContestStates.simulated, true))
     .groupBy(contests.judge)

@@ -29,14 +29,11 @@ import {
   JudgeCredentialError
 } from "./judges.js";
 import {
-  getContestFinderCatalog,
-  upsertContestFinderCatalog,
-  upsertContestFinderParticipations
+  upsertContestFinderCatalog
 } from "./contestFinder/index.js";
-import { codeforcesContestParticipations } from "./contestFinder/codeforces.js";
 import { createCodeforcesJudgeSync, syncCodeforcesContest, type CodeforcesSyncOperations } from "./sync/sync_codeforces.js";
 import { upsertCodeforcesRegularCatalog } from "./sync/codeforcesRegularCatalog.js";
-import { syncUserSubmissions } from "./sync/persistence.js";
+import { syncCodeforcesFriendSubmissions } from "./sync/codeforcesFriendSubmissions.js";
 import { estimateContestStarsFromName } from "./sync/problemRating.js";
 
 const CODEFORCES_API_URL = "https://codeforces.com/api";
@@ -45,6 +42,7 @@ const CODEFORCES_CONTEST_URL = "https://codeforces.com/contest";
 const CODEFORCES_GYM_CONTEST_ID_MIN = 100000;
 const CODEFORCES_GYM_CONTEST_ID_MAX = 200000;
 const CODEFORCES_PAGE_SIZE = 100_000;
+const CODEFORCES_SUBMISSION_PAGE_SIZE = 1000;
 const CODEFORCES_REQUEST_TIMEOUT_MS = 30_000;
 const CODEFORCES_REQUEST_TIMEOUT_SECONDS = CODEFORCES_REQUEST_TIMEOUT_MS / 1_000;
 const DIV_ROUND_PATTERN = /\bdiv\.?\s*[1-4]\b/i;
@@ -475,7 +473,8 @@ const toSubmission = (submission: CodeforcesSubmission): JudgeSubmission => ({
   judgeProblemId: `${submission.contestId}${submission.problem.index}`,
   problemName: `${submission.problem.index}. ${submission.problem.name}`,
   verdict: toSubmissionStatus(submission.verdict),
-  submittedAt: new Date(submission.creationTimeSeconds * 1000)
+  submittedAt: new Date(submission.creationTimeSeconds * 1000),
+  ...(submission.verdict === undefined || submission.verdict === "TESTING" ? { isPending: true } : {})
 });
 
 const isGymSubmission = (submission: CodeforcesSubmission): boolean =>
@@ -523,18 +522,25 @@ const getAllStandingPages = (
       }).pipe(Effect.map((standings) => [standings])),
   );
 
-const getAllSubmissions = (
+// https://codeforces.com/apiHelp/methods#user.status guarantees decreasing submission ID order.
+const getSubmissionsUntilKnown = (
   handle: string,
-  requestCodeforces: RequestCodeforces
+  requestCodeforces: RequestCodeforces,
+  knownSubmissionIds: ReadonlySet<string> = new Set()
 ): Effect.Effect<ReadonlyArray<CodeforcesSubmission>, CodeforcesApiError, DatabaseServiceTag | AppUserIdTag> =>
-  getAllCodeforcesPages(
-    (from, count) =>
-      requestCodeforces<ReadonlyArray<CodeforcesSubmission>>("user.status", {
-        handle,
-        from,
-        count
-      }),
-  );
+  Effect.gen(function* () {
+    const submissions: CodeforcesSubmission[] = [];
+    for (let from = 1; ; from += CODEFORCES_SUBMISSION_PAGE_SIZE) {
+      const page = yield* requestCodeforces<ReadonlyArray<CodeforcesSubmission>>("user.status", {
+        handle, from, count: CODEFORCES_SUBMISSION_PAGE_SIZE
+      });
+      for (const submission of page) {
+        if (knownSubmissionIds.has(String(submission.id))) return submissions;
+        submissions.push(submission);
+      }
+      if (page.length < CODEFORCES_SUBMISSION_PAGE_SIZE) return submissions;
+    }
+  });
 
 const validateCodeforcesUserInfo = (
   handle: string,
@@ -655,7 +661,7 @@ export const getCodeforcesSubmissions = (options?: GetSubmissionsOptions) => {
   const requestCodeforces = makeCodeforcesRequester();
   const handle = options.userHandle.trim();
 
-  return getAllSubmissions(handle, requestCodeforces).pipe(
+  return getSubmissionsUntilKnown(handle, requestCodeforces, options.knownSubmissionIds).pipe(
     Effect.map((submissions) =>
       submissions
         .filter((submission) => submission.contestId !== undefined && submission.problem.index !== undefined)
@@ -755,7 +761,7 @@ export const makeCodeforcesCredentialValidator = (): JudgeCredentialValidator =>
   validateAuthentication: validateCodeforcesAuthentication
 });
 
-const syncCodeforcesFriendSubmissions = (
+const runCodeforcesFriendSubmissionSync = (
   database: DatabaseService,
   input: Parameters<Judge["syncFriendSubmissions"]>[0]
 ): ReturnType<Judge["syncFriendSubmissions"]> => Effect.gen(function* () {
@@ -769,13 +775,6 @@ const syncCodeforcesFriendSubmissions = (
     stepsTotal,
     stepsLeft: stepsTotal
   });
-  const contestCatalog = yield* getContestFinderCatalog(
-    database,
-    "codeforces",
-    JUDGES.Codeforces
-  ).pipe(
-    Effect.mapError((error) => new JudgeAPIError({ judgeId: "codeforces", cause: error }))
-  );
   let friendsProcessed = 0;
 
   yield* emit({
@@ -795,19 +794,7 @@ const syncCodeforcesFriendSubmissions = (
       stepsTotal,
       stepsLeft: stepsTotal - stepsDone
     });
-    const submissions = yield* getCodeforcesSubmissions({ userHandle: friend.username });
-    yield* syncUserSubmissions(database, "codeforces", JUDGES.Codeforces, friend, {
-      queueMissingSubmissions: false,
-      userSubmissions: submissions
-    }).pipe(
-      Effect.mapError((error) => new JudgeAPIError({ judgeId: friend.username, cause: error }))
-    );
-    yield* upsertContestFinderParticipations(
-      database,
-      "codeforces",
-      JUDGES.Codeforces,
-      codeforcesContestParticipations(friend, submissions, contestCatalog)
-    ).pipe(
+    yield* syncCodeforcesFriendSubmissions(database, friend, getCodeforcesSubmissions).pipe(
       Effect.mapError((error) => new JudgeAPIError({ judgeId: friend.username, cause: error }))
     );
     friendsProcessed += 1;
@@ -831,7 +818,7 @@ const syncCodeforcesFriendSubmissions = (
 
 export const makeCodeforcesJudge = (database: DatabaseService): Judge => {
   return {
-    syncFriendSubmissions: (input) => syncCodeforcesFriendSubmissions(database, input),
+    syncFriendSubmissions: (input) => runCodeforcesFriendSubmissionSync(database, input),
     syncContestFinderCatalog: () => syncCodeforcesContestFinderCatalog(database),
 
     refetchContest: (input) =>

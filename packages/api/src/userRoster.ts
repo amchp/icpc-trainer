@@ -79,7 +79,7 @@ const conflictError = (
     code: "CONFLICT",
     message: existingType === undefined
       ? `Could not add ${label} ${username}.`
-      : `${username} is already saved as a ${existingType} user.`
+      : `${username} is already saved as a ${existingType}${existingType === USER_TYPES.Profile ? "" : " user"}.`
   });
 
 const ensureJudgeUser = async (

@@ -123,7 +123,7 @@ const withDatabase = async <A>(
   }))));
 };
 
-const attachTeamUser = async (
+const attachProfileUser = async (
   database: DatabaseService,
   appUserId: number,
   username: string,
@@ -144,7 +144,7 @@ const attachTeamUser = async (
     .values({
       appUserId,
       userId: user.id,
-      role: USER_TYPES.Team,
+      role: USER_TYPES.Profile,
       createdAt: timestamp,
       updatedAt: timestamp
     })
@@ -209,7 +209,7 @@ describe("createJudgeSyncService", () => {
     }
   });
 
-  it("completes without Codeforces calls when there are no team users or friends", async () => {
+  it("completes without Codeforces calls when there are no profiles or friends", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -236,7 +236,7 @@ describe("createJudgeSyncService", () => {
       const timestamp = new Date("2025-01-01T00:00:00.000Z");
       const otherAppUser = await createTestAppUser(database, "other-app-user");
       const roster = [
-        { username: "team-user", judge, appUserId, role: USER_TYPES.Team },
+        { username: "profiles-user", judge, appUserId, role: USER_TYPES.Profile },
         { username: "friend-user", judge, appUserId, role: USER_TYPES.Friend },
         { username: "generic-user", judge, appUserId, role: USER_TYPES.User },
         { username: "other-friend", judge, appUserId: otherAppUser.id, role: USER_TYPES.Friend },
@@ -279,7 +279,7 @@ describe("createJudgeSyncService", () => {
       const events = await collect(createSyncService(database, { [provider]: testJudge }).sync({ provider, appUserId }));
 
       expect(getSubmissions.mock.calls.map(([input]) => input?.userHandle).sort())
-        .toEqual(["friend-user", "team-user"]);
+        .toEqual(["friend-user", "profiles-user"]);
       expect(getContest).not.toHaveBeenCalled();
       expect(events).toContainEqual(expectStepEvent(JudgeSyncStep.Submissions, { current: "friend-user", total: 2 }));
       expect(events.at(-1)).toMatchObject({
@@ -289,17 +289,19 @@ describe("createJudgeSyncService", () => {
         .from(submissions).innerJoin(users, eq(users.id, submissions.userId)).all();
       expect(rows).toHaveLength(2);
       expect(rows).toEqual(expect.arrayContaining([
-        { username: "team-user", status: SUBMISSION_STATUSES.AC },
+        { username: "profiles-user", status: SUBMISSION_STATUSES.AC },
         { username: "friend-user", status: SUBMISSION_STATUSES.AC }
       ]));
 
-      // Friends still sync when the viewer has no team users for this judge.
+      // Friends still sync when the viewer has no profiles for this judge.
       await database.db.delete(appUserJudgeUsers).where(and(
-        eq(appUserJudgeUsers.appUserId, appUserId), eq(appUserJudgeUsers.role, USER_TYPES.Team)
+        eq(appUserJudgeUsers.appUserId, appUserId), eq(appUserJudgeUsers.role, USER_TYPES.Profile)
       )).run();
       getSubmissions.mockClear();
       const friendOnlyEvents = await collect(createSyncService(database, { [provider]: testJudge }).sync({ provider, appUserId }));
-      expect(getSubmissions).toHaveBeenCalledExactlyOnceWith({ userHandle: "friend-user" });
+      expect(getSubmissions).toHaveBeenCalledExactlyOnceWith(provider === "codeforces"
+        ? { userHandle: "friend-user", knownSubmissionIds: new Set(["friend-user-submission"]) }
+        : { userHandle: "friend-user" });
       expect(friendOnlyEvents.at(-1)).toMatchObject({
         type: "completed", summary: { usersProcessed: 1, submissionsInserted: 0, submissionsSkipped: 1, errors: 0 }
       });
@@ -318,6 +320,128 @@ describe("createJudgeSyncService", () => {
       latestEvent: null
     });
     await observer.return?.();
+  });
+
+  it.each(["codeforces", "qoj"] as const)("never looks up missing contest problems for %s friends", async (provider) => {
+    await withDatabase(async (database, appUserId) => {
+      const judge = provider === "codeforces" ? JUDGES.Codeforces : JUDGES.Qoj;
+      const now = new Date("2026-01-01T00:00:00Z");
+      const [friend] = await database.db.insert(users).values({
+        username: "friend", judge, createdAt: now, updatedAt: now
+      }).returning();
+      await database.db.insert(appUserJudgeUsers).values({
+        appUserId, userId: friend!.id, role: USER_TYPES.Friend, createdAt: now, updatedAt: now
+      });
+      const getContests = vi.fn(() => Effect.succeed([{ judgeId: "100566", name: "Gym" }]));
+      const getContest = vi.fn(() => Effect.fail(new Error("Friend sync must not load problems")));
+      const getSubmissions = vi.fn(() => Effect.succeed(["A", "B"].map((index) => ({
+        judgeId: index, judgeContestId: "100566", judgeProblemId: `100566${index}`,
+        problemName: index, verdict: SUBMISSION_STATUSES.AC, submittedAt: now
+      }))));
+      const events = await collect(createSyncService(database, { [provider]: {
+        getContests, getContest, getSubmissions, getUser: () => Effect.succeed({ handle: "friend" })
+      } }).sync({ provider, appUserId }));
+      expect(getSubmissions).toHaveBeenCalledTimes(1);
+      expect(getContests).not.toHaveBeenCalled();
+      expect(getContest).not.toHaveBeenCalled();
+      expect(events.at(-1)).toMatchObject({ type: "completed", summary: { usersProcessed: 1, contestsSynced: 0, errors: 0 } });
+    }, { saveCredentials: false });
+  });
+
+  it.each([USER_TYPES.Profile, USER_TYPES.Friend])("syncs %s submissions incrementally without losing earlier Gym participation", async (role) => {
+    let round = 0;
+    const rawSubmissions = ["C", "B", "A"].map((index, offset) => ({
+      id: 100 - offset, contestId: 100566, creationTimeSeconds: 1450000100 - offset,
+      problem: { contestId: 100566, index, name: index }, verdict: "OK"
+    }));
+    const fetchMock = vi.fn(async (value: unknown) => {
+      const url = new URL(String(value));
+      if (url.pathname === "/api/user.status") return codeforcesResponse(round === 0 ? rawSubmissions.slice(1) : rawSubmissions);
+      if (url.pathname === "/api/contest.standings") return codeforcesResponse({
+        contest: { id: 100566, name: "Training Gym", type: "ICPC", phase: "FINISHED", difficulty: 2 },
+        problems: rawSubmissions.map((submission) => submission.problem), rows: []
+      });
+      throw new Error(`Unexpected request ${url.pathname}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await withDatabase(async (database, appUserId) => {
+      await database.db.update(appUserJudgeUsers).set({ role }).where(eq(appUserJudgeUsers.appUserId, appUserId));
+      const now = new Date("2026-01-01T00:00:00Z");
+      await database.db.insert(contests).values({
+        judgeId: "100566", judge: JUDGES.Codeforces, name: "Training Gym", link: "https://codeforces.com/gym/100566",
+        createdAt: now, updatedAt: now
+      });
+      const service = createSyncService(database);
+      const first = await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(first.at(-1)).toMatchObject({ type: "completed", summary: { submissionsFetched: 2, errors: 0 } });
+      round = 1;
+      const second = await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(second.at(-1)).toMatchObject({ type: "completed", summary: { submissionsFetched: 1, errors: 0 } });
+      const third = await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(third.at(-1)).toMatchObject({ type: "completed", summary: { submissionsFetched: 0, errors: 0 } });
+      expect(await database.db.select().from(schema.judgeSubmissionHistory)).toHaveLength(3);
+      expect(await database.db.select().from(submissions)).toHaveLength(role === USER_TYPES.Profile ? 3 : 0);
+      expect(await database.db.select().from(userContestStates)).toEqual([
+        expect.objectContaining({ submissionCount: 3, acceptedCount: 3, distinctProblemCount: 3, simulated: true })
+      ]);
+      const standingsCalls = fetchMock.mock.calls.filter(([value]) => new URL(String(value)).pathname === "/api/contest.standings");
+      expect(standingsCalls).toHaveLength(role === USER_TYPES.Profile ? 1 : 0);
+    });
+  });
+
+  it("retries profile Gym imports from saved submission history after a failed contest fetch", async () => {
+    let failContest = true;
+    const fetchMock = vi.fn(async (value: unknown) => {
+      const url = new URL(String(value));
+      if (url.pathname === "/api/user.status") return codeforcesResponse(["B", "A"].map((index, offset) => ({
+        id: 100 - offset, contestId: 100566, creationTimeSeconds: 1450000100 - offset,
+        problem: { contestId: 100566, index, name: index }, verdict: "OK"
+      })));
+      if (failContest) return { ok: true, status: 200, json: async () => ({ status: "FAILED", comment: "Temporary API failure" }) } as Response;
+      return codeforcesResponse({
+        contest: { id: 100566, name: "Training Gym", type: "ICPC", phase: "FINISHED", difficulty: 2 },
+        problems: ["A", "B"].map((index) => ({ contestId: 100566, index, name: index })), rows: []
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await withDatabase(async (database, appUserId) => {
+      const service = createSyncService(database);
+      const first = await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(first.at(-1)).toMatchObject({ summary: { errors: 1, submissionsInserted: 0 } });
+      failContest = false;
+      const second = await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(second.at(-1)).toMatchObject({ summary: { errors: 0, submissionsFetched: 0, submissionsInserted: 2 } });
+      expect(await database.db.select().from(submissions)).toHaveLength(2);
+    });
+  });
+
+  it("fetches past newer known submissions until an outstanding verdict is final", async () => {
+    let pending = true;
+    vi.stubGlobal("fetch", vi.fn(async (value: unknown) => {
+      const url = new URL(String(value));
+      if (url.pathname === "/api/user.status") return codeforcesResponse(["C", "B", "A"].map((index, offset) => ({
+        id: 100 - offset, contestId: 100566, creationTimeSeconds: 1450000100 - offset,
+        problem: { contestId: 100566, index, name: index }, verdict: pending && index === "B" ? "TESTING" : "OK"
+      })));
+      return codeforcesResponse({
+        contest: { id: 100566, name: "Training Gym", type: "ICPC", phase: "FINISHED", difficulty: 2 },
+        problems: ["A", "B", "C"].map((index) => ({ contestId: 100566, index, name: index })), rows: []
+      });
+    }));
+    await withDatabase(async (database, appUserId) => {
+      const service = createSyncService(database);
+      await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(await database.db.select().from(submissions)).toHaveLength(2);
+      pending = false;
+      const second = await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(second.at(-1)).toMatchObject({ summary: { errors: 0, submissionsFetched: 2, submissionsInserted: 1 } });
+      expect(await database.db.select().from(submissions)).toHaveLength(3);
+      expect(await database.db.select().from(schema.judgeSubmissionHistory)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ judgeId: "99", isPending: false, status: SUBMISSION_STATUSES.AC })])
+      );
+      const third = await collect(service.sync({ provider: "codeforces", appUserId }));
+      expect(third.at(-1)).toMatchObject({ summary: { errors: 0, submissionsFetched: 0 } });
+    });
   });
 
   it("keeps one active sync per provider and sends latest active state to late observers", async () => {
@@ -646,7 +770,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "teammate", JUDGES.Codeforces);
+      await attachProfileUser(database, appUserId, "teammate", JUDGES.Codeforces);
       await database.db.insert(contests).values({
         judgeId: "100566",
         judge: JUDGES.Codeforces,
@@ -821,7 +945,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
       await database.db.insert(contests).values({
         judgeId: "1113",
         judge: JUDGES.Qoj,
@@ -905,7 +1029,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
       const user = await database.db
         .select()
         .from(users)
@@ -1003,7 +1127,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
 
       return await collect(createSyncService(database, { qoj: qojJudge }).sync({ provider: "qoj", appUserId }));
     }, { saveCredentials: false });
@@ -1888,7 +2012,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
       await database.db.insert(contests).values({
         judgeId: "stale",
         judge: JUDGES.Qoj,
@@ -1920,7 +2044,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
 
       const qojJudge: TestJudge = {
         getContests: () => Effect.succeed([
@@ -2045,7 +2169,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
 
       const qojJudge: TestJudge = {
         getContests: () => Effect.succeed([
@@ -2129,7 +2253,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
 
       const getContest = vi.fn((contestId: string) => Effect.succeed({
         judgeId: contestId,
@@ -2213,7 +2337,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
       await database.db.insert(contests).values({
         judgeId: "111",
         judge: JUDGES.Qoj,
@@ -2370,7 +2494,7 @@ describe("createJudgeSyncService", () => {
         createdAt: timestamp,
         updatedAt: timestamp
       }).run();
-      await attachTeamUser(database, appUserId, "qoj-user", JUDGES.Qoj);
+      await attachProfileUser(database, appUserId, "qoj-user", JUDGES.Qoj);
 
       return await collect(createSyncService(database, { qoj: qojJudge }).sync({ provider: "qoj", appUserId }));
     }, { saveCredentials: false });

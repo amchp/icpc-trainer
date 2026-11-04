@@ -19,6 +19,7 @@ import { FriendsRoute } from "./FriendsRoute.js";
 import { GraphTheoryRoute } from "./GraphTheoryRoute.js";
 import { GreedyRoute } from "./GreedyRoute.js";
 import { IntroductionRoute } from "./IntroductionRoute.js";
+import { HomePage } from "./HomePage.js";
 import { LeaderboardRoute } from "./LeaderboardRoute.js";
 import { ProgrammingFundamentalsRoute } from "./ProgrammingFundamentalsRoute.js";
 import { ProtectedLayout } from "./ProtectedLayout.js";
@@ -26,7 +27,7 @@ import { QojConnectJudgeTutorialPage } from "./QojConnectJudgeTutorialPage.js";
 import { ResourcesRoute } from "./ResourcesRoute.js";
 import { ResourcesLayout } from "./ResourcesLayout.js";
 import { StandaloneLayout } from "./StandaloneLayout.js";
-import { TeamRoute } from "./TeamRoute.js";
+import { ProfilesRoute } from "./ProfilesRoute.js";
 import { TimeComplexityRoute } from "./TimeComplexityRoute.js";
 import {
   validateLeaderboardFilterSearch
@@ -79,9 +80,7 @@ const standaloneRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.root,
-  beforeLoad: () => {
-    throw redirect({ to: appPaths.findProblems });
-  }
+  component: HomePage
 });
 
 const connectJudgesRoute = createRoute({
@@ -107,7 +106,7 @@ const upsolvingRoute = createRoute({
   path: appPaths.upsolving,
   validateSearch: validateProblemSearch,
   beforeLoad: ({ search }) => {
-    throw redirect({ to: appPaths.findProblems, search: { ...search, view: "upsolving" }, replace: true });
+    throw redirect({ to: appPaths.findProblems, search: { ...search, participation: "participated" }, replace: true });
   }
 });
 
@@ -130,7 +129,7 @@ const contestFinderRoute = createRoute({
   path: appPaths.contestFinder,
   validateSearch: validateContestSearch,
   beforeLoad: ({ search }) => {
-    throw redirect({ to: appPaths.contests, search: { ...search, view: "unsimulated" }, replace: true });
+    throw redirect({ to: appPaths.contests, search: { ...search, participation: "not-participated" }, replace: true });
   }
 });
 
@@ -213,10 +212,16 @@ const timeComplexityRoute = createRoute({
   component: TimeComplexityRoute
 });
 
-const teamRoute = createRoute({
+const profilesRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: appPaths.team,
-  component: TeamRoute
+  path: appPaths.profiles,
+  component: ProfilesRoute
+});
+
+const legacyTeamRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/team",
+  beforeLoad: () => { throw redirect({ to: appPaths.profiles }); }
 });
 
 const judgesRoute = createRoute({
@@ -244,7 +249,8 @@ const routeTree = rootRoute.addChildren([
     findProblemsRoute,
     friendsRoute,
     leaderboardRoute,
-    teamRoute,
+    profilesRoute,
+    legacyTeamRoute,
     upsolvingRoute
   ]),
   resourcesAppRoute.addChildren([

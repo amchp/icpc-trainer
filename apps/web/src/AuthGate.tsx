@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } f
 import { useTranslation } from "react-i18next";
 
 import { ConnectedJudgesProvider } from "./ConnectedJudgesContext.js";
+import { FeedbackFooter } from "./FeedbackFooter.js";
 import { SyncProvider } from "./SyncContext.js";
 import { appHistory } from "./appHistory.js";
 import { getFirstUserRedirectUrl, isAnimationsPath, isResourcesPath } from "./firstUserFlow.js";
@@ -99,23 +100,26 @@ export function AuthGate({ children }: { readonly children: ReactNode }): React.
   const firstUserRedirectUrl = getFirstUserRedirectUrl(appHistory.location);
 
   return (
-    <main className="relative grid min-h-screen place-items-center px-5 py-8 text-zinc-100 sm:px-8">
-      <LanguageButton className="absolute right-5 top-5 sm:right-8 sm:top-8" />
-      <section className="grid w-full max-w-md gap-5">
-        <div className="flex items-center justify-center gap-2">
-          <img src="/icpc_trainer.png" alt="" className="size-9 object-contain" />
-          <span className="text-sm font-semibold text-zinc-100">{APP_NAME}</span>
-        </div>
-        <nav className="flex justify-center gap-5 text-sm text-blue-300">
-          <a href="/resources">{t("nav.resources")}</a>
-          <a href="/animations">{t("nav.animations")}</a>
-        </nav>
-        <SignIn
-          routing="hash"
-          signUpForceRedirectUrl={firstUserRedirectUrl}
-          fallbackRedirectUrl={firstUserRedirectUrl}
-        />
-      </section>
-    </main>
+    <div className="relative flex min-h-screen flex-col text-zinc-100">
+      <main className="grid flex-1 place-items-center px-5 py-8 sm:px-8">
+        <LanguageButton className="absolute right-5 top-5 sm:right-8 sm:top-8" />
+        <section className="grid w-full max-w-md gap-5">
+          <div className="flex items-center justify-center gap-2">
+            <img src="/icpc_trainer.png" alt="" className="size-9 object-contain" />
+            <span className="text-sm font-semibold text-zinc-100">{APP_NAME}</span>
+          </div>
+          <nav className="flex justify-center gap-5 text-sm text-blue-300">
+            <a href="/resources">{t("nav.resources")}</a>
+            <a href="/animations">{t("nav.animations")}</a>
+          </nav>
+          <SignIn
+            routing="hash"
+            signUpForceRedirectUrl={firstUserRedirectUrl}
+            fallbackRedirectUrl={firstUserRedirectUrl}
+          />
+        </section>
+      </main>
+      <FeedbackFooter />
+    </div>
   );
 }

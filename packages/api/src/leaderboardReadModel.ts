@@ -17,7 +17,7 @@ import {
 
 const { appUserJudgeUsers, classMembers, submissions, users } = schema;
 
-export type LeaderboardScope = "all" | "team" | "friends" | "class";
+export type LeaderboardScope = "all" | "profiles" | "friends" | "class";
 export const LEADERBOARD_PAGE_SIZE = 50;
 
 export interface LeaderboardListInput {
@@ -97,7 +97,7 @@ const scopeCondition = (
         eq(appUserJudgeUsers.appUserId, appUserId),
         eq(
           appUserJudgeUsers.role,
-          scope === "team" ? USER_TYPES.Team : USER_TYPES.Friend
+          scope === "profiles" ? USER_TYPES.Profile : USER_TYPES.Friend
         )
       ))
   );

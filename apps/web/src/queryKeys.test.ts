@@ -6,7 +6,7 @@ import { clearAuthenticatedQueryCache, queryKeys } from "./queryKeys.js";
 describe("authenticated query cache lifecycle", () => {
   it("removes every user-owned cache while retaining public health data", () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(queryKeys.teamRoster, { users: [{ username: "private-team-user" }] });
+    queryClient.setQueryData(queryKeys.profilesRoster, { users: [{ username: "private-profiles-user" }] });
     queryClient.setQueryData(queryKeys.friendsRoster, { users: [{ username: "private-friend" }] });
     queryClient.setQueryData(queryKeys.findProblemsOverview, { rows: [{ problemJudgeId: "secret" }] });
     queryClient.setQueryData(queryKeys.upsolvingOverview, { rows: [{ problemJudgeId: "private" }] });
@@ -18,7 +18,7 @@ describe("authenticated query cache lifecycle", () => {
 
     clearAuthenticatedQueryCache(queryClient);
 
-    expect(queryClient.getQueryData(queryKeys.teamRoster)).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.profilesRoster)).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.friendsRoster)).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.findProblemsOverview)).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.upsolvingOverview)).toBeUndefined();
