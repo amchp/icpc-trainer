@@ -1,34 +1,13 @@
-import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
 
-import { AccountRoute } from "./AccountRoute.js";
 import { appPaths } from "./appNavigation.js";
 import { appHistory } from "./appHistory.js";
 import { AnimationLayout } from "./animations/AnimationLayout.js";
-import { AnimationLibraryRoute } from "./animations/AnimationLibraryPage.js";
-import { AnimationWorkspaceRoute } from "./animations/AnimationWorkspacePage.js";
-import { validateAnimationSearch } from "./animations/search.js";
-import { BinarySearchRoute } from "./BinarySearchRoute.js";
-import { BruteForceRoute } from "./BruteForceRoute.js";
-import { ConnectJudgeProviderRoute } from "./ConnectJudgeProviderRoute.js";
-import { ConnectJudgesRoute } from "./ConnectJudgesRoute.js";
-import { ContestsRoute } from "./ContestsRoute.js";
-import { DataStructuresRoute } from "./DataStructuresRoute.js";
-import { DynamicProgrammingRoute } from "./DynamicProgrammingRoute.js";
-import { FindProblemsRoute } from "./FindProblemsRoute.js";
-import { FriendsRoute } from "./FriendsRoute.js";
-import { GraphTheoryRoute } from "./GraphTheoryRoute.js";
-import { GreedyRoute } from "./GreedyRoute.js";
-import { IntroductionRoute } from "./IntroductionRoute.js";
-import { HomePage } from "./HomePage.js";
-import { LeaderboardRoute } from "./LeaderboardRoute.js";
-import { ProgrammingFundamentalsRoute } from "./ProgrammingFundamentalsRoute.js";
+import { validateAnimationSearch } from "./animations/searchParams.js";
 import { ProtectedLayout } from "./ProtectedLayout.js";
-import { QojConnectJudgeTutorialPage } from "./QojConnectJudgeTutorialPage.js";
-import { ResourcesRoute } from "./ResourcesRoute.js";
 import { ResourcesLayout } from "./ResourcesLayout.js";
 import { StandaloneLayout } from "./StandaloneLayout.js";
-import { ProfilesRoute } from "./ProfilesRoute.js";
-import { TimeComplexityRoute } from "./TimeComplexityRoute.js";
 import {
   validateLeaderboardFilterSearch
 } from "./urlTableFilters.js";
@@ -61,14 +40,14 @@ const animationLibraryRoute = createRoute({
   getParentRoute: () => animationsAppRoute,
   path: appPaths.animations,
   validateSearch: validateAnimationSearch,
-  component: AnimationLibraryRoute
+  component: lazyRouteComponent(() => import("./animations/AnimationLibraryPage.js"), "AnimationLibraryRoute")
 });
 
 const animationWorkspaceRoute = createRoute({
   getParentRoute: () => animationsAppRoute,
   path: "/animations/$groupId",
   validateSearch: validateAnimationSearch,
-  component: AnimationWorkspaceRoute
+  component: lazyRouteComponent(() => import("./animations/AnimationWorkspacePage.js"), "AnimationWorkspaceRoute")
 });
 
 const standaloneRoute = createRoute({
@@ -80,25 +59,25 @@ const standaloneRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.root,
-  component: HomePage
+  component: lazyRouteComponent(() => import("./HomePage.js"), "HomePage")
 });
 
 const connectJudgesRoute = createRoute({
   getParentRoute: () => standaloneRoute,
   path: appPaths.connectJudges,
-  component: ConnectJudgesRoute
+  component: lazyRouteComponent(() => import("./ConnectJudgesRoute.js"), "ConnectJudgesRoute")
 });
 
 const connectJudgeProviderRoute = createRoute({
   getParentRoute: () => standaloneRoute,
   path: "/connect-judges/$provider",
-  component: ConnectJudgeProviderRoute
+  component: lazyRouteComponent(() => import("./ConnectJudgeProviderRoute.js"), "ConnectJudgeProviderRoute")
 });
 
 const qojConnectJudgeTutorialRoute = createRoute({
   getParentRoute: () => standaloneRoute,
   path: appPaths.connectQojTutorial,
-  component: QojConnectJudgeTutorialPage
+  component: lazyRouteComponent(() => import("./QojConnectJudgeTutorialPage.js"), "QojConnectJudgeTutorialPage")
 });
 
 const upsolvingRoute = createRoute({
@@ -114,14 +93,14 @@ const contestsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.contests,
   validateSearch: validateContestSearch,
-  component: ContestsRoute
+  component: lazyRouteComponent(() => import("./ContestsRoute.js"), "ContestsRoute")
 });
 
 const findProblemsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.findProblems,
   validateSearch: validateProblemSearch,
-  component: FindProblemsRoute
+  component: lazyRouteComponent(() => import("./FindProblemsRoute.js"), "FindProblemsRoute")
 });
 
 const contestFinderRoute = createRoute({
@@ -136,86 +115,86 @@ const contestFinderRoute = createRoute({
 const friendsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.friends,
-  component: FriendsRoute
+  component: lazyRouteComponent(() => import("./FriendsRoute.js"), "FriendsRoute")
 });
 
 const leaderboardRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.leaderboard,
   validateSearch: validateLeaderboardFilterSearch,
-  component: LeaderboardRoute
+  component: lazyRouteComponent(() => import("./LeaderboardRoute.js"), "LeaderboardRoute")
 });
 
 const resourcesRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.resources,
-  component: ResourcesRoute
+  component: lazyRouteComponent(() => import("./ResourcesRoute.js"), "ResourcesRoute")
 });
 
 const programmingFundamentalsRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.programmingFundamentals,
-  component: ProgrammingFundamentalsRoute
+  component: lazyRouteComponent(() => import("./ProgrammingFundamentalsPage.js"), "ProgrammingFundamentalsPage")
 });
 
 const bruteForceRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.bruteForce,
-  component: BruteForceRoute
+  component: lazyRouteComponent(() => import("./BruteForcePage.js"), "BruteForcePage")
 });
 
 const binarySearchRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.binarySearch,
-  component: BinarySearchRoute
+  component: lazyRouteComponent(() => import("./BinarySearchPage.js"), "BinarySearchPage")
 });
 
 const graphTheoryRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.graphTheory,
-  component: GraphTheoryRoute
+  component: lazyRouteComponent(() => import("./GraphTheoryPage.js"), "GraphTheoryPage")
 });
 
 const greedyRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.greedy,
-  component: GreedyRoute
+  component: lazyRouteComponent(() => import("./GreedyPage.js"), "GreedyPage")
 });
 
 const introductionRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.introduction,
-  component: IntroductionRoute
+  component: lazyRouteComponent(() => import("./IntroductionPage.js"), "IntroductionPage")
 });
 
 const dataStructuresRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.dataStructures,
-  component: DataStructuresRoute
+  component: lazyRouteComponent(() => import("./DataStructuresPage.js"), "DataStructuresPage")
 });
 
 const dynamicProgrammingRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.dynamicProgramming,
-  component: DynamicProgrammingRoute
+  component: lazyRouteComponent(() => import("./DynamicProgrammingPage.js"), "DynamicProgrammingPage")
 });
 
 const resourcesSubpathRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: `${appPaths.resources}/$`,
-  component: ResourcesRoute
+  component: lazyRouteComponent(() => import("./ResourcesRoute.js"), "ResourcesRoute")
 });
 
 const timeComplexityRoute = createRoute({
   getParentRoute: () => resourcesAppRoute,
   path: appPaths.timeComplexity,
-  component: TimeComplexityRoute
+  component: lazyRouteComponent(() => import("./TimeComplexityPage.js"), "TimeComplexityPage")
 });
 
 const profilesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.profiles,
-  component: ProfilesRoute
+  component: lazyRouteComponent(() => import("./ProfilesRoute.js"), "ProfilesRoute")
 });
 
 const legacyTeamRoute = createRoute({
@@ -227,7 +206,7 @@ const legacyTeamRoute = createRoute({
 const judgesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.judges,
-  component: AccountRoute
+  component: lazyRouteComponent(() => import("./AccountRoute.js"), "AccountRoute")
 });
 
 const accountRoute = createRoute({
@@ -273,7 +252,19 @@ const routeTree = rootRoute.addChildren([
   ])
 ]);
 
-export const router = createRouter({ routeTree, history: appHistory });
+function RoutePending(): React.JSX.Element {
+  const { t } = useTranslation("common");
+  return <main className="mx-auto max-w-5xl px-5 py-16 text-sm text-zinc-500 sm:px-8">{t("loading")}</main>;
+}
+
+export const router = createRouter({
+  routeTree,
+  history: appHistory,
+  defaultPendingComponent: RoutePending,
+  defaultPendingMs: 150,
+  defaultPendingMinMs: 0,
+  defaultPreload: "intent"
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

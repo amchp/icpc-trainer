@@ -22,7 +22,6 @@
     "@icpc-trainer/api": "workspace:*",
     "@icpc-trainer/shared": "workspace:*",
     "@radix-ui/react-progress": "^1.1.10",
-    "@t3-oss/env-core": "^0.13.11",
     "@tanstack/react-form": "^1.33.0",
     "@tanstack/react-query": "5.101.0",
     "@tanstack/react-router": "1.170.16",
@@ -38,8 +37,7 @@
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "react-i18next": "^17.0.10",
-    "tailwind-merge": "3.6.0",
-    "zod": "^4.4.3"
+    "tailwind-merge": "3.6.0"
   },
   "devDependencies": {
     "@clerk/backend": "3.8.4",
@@ -54,6 +52,7 @@
     "@vitejs/plugin-react": "5.2.0",
     "jsdom": "29.1.1",
     "serve": "^14.2.6",
+    "sharp": "0.34.5",
     "tailwindcss": "4.3.1",
     "typescript": "6.0.3",
     "vite": "7.3.5",

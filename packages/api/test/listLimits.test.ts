@@ -23,6 +23,9 @@ it("supports a limited and full response for every table endpoint", async () => 
         link: `https://example.com/p/${i}`, rating: 800, solves: 0, solvePercentage: 0,
         createdAt: now, updatedAt: now
       }))).returning().all();
+      await database.db.insert(schema.problemTags).values(
+        problems.flatMap(({ id }) => ["math", "dp", "a,b"].map((tag) => ({ problemId: id, tag })))
+      ).run();
       const users = await database.db.insert(schema.users).values(
         Array.from({ length: 62 }, (_, i) => ({ username: `user-${String(i).padStart(3, "0")}`,
           judge: JUDGES.Codeforces, createdAt: now, updatedAt: now }))
@@ -47,12 +50,23 @@ it("supports a limited and full response for every table endpoint", async () => 
       ]);
       expect(smallProblems.rows).toEqual(allProblems.rows.slice(0, 50));
       expect(allProblems.rows).toHaveLength(60);
+      expect(smallProblems.tags).toEqual(["a,b", "dp", "math"].map((name) => ({ name, count: 50 })));
+      expect(smallProblems.rows[0]?.tags).toEqual(["a,b", "dp", "math"]);
       const [smallUpsolving, allUpsolving] = await Promise.all([
         caller.upsolving.overview({ limit: 50 }), caller.upsolving.overview()
       ]);
+      expect(await caller.upsolving.problemPreview()).toEqual({ rows: smallUpsolving.rows });
+      expect(await caller.upsolving.problemPreview({ limit: 1 })).toEqual({ rows: smallUpsolving.rows.slice(0, 1) });
+      await expect(appRouter.createCaller({ database }).upsolving.problemPreview())
+        .rejects.toMatchObject({ code: "UNAUTHORIZED" });
       expect(allUpsolving.rows).toHaveLength(60);
       expect(smallUpsolving.rows).toEqual(allUpsolving.rows.slice(0, 50));
       expect(smallUpsolving.contests).toEqual(allUpsolving.contests.slice(0, 50));
+      expect(await caller.upsolving.contests({ limit: 50 })).toEqual({ contests: smallUpsolving.contests });
+      expect(await caller.upsolving.contests()).toEqual({ contests: allUpsolving.contests });
+      expect(allUpsolving.contests[0]?.solvedCount).toBe(1);
+      await expect(appRouter.createCaller({ database }).upsolving.contests())
+        .rejects.toMatchObject({ code: "UNAUTHORIZED" });
       const [smallContests, allContests] = await Promise.all([
         caller.contestFinder.overview({ limit: 50 }), caller.contestFinder.overview()
       ]);
@@ -75,7 +89,17 @@ it("supports a limited and full response for every table endpoint", async () => 
       expect(smallRanking.rows).toEqual(allRanking.rows.slice(0, 50));
       expect(allRanking.hasNextPage).toBe(false);
       expect(smallRanking.hasNextPage).toBe(true);
-      for (const read of [caller.findProblems.overview, caller.upsolving.overview,
+      const [emptyContest] = await database.db.insert(schema.contests).values({
+        judgeId: "empty", judge: JUDGES.Codeforces, name: "Empty", link: "https://example.com/empty",
+        createdAt: now, updatedAt: new Date(now.getTime() + 60_000)
+      }).returning();
+      await database.db.insert(schema.userContestStates).values({
+        userId: users[0]!.id, contestId: emptyContest!.id, simulated: true,
+        submissionCount: 0, acceptedCount: 0, distinctProblemCount: 0, updatedAt: now
+      });
+      expect(await caller.upsolving.contests({ limit: 1 })).toEqual({ contests: [] });
+      expect(await caller.upsolving.contests({ limit: 2 })).toEqual({ contests: allUpsolving.contests.slice(0, 1) });
+      for (const read of [caller.findProblems.overview, caller.upsolving.overview, caller.upsolving.contests, caller.upsolving.problemPreview,
         caller.contestFinder.overview, caller.profiles.roster, caller.friends.roster]) {
         await expect(read({ limit: 51 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       }

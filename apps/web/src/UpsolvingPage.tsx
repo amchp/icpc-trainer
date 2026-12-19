@@ -1,6 +1,6 @@
 import { useProgressiveQuery } from "./useProgressiveQuery.js";
 import { ConnectJudgePrompt } from "./ConnectJudgePrompt.js";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { judgeFromProvider } from "@icpc-trainer/shared";
 import type { OnChangeFn } from "@tanstack/react-table";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -9,10 +9,11 @@ import { useTranslation } from "react-i18next";
 import { Card, Skeleton } from "./components/ui.js";
 import { localizedErrorMessage } from "./i18n/localizedMessage.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
+import { upsolvingProblemsQuery } from "./problemQueries.js";
 import { queryKeys } from "./queryKeys.js";
 import { SyncDataPrompt } from "./SyncDataPrompt.js";
 import { trpc } from "./trpc.js";
-import { useToaster } from "./Toaster.js";
+import { useProblemStatusMutation } from "./useProblemStatusMutation.js";
 import { UpsolvingProblemTable } from "./UpsolvingProblemTable.js";
 import type { UpsolvingFilterState } from "./urlTableFilters.js";
 
@@ -24,22 +25,9 @@ export function UpsolvingPage({
   readonly onFiltersChange?: OnChangeFn<UpsolvingFilterState>;
 } = {}): React.JSX.Element {
   const { t } = useTranslation(["upsolving", "findProblems"]);
-  const queryClient = useQueryClient();
-  const toaster = useToaster();
-  const setProblemStatus = useMutation({
-    mutationFn: (input: Parameters<typeof trpc.upsolving.setProblemStatus.mutate>[0]) =>
-      trpc.upsolving.setProblemStatus.mutate(input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.upsolvingOverview }),
-    onError: (error) => toaster.error({
-      title: t("upsolving:saveStatusError"),
-      description: localizedErrorMessage(error)
-    })
-  });
+  const setProblemStatus = useProblemStatusMutation();
   const { hasConnectedJudge, status } = useConnectedJudges();
-  const query = useProgressiveQuery({
-    queryKey: queryKeys.upsolvingOverview,
-    queryFn: (input) => trpc.upsolving.overview.query(input)
-  });
+  const query = useProgressiveQuery(upsolvingProblemsQuery);
   const dataStatusQuery = useQuery({
     queryKey: queryKeys.accountDataStatus,
     queryFn: () => trpc.account.dataStatus.query()

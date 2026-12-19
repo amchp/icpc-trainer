@@ -1,7 +1,8 @@
 import { appRouter, type AppUser, type CredentialStatusEvent } from "@icpc-trainer/api";
 import { DatabaseServiceTag } from "@icpc-trainer/db";
-import { createHTTPHandler } from "@trpc/server/adapters/standalone";
+import { createHTTPHandler, type CreateHTTPHandlerOptions } from "@trpc/server/adapters/standalone";
 import { applyWSSHandler } from "@trpc/server/adapters/ws";
+import compression from "compression";
 import { Effect, Scope } from "effect";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
@@ -41,6 +42,7 @@ const writeCorsHeaders = (response: ServerResponse): void => {
   response.setHeader("access-control-allow-origin", "*");
   response.setHeader("access-control-allow-methods", "GET,POST,OPTIONS");
   response.setHeader("access-control-allow-headers", "authorization,content-type,trpc-accept");
+  response.setHeader("access-control-max-age", "600");
 };
 
 const writeJson = (response: ServerResponse, statusCode: number, body: unknown): void => {
@@ -122,6 +124,11 @@ export const startServer = (
     const trpcHandler = createHTTPHandler({
       router: appRouter,
       basePath: "/trpc/",
+      middleware: compression({
+        level: 1,
+        filter: (req, res) => req.method === "GET" && res.statusCode === 200 &&
+          compression.filter(req, res)
+      }) as CreateHTTPHandlerOptions<typeof appRouter>["middleware"],
       createContext: async ({ req }) =>
         apiContextForAppUser(await appUserFromHttpRequest({ config: config.clerk, database }, req))
     });

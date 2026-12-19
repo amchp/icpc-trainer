@@ -4,7 +4,7 @@ import {
 } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { JudgeRegularCatalogContest, JudgeRegularCatalogProblem } from "../judges.js";
@@ -96,9 +96,11 @@ export const upsertCodeforcesRegularCatalog = (
           )
           .map(([contestJudgeId]) => contestJudgeId);
         const importedContestIds = new Set<string>(contestJudgeIds);
-        const existingContestsByJudgeId = new Map<string, {
+        const contestRowsByJudgeId = new Map<string, {
           readonly id: number;
           readonly judgeId: string;
+          readonly name: string;
+          readonly link: string;
           readonly participants: number | null;
           readonly stars: number | null;
         }>();
@@ -112,6 +114,8 @@ export const upsertCodeforcesRegularCatalog = (
             .select({
               id: contests.id,
               judgeId: contests.judgeId,
+              name: contests.name,
+              link: contests.link,
               participants: contests.participants,
               stars: contests.stars
             })
@@ -120,7 +124,7 @@ export const upsertCodeforcesRegularCatalog = (
             .all();
 
           for (const row of rows) {
-            existingContestsByJudgeId.set(row.judgeId, row);
+            contestRowsByJudgeId.set(row.judgeId, row);
           }
         }
 
@@ -130,7 +134,7 @@ export const upsertCodeforcesRegularCatalog = (
             throw new Error(`Regular Codeforces contest ${contestJudgeId} was not found in catalog.`);
           }
 
-          const existingContest = existingContestsByJudgeId.get(contestJudgeId);
+          const existingContest = contestRowsByJudgeId.get(contestJudgeId);
           const standingsGrade = existingContest?.participants !== null && existingContest?.participants !== undefined;
           const stars = standingsGrade && existingContest?.stars !== null && existingContest?.stars !== undefined
             ? existingContest.stars
@@ -147,14 +151,17 @@ export const upsertCodeforcesRegularCatalog = (
             updatedAt: timestamp
           };
         });
-        const contestInputRowsByJudgeId = new Map(contestRows.map((row) => [row.judgeId, row]));
 
-        for (const contestRowChunk of chunks(contestRows, SQLITE_BINDING_CHUNK_SIZE)) {
+        const changedContests = contestRows.filter((row) => {
+          const existing = contestRowsByJudgeId.get(row.judgeId);
+          return !existing || existing.name !== row.name || existing.link !== row.link || existing.stars !== row.stars;
+        });
+        for (const contestRowChunk of chunks(changedContests, SQLITE_BINDING_CHUNK_SIZE)) {
           if (contestRowChunk.length === 0) {
             continue;
           }
 
-          await database.db
+          const rows = await database.db
             .insert(contests)
             .values(contestRowChunk)
             .onConflictDoUpdate({
@@ -162,33 +169,19 @@ export const upsertCodeforcesRegularCatalog = (
               set: {
                 name: excludedColumn("name"),
                 link: excludedColumn("link"),
-                participants: excludedColumn("participants"),
-                stars: excludedColumn("stars"),
+                stars: sql`case when ${contests.participants} is not null and ${contests.stars} is not null
+                  then ${contests.stars} else excluded.stars end`,
                 updatedAt: excludedColumn("updated_at")
               }
             })
-            .run();
-        }
-
-        const contestRowsByJudgeId = new Map<string, {
-          readonly id: number;
-          readonly judgeId: string;
-          readonly participants: number | null;
-        }>();
-
-        for (const contestJudgeIdChunk of chunks(contestJudgeIds, SQLITE_BINDING_CHUNK_SIZE)) {
-          if (contestJudgeIdChunk.length === 0) {
-            continue;
-          }
-
-          const rows = await database.db
-            .select({
+            .returning({
               id: contests.id,
               judgeId: contests.judgeId,
-              participants: contests.participants
+              name: contests.name,
+              link: contests.link,
+              participants: contests.participants,
+              stars: contests.stars
             })
-            .from(contests)
-            .where(and(eq(contests.judge, JUDGES.Codeforces), inArray(contests.judgeId, contestJudgeIdChunk)))
             .all();
 
           for (const row of rows) {
@@ -208,6 +201,11 @@ export const upsertCodeforcesRegularCatalog = (
         const existingProblemsByJudgeId = new Map<string, {
           readonly id: number;
           readonly judgeId: string;
+          readonly name: string;
+          readonly link: string;
+          readonly contestId: number;
+          readonly solves: number;
+          readonly tags: string;
           readonly solvePercentage: number;
           readonly rating: number;
         }>();
@@ -221,6 +219,14 @@ export const upsertCodeforcesRegularCatalog = (
             .select({
               id: problems.id,
               judgeId: problems.judgeId,
+              name: problems.name,
+              link: problems.link,
+              contestId: problems.contestId,
+              solves: problems.solves,
+              tags: sql<string>`(
+                select json_group_array(${problemTags.tag}) from ${problemTags}
+                where ${problemTags.problemId} = ${problems.id}
+              )`,
               solvePercentage: problems.solvePercentage,
               rating: problems.rating
             })
@@ -256,19 +262,18 @@ export const upsertCodeforcesRegularCatalog = (
             continue;
           }
 
-          const stars = contestInputRowsByJudgeId.get(contestJudgeId)?.stars ?? regularContestStars(contest.name);
+          const stars = contestRow.stars ?? regularContestStars(contest.name);
           const maxSolvesInContest = Math.max(0, ...contestProblems.map((problem) => problem.solves));
           const preserveSolvePercentage = contestRow.participants !== null;
 
           for (const problem of contestProblems) {
             const existingProblem = existingProblemsByJudgeId.get(problem.judgeId);
-            const fallbackRating = estimateProblemRating({
+            const rating = problem.rating ?? existingProblem?.rating ?? estimateProblemRating({
               stars,
               participants: maxSolvesInContest,
               solves: problem.solves,
               maxSolvesInContest
             });
-            const rating = problem.rating ?? existingProblem?.rating ?? fallbackRating;
             const solvePercentage = preserveSolvePercentage && existingProblem !== undefined
               ? existingProblem.solvePercentage
               : regularSolvePercentage(problem.solves, maxSolvesInContest);
@@ -291,12 +296,19 @@ export const upsertCodeforcesRegularCatalog = (
           }
         }
 
-        for (const problemRowChunk of chunks(problemRows, SQLITE_BINDING_CHUNK_SIZE)) {
+        const upsertedProblemIds = new Map<string, number>();
+        const changedProblems = problemRows.filter((row) => {
+          const existing = existingProblemsByJudgeId.get(row.judgeId);
+          return !existing || existing.name !== row.name || existing.link !== row.link || existing.contestId !== row.contestId ||
+            existing.solves !== row.solves || existing.solvePercentage !== row.solvePercentage || existing.rating !== row.rating;
+        });
+
+        for (const problemRowChunk of chunks(changedProblems, SQLITE_BINDING_CHUNK_SIZE)) {
           if (problemRowChunk.length === 0) {
             continue;
           }
 
-          await database.db
+          const rows = await database.db
             .insert(problems)
             .values(problemRowChunk)
             .onConflictDoUpdate({
@@ -306,62 +318,45 @@ export const upsertCodeforcesRegularCatalog = (
                 link: excludedColumn("link"),
                 contestId: excludedColumn("contest_id"),
                 solves: excludedColumn("solves"),
-                solvePercentage: excludedColumn("solve_percentage"),
+                solvePercentage: sql`case when exists (
+                  select 1 from ${contests} where ${contests.id} = excluded.contest_id
+                    and ${contests.participants} is not null
+                ) then ${problems.solvePercentage} else excluded.solve_percentage end`,
                 rating: excludedColumn("rating"),
                 updatedAt: excludedColumn("updated_at")
               }
             })
-            .run();
-        }
-
-        const problemIdsByJudgeId = new Map<string, number>();
-        for (const problemJudgeIdChunk of chunks(problemJudgeIds, SQLITE_BINDING_CHUNK_SIZE)) {
-          if (problemJudgeIdChunk.length === 0) {
-            continue;
-          }
-
-          const rows = await database.db
-            .select({ id: problems.id, judgeId: problems.judgeId })
-            .from(problems)
-            .where(and(eq(problems.judge, JUDGES.Codeforces), inArray(problems.judgeId, problemJudgeIdChunk)))
+            .returning({ id: problems.id, judgeId: problems.judgeId })
             .all();
 
           for (const row of rows) {
-            problemIdsByJudgeId.set(row.judgeId, row.id);
+            upsertedProblemIds.set(row.judgeId, row.id);
           }
         }
 
-        for (const problemJudgeId of problemJudgeIds) {
-          if (problemIdsByJudgeId.get(problemJudgeId) === undefined) {
-            throw new Error(`Regular Codeforces problem ${problemJudgeId} was not found after upsert.`);
+        const changedTags: { problemId: number; tags: readonly string[] }[] = [];
+        for (const [judgeId, tags] of tagsByProblemJudgeId) {
+          const existing = existingProblemsByJudgeId.get(judgeId);
+          const problemId = upsertedProblemIds.get(judgeId) ?? existing?.id;
+          if (problemId === undefined) {
+            throw new Error(`Regular Codeforces problem ${judgeId} was not found after upsert.`);
+          }
+          const previous = new Set<string>(existing ? JSON.parse(existing.tags) : []);
+          if (previous.size !== tags.length || tags.some((tag) => !previous.has(tag))) {
+            changedTags.push({ problemId, tags });
           }
         }
 
-        const problemIds = [...problemIdsByJudgeId.values()];
-        for (const problemIdChunk of chunks(problemIds, SQLITE_BINDING_CHUNK_SIZE)) {
-          if (problemIdChunk.length === 0) {
-            continue;
-          }
-
-          await database.db.delete(problemTags).where(inArray(problemTags.problemId, problemIdChunk)).run();
-        }
-
-        const tagRows = problemRows.flatMap((problem) => {
-          const problemId = problemIdsByJudgeId.get(problem.judgeId);
-          return problemId === undefined
-            ? []
-            : (tagsByProblemJudgeId.get(problem.judgeId) ?? []).map((tag) => ({
-                problemId,
-                tag
-              }));
-        });
-
-        for (const tagRowChunk of chunks(tagRows, SQLITE_BINDING_CHUNK_SIZE)) {
-          if (tagRowChunk.length === 0) {
-            continue;
-          }
-
-          await database.db.insert(problemTags).values(tagRowChunk).onConflictDoNothing().run();
+        // Reconcile the current set atomically if two refreshes read the same old tags.
+        for (const changes of chunks(changedTags, SQLITE_BINDING_CHUNK_SIZE / 2)) {
+          const removeStale = database.db.delete(problemTags).where(or(...changes.map(({ problemId, tags }) =>
+            and(eq(problemTags.problemId, problemId), notInArray(problemTags.tag, [...tags]))
+          )));
+          const desired = changes.flatMap(({ problemId, tags }) => tags.map((tag) => ({ problemId, tag })));
+          const inserts = chunks(desired, SQLITE_BINDING_CHUNK_SIZE).map((rows) =>
+            database.db.insert(problemTags).values(rows).onConflictDoNothing()
+          );
+          await database.db.batch([removeStale, ...inserts]);
         }
 
         return {

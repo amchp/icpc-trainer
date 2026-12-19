@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { appPaths } from "./appNavigation.js";
 import { Button, Skeleton } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
+import { useProblemIntent } from "./useProblemIntent.js";
 import { cn } from "./lib.js";
 
 const activities = [
@@ -23,6 +24,7 @@ export function HomePage(): React.JSX.Element {
   const { t: commonT } = useTranslation("common");
   const { hasConnectedJudge, status, refresh } = useConnectedJudges();
   const [retrying, setRetrying] = useState(false);
+  const problemIntent = useProblemIntent();
   const visibleActivities = hasConnectedJudge
     ? activities
     : [activities[6], activities[3]];
@@ -63,6 +65,7 @@ export function HomePage(): React.JSX.Element {
               key={id}
               to={to}
               search={search}
+              {...(to === appPaths.findProblems ? problemIntent : {})}
               aria-labelledby={`home-${id}-title`}
               aria-describedby={`home-${id}-description`}
               className="group flex min-h-48 flex-col rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 transition-colors hover:border-blue-400/60 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 motion-reduce:transition-none"

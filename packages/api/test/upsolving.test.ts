@@ -221,7 +221,12 @@ describe("upsolving router", () => {
         }
       });
 
-      return yield* Effect.promise(() => caller.upsolving.overview());
+      const result = yield* Effect.promise(() => caller.upsolving.overview());
+      const summaries = yield* Effect.promise(() => caller.upsolving.contests());
+      expect(summaries).toEqual({ contests: result.contests });
+      const preview = yield* Effect.promise(() => caller.upsolving.problemPreview());
+      expect(preview).toEqual({ rows: result.rows });
+      return result;
     });
 
     const overview = await Effect.runPromise(

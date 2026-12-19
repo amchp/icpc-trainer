@@ -1,8 +1,10 @@
 import { type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, type UpsolvingProblemStatus } from "@icpc-trainer/shared";
-import { and, asc, countDistinct, eq, notExists } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, notExists, sql } from "drizzle-orm";
 
-const { appUserJudgeUsers, appUserProblemReviews, contests, problems, problemTags, submissions } = schema;
+import { problemMetadata, rosterIds } from "./problemMetadata.js";
+
+const { appUserProblemReviews, contests, problems, submissions } = schema;
 
 export interface FindProblemRow {
   readonly status?: UpsolvingProblemStatus;
@@ -34,24 +36,26 @@ export const getFindProblemsOverview = async (
   appUserId: number,
   limit?: number
 ): Promise<FindProblemsOverview> => {
-  const eligibility = and(
-    eq(problems.judge, JUDGES.Codeforces),
-    notExists(
-      database.db
-        .select({ id: submissions.id })
-        .from(submissions)
-        .innerJoin(appUserJudgeUsers, eq(appUserJudgeUsers.userId, submissions.userId))
-        .where(and(
-          eq(submissions.problemId, problems.id),
-          eq(appUserJudgeUsers.appUserId, appUserId),
-          eq(appUserJudgeUsers.role, USER_TYPES.Profile),
-          eq(submissions.status, SUBMISSION_STATUSES.AC)
-        ))
-    )
+  const profileSubmission = and(
+    eq(submissions.problemId, problems.id),
+    inArray(submissions.userId, rosterIds(database, appUserId, USER_TYPES.Profile))
   );
-  const problemRowsPromise = database.db
+  const accepted = database.db.select({ id: submissions.id }).from(submissions)
+    .where(and(profileSubmission, eq(submissions.status, SUBMISSION_STATUSES.AC)));
+  const attempted = database.db.select({ id: submissions.id }).from(submissions)
+    .where(and(profileSubmission, eq(submissions.judge, JUDGES.Codeforces)));
+  const eligible = and(eq(problems.judge, JUDGES.Codeforces), notExists(accepted));
+  const order = [asc(problems.rating), asc(contests.name), asc(problems.judgeId)];
+  // A rating tie can span hundreds of problems. Select the preview before collecting tags and friend counts.
+  const selection = limit === undefined ? eligible : inArray(problems.id, database.db
+    .select({ id: problems.id })
+    .from(problems)
+    .innerJoin(contests, eq(contests.id, problems.contestId))
+    .where(eligible)
+    .orderBy(...order)
+    .limit(limit));
+  const problemRows = await database.db
     .select({
-      problemId: problems.id,
       contestName: contests.name,
       contestLink: contests.link,
       problemJudgeId: problems.judgeId,
@@ -59,105 +63,38 @@ export const getFindProblemsOverview = async (
       problemLink: problems.link,
       rating: problems.rating,
       solvePercentage: problems.solvePercentage,
-      tag: problemTags.tag,
+      ...problemMetadata(database, appUserId, JUDGES.Codeforces),
+      attempted: sql`${exists(attempted)}`.mapWith(Boolean),
       manualStatus: appUserProblemReviews.status
     })
     .from(problems)
     .innerJoin(contests, eq(contests.id, problems.contestId))
-    .leftJoin(problemTags, eq(problemTags.problemId, problems.id))
     .leftJoin(appUserProblemReviews, and(
       eq(appUserProblemReviews.problemId, problems.id),
       eq(appUserProblemReviews.appUserId, appUserId)
     ))
-    .where(eligibility)
-    .orderBy(asc(problems.rating), asc(contests.name), asc(problems.judgeId), asc(problemTags.tag))
-    .limit(limit ?? -1)
+    .where(selection)
+    .orderBy(...order)
     .all();
 
-  const friendSolvedRowsPromise = database.db
-    .select({
-      problemId: submissions.problemId,
-      friendSolvedCount: countDistinct(submissions.userId)
-    })
-    .from(submissions)
-    .innerJoin(appUserJudgeUsers, and(
-      eq(appUserJudgeUsers.userId, submissions.userId),
-      eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Friend)
-    ))
-    .where(and(
-      eq(submissions.judge, JUDGES.Codeforces),
-      eq(submissions.status, SUBMISSION_STATUSES.AC)
-    ))
-    .groupBy(submissions.problemId)
-    .all();
-  const profileSubmissionRowsPromise = database.db
-    .select({ problemId: submissions.problemId })
-    .from(submissions)
-    .innerJoin(appUserJudgeUsers, and(
-      eq(appUserJudgeUsers.userId, submissions.userId),
-      eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
-    ))
-    .where(eq(submissions.judge, JUDGES.Codeforces))
-    .groupBy(submissions.problemId)
-    .all();
-  const [problemRows, friendSolvedRows, profileSubmissionRows] = await Promise.all([
-    problemRowsPromise, friendSolvedRowsPromise, profileSubmissionRowsPromise
-  ]);
-  const attemptedProblemIds = new Set(profileSubmissionRows.map((row) => row.problemId));
-  const friendSolvedCountByProblemId = new Map(
-    friendSolvedRows.map((row) => [row.problemId, row.friendSolvedCount])
-  );
-
-  const rowsByProblemId = new Map<number, FindProblemRow & { tags: string[] }>();
-  const problemIdsByTag = new Map<string, Set<number>>();
-
-  for (const row of problemRows) {
-    const existing = rowsByProblemId.get(row.problemId);
-    if (existing === undefined) {
-      rowsByProblemId.set(row.problemId, {
-        status: row.manualStatus ?? (attemptedProblemIds.has(row.problemId) ? "attempted" : "new"),
-        contestName: row.contestName,
-        contestLink: row.contestLink,
-        problemJudgeId: row.problemJudgeId,
-        problemName: row.problemName.trim() || row.problemJudgeId,
-        problemLink: row.problemLink,
-        rating: row.rating,
-        solvePercentage: row.solvePercentage,
-        friendSolvedCount: friendSolvedCountByProblemId.get(row.problemId) ?? 0,
-        tags: []
-      });
-    }
-
-    if (row.tag !== null) {
-      const problemRow = rowsByProblemId.get(row.problemId);
-      if (problemRow !== undefined && !problemRow.tags.includes(row.tag)) {
-        problemRow.tags.push(row.tag);
-      }
-
-      const problemIds = problemIdsByTag.get(row.tag) ?? new Set<number>();
-      problemIds.add(row.problemId);
-      problemIdsByTag.set(row.tag, problemIds);
-    }
-  }
-
-  const visibleRatings = [...rowsByProblemId.values()].map((row) => row.rating);
+  const tagCounts = new Map<string, number>();
+  const rows = problemRows.map<FindProblemRow>(({ manualStatus, attempted, ...row }) => {
+    for (const tag of row.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+    return {
+      ...row,
+      status: manualStatus ?? (attempted ? "attempted" : "new"),
+      problemName: row.problemName.trim() || row.problemJudgeId,
+      tags: row.tags.sort((a, b) => a.localeCompare(b))
+    };
+  });
 
   return {
-    rows: [...rowsByProblemId.values()].map((row) => ({
-      ...row,
-      tags: [...row.tags].sort((a, b) => a.localeCompare(b))
-    })),
-    tags: [...problemIdsByTag.entries()]
-      .map(([name, problemIds]) => ({
-        name,
-        count: problemIds.size
-      }))
+    rows,
+    tags: [...tagCounts].map(([name, count]) => ({ name, count }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     ratingRange: {
-      min: visibleRatings.length === 0 ? null : Math.min(...visibleRatings),
-      max: visibleRatings.length === 0 ? null : Math.max(...visibleRatings)
+      min: rows[0]?.rating ?? null,
+      max: rows.at(-1)?.rating ?? null
     }
   };
 };

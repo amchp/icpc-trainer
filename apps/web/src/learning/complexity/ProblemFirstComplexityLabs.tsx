@@ -1,3 +1,5 @@
+import "../../i18n/registerTimeComplexityResources.js";
+
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

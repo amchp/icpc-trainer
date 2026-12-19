@@ -8,12 +8,13 @@ import {
 } from "@icpc-trainer/api";
 import { type DatabaseService, DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, type JudgeProvider } from "@icpc-trainer/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { Buffer } from "node:buffer";
 import process from "node:process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { upsertUserContestState } from "../judges/contestParticipation.js";
 import { makeCodeforcesJudge } from "../judges/codeforces.js";
 import {
   JudgeAPIError,
@@ -207,6 +208,33 @@ describe("createJudgeSyncService", () => {
     } else {
       process.env.ICPC_TRAINER_CREDENTIAL_KEY = originalCredentialKey;
     }
+  });
+
+  it("skips unchanged participation writes and preserves real submissions over placeholders", async () => {
+    await withDatabase(async (database) => {
+      const now = new Date("2026-01-01T00:00:00Z");
+      const user = await database.db.insert(users).values({
+        username: "friend", judge: JUDGES.Codeforces, createdAt: now, updatedAt: now
+      }).returning().get();
+      const contest = await database.db.insert(contests).values({
+        judge: JUDGES.Codeforces, judgeId: "100566", name: "Gym",
+        link: "https://codeforces.com/gym/100566", createdAt: now, updatedAt: now
+      }).returning().get();
+      const save = (entries: Parameters<typeof upsertUserContestState>[3]) =>
+        upsertUserContestState(database, user.id, contest.id, entries);
+      const changes = () => database.db.get<{ n: number }>(sql`select total_changes() as n`);
+      const attempt = { judgeProblemId: "A", verdict: SUBMISSION_STATUSES.WA, submittedAt: now };
+      expect(await save([])).toBe(true);
+      expect(await save([attempt])).toBe(true);
+      const before = await changes();
+      expect(await save([attempt])).toBe(true);
+      expect(await save([])).toBe(false);
+      expect(await changes()).toEqual(before);
+      await save([{ ...attempt, verdict: SUBMISSION_STATUSES.AC }]);
+      expect(await database.db.select().from(userContestStates).get()).toMatchObject({
+        submissionCount: 1, acceptedCount: 1, lastSubmissionAt: now
+      });
+    }, { saveCredentials: false });
   });
 
   it("completes without Codeforces calls when there are no profiles or friends", async () => {
@@ -1475,6 +1503,70 @@ describe("createJudgeSyncService", () => {
     ).toEqual(["true", null]);
     expect(fetchMock.mock.calls.filter((call) => new URL(String(call[0])).pathname === "/api/problemset.problems"))
       .toHaveLength(1);
+  });
+
+  it("writes only changed catalog data and preserves standings across Codeforces refreshes", async () => {
+    const contest = { id: 566, name: "Codeforces Round 566 (Div. 2)", phase: "FINISHED", type: "CF" };
+    const problem = { contestId: 566, index: "A", name: "First", rating: 1200, tags: ["dp", "math"] };
+    const stats = { contestId: 566, index: "A", solvedCount: 100 };
+    vi.stubGlobal("fetch", async (value: unknown) => {
+      const url = new URL(String(value));
+      return url.pathname === "/api/contest.list"
+        ? codeforcesResponse(url.searchParams.has("gym") ? [] : [contest])
+        : codeforcesResponse({ problems: [problem], problemStatistics: [stats] });
+    });
+
+    await withDatabase(async (database) => {
+      const sync = () => Effect.runPromise(makeCodeforcesJudge(database).syncContestFinderCatalog().pipe(
+        Effect.provideService(DatabaseServiceTag, database)
+      ));
+      const changes = async () => (await database.db.get<{ count: number }>(sql`select total_changes() as count`)).count;
+      const first = await sync();
+      await database.db.update(contests).set({ participants: 500, stars: 5 }).run();
+      await database.db.update(problems).set({ solvePercentage: 20 }).run();
+      const baseline = await changes();
+
+      problem.tags = ["math", "dp", "dp"];
+      expect(await sync()).toEqual(first);
+      expect(await changes()).toBe(baseline);
+
+      problem.tags = ["math", "greedy"];
+      await sync();
+      expect(await changes()).toBe(baseline + 2);
+      expect((await database.db.select().from(problemTags)).map((row) => row.tag).sort()).toEqual(["greedy", "math"]);
+
+      contest.name = "Renamed Round (Div. 3)";
+      problem.rating = 1350;
+      stats.solvedCount = 150;
+      await sync();
+      expect(await changes()).toBe(baseline + 4);
+      expect(await database.db.select().from(contests).get()).toMatchObject({
+        name: contest.name, participants: 500, stars: 5
+      });
+      expect(await database.db.select().from(problems).get()).toMatchObject({
+        solves: 150, rating: 1350, solvePercentage: 20
+      });
+
+      // Simulate a profile saving standings after the catalog read and just before each upsert.
+      await database.db.update(contests).set({ participants: null, stars: null }).run();
+      await database.db.run(sql`create trigger fresh_contest before insert on contests begin
+        update contests set participants = 600, stars = 5 where judge_id = new.judge_id;
+      end`);
+      await database.db.run(sql`create trigger fresh_problem before insert on problems begin
+        update problems set solve_percentage = 25 where judge_id = new.judge_id;
+        delete from problem_tags where tag = 'math';
+        insert into problem_tags select id, 'interleaved' from problems where judge_id = new.judge_id;
+      end`);
+      problem.tags = ["math", "trees"];
+      stats.solvedCount = 180;
+      await sync();
+      expect(await database.db.select().from(contests).get()).toMatchObject({ participants: 600, stars: 5 });
+      expect(await database.db.select().from(problems).get()).toMatchObject({ solves: 180, solvePercentage: 25 });
+      expect((await database.db.select().from(problemTags)).map((row) => row.tag).sort()).toEqual(["math", "trees"]);
+      problem.tags = [];
+      await sync();
+      expect(await database.db.select().from(problemTags)).toEqual([]);
+    });
   });
 
   it("syncs Codeforces friend submissions from the cached Contest Finder catalog", async () => {

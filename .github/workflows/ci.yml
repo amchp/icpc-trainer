@@ -43,3 +43,6 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Check production startup budgets
+        run: pnpm perf:check

@@ -1,6 +1,6 @@
 import { JUDGES } from "@icpc-trainer/shared";
 import { functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { replaceEqualDeep, useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
 import {
@@ -249,15 +249,21 @@ export const leaderboardFilterUrlConfig: UrlFilterConfig<LeaderboardFilterState>
 export const useUrlTableFilters = <TFilterState,>(
   config: UrlFilterConfig<TFilterState>
 ): readonly [TFilterState, OnChangeFn<TFilterState>] => {
+  // Preserve equal tag, judge and status arrays across search-only navigation.
+  const select = useMemo(() => {
+    let previous: TFilterState | undefined;
+    return (search: SearchRecord) => {
+      const next = config.fromSearch(search);
+      previous = previous === undefined ? next : replaceEqualDeep(previous, next);
+      return previous;
+    };
+  }, [config]);
   const search = useSearch({ strict: false });
+  const filters = useMemo(() => select(search as SearchRecord), [select, search]);
   const navigate = useNavigate();
   // The adapter is intentionally route-agnostic; each route's validator owns
   // the concrete search shape while this callback only patches its filter keys.
   const navigateSearch = navigate as unknown as NavigateSearch;
-  const filters = useMemo(
-    () => config.fromSearch(search as SearchRecord),
-    [config, search]
-  );
   const onFiltersChange = useCallback<OnChangeFn<TFilterState>>((updater) => {
     void navigateSearch({
       replace: true,

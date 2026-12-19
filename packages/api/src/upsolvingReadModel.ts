@@ -6,9 +6,12 @@ import {
   type JudgeProvider,
   type UpsolvingProblemStatus
 } from "@icpc-trainer/shared";
-import { and, asc, avg, count, countDistinct, desc, eq, sum } from "drizzle-orm";
+import { and, asc, avg, count, countDistinct, desc, eq, exists, inArray, sql, sum } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
-const { contests, problems, problemTags, submissions } = schema;
+import { problemMetadata, rosterIds } from "./problemMetadata.js";
+
+const { contests, problems, submissions } = schema;
 const { appUserJudgeUsers, appUserProblemReviews, userContestStates } = schema;
 
 export type { UpsolvingProblemStatus };
@@ -49,9 +52,159 @@ export interface UpsolvingOverview {
   };
 }
 
-interface SubmissionStatusAccumulator {
-  submissionCount: number;
-  hasAccepted: boolean;
+function simulatedContests(database: DatabaseService, appUserId: number, limit?: number) {
+  return database.db
+    .select({
+      id: contests.id,
+      judge: contests.judge,
+      judgeId: contests.judgeId,
+      name: contests.name,
+      link: contests.link,
+      updatedAt: contests.updatedAt,
+      problemCount: count(problems.id).as("problem_count"),
+      averageSolvePercentage: avg(problems.solvePercentage).mapWith((value) =>
+        value === null ? null : Number(value)
+      ).as("average_solve_percentage")
+    })
+    .from(contests)
+    .leftJoin(problems, eq(problems.contestId, contests.id))
+    .innerJoin(userContestStates, eq(userContestStates.contestId, contests.id))
+    .innerJoin(appUserJudgeUsers, and(
+      eq(appUserJudgeUsers.userId, userContestStates.userId),
+      eq(appUserJudgeUsers.appUserId, appUserId),
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
+    ))
+    .where(eq(userContestStates.simulated, true))
+    .groupBy(contests.id)
+    .orderBy(desc(contests.updatedAt), asc(contests.name), asc(contests.id))
+    .limit(limit ?? -1);
+}
+
+const toContestRow = (
+  row: Awaited<ReturnType<typeof simulatedContests>>[number],
+  solvedCount: number
+): UpsolvingContestRow => ({
+  ...row,
+  solvedCount,
+  averageSolvePercentage: row.averageSolvePercentage === null ? null : Math.round(row.averageSolvePercentage),
+  updatedAt: row.updatedAt.toISOString()
+});
+
+export const getUpsolvingContests = async (
+  database: DatabaseService,
+  appUserId: number,
+  limit?: number
+): Promise<Pick<UpsolvingOverview, "contests">> => {
+  // Match overview's preview boundary before dropping contests without profile submissions.
+  const simulated = simulatedContests(database, appUserId, limit).as("simulated");
+  const rows = await database.db.select({
+    contest: {
+      id: simulated.id, judge: simulated.judge, judgeId: simulated.judgeId,
+      name: simulated.name, link: simulated.link, updatedAt: simulated.updatedAt,
+      problemCount: simulated.problemCount, averageSolvePercentage: simulated.averageSolvePercentage
+    },
+    solvedCount: countDistinct(sql`case when ${submissions.status} = ${SUBMISSION_STATUSES.AC} then ${submissions.problemId} end`)
+  })
+    .from(simulated)
+    .innerJoin(problems, eq(problems.contestId, simulated.id))
+    .innerJoin(submissions, eq(submissions.problemId, problems.id))
+    .innerJoin(appUserJudgeUsers, and(
+      eq(appUserJudgeUsers.userId, submissions.userId),
+      eq(appUserJudgeUsers.appUserId, appUserId),
+      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
+    ))
+    .groupBy(simulated.id)
+    .orderBy(desc(simulated.updatedAt), asc(simulated.name), asc(simulated.id))
+    .all();
+  return { contests: rows.map(({ contest, solvedCount }) => toContestRow(contest, solvedCount)) };
+};
+
+const problemFields = (database: DatabaseService, appUserId: number) => ({
+  contestId: contests.id,
+  contestName: contests.name,
+  ...problemMetadata(database, appUserId),
+  manualStatus: appUserProblemReviews.status,
+  judge: contests.judge,
+  problemId: problems.id,
+  problemJudgeId: problems.judgeId,
+  problemName: problems.name,
+  problemLink: problems.link,
+  solvePercentage: problems.solvePercentage,
+  rating: problems.rating
+});
+
+type ProblemResult = Omit<UpsolvingProblemRow, "status"> & {
+  readonly manualStatus: UpsolvingProblemStatus | null;
+};
+
+function toProblemRow(row: ProblemResult, hasAccepted: boolean, attempted: boolean, hasContestSubmission: boolean): UpsolvingProblemRow {
+  const status: UpsolvingProblemStatus = hasAccepted
+    ? UPSOLVING_PROBLEM_STATUSES.Solved
+    : row.manualStatus ?? (attempted
+      ? UPSOLVING_PROBLEM_STATUSES.Attempted
+      : hasContestSubmission
+        ? UPSOLVING_PROBLEM_STATUSES.Upsolved
+        : UPSOLVING_PROBLEM_STATUSES.New);
+
+  return {
+    tags: row.tags,
+    contestName: row.contestName,
+    judge: row.judge,
+    problemJudgeId: row.problemJudgeId,
+    problemName: row.problemName.trim() || row.problemJudgeId,
+    problemLink: row.problemLink,
+    solvePercentage: row.solvePercentage,
+    rating: row.rating,
+    friendSolvedCount: row.friendSolvedCount,
+    status
+  };
+}
+
+const problemOrder = () => [desc(contests.updatedAt), asc(contests.name), asc(problems.rating), asc(problems.judgeId), asc(problems.id)];
+
+export async function getUpsolvingProblemPreview(database: DatabaseService, appUserId: number, limit = 50) {
+  const profiles = rosterIds(database, appUserId, USER_TYPES.Profile);
+  const simulated = database.db.select({ id: userContestStates.contestId })
+    .from(userContestStates)
+    .where(and(eq(userContestStates.simulated, true), inArray(userContestStates.userId, profiles)));
+  // Limit IDs first so the metadata and submission probes run only for visible candidates.
+  const candidates = database.db.select({ id: problems.id })
+    .from(problems)
+    .innerJoin(contests, eq(contests.id, problems.contestId))
+    .where(inArray(problems.contestId, simulated))
+    .orderBy(...problemOrder())
+    .limit(limit);
+
+  const profileSubmission = and(eq(submissions.problemId, problems.id), inArray(submissions.userId, profiles));
+  const submitted = database.db.select({ id: submissions.problemId }).from(submissions)
+    .where(profileSubmission);
+  const accepted = database.db.select({ id: submissions.problemId }).from(submissions)
+    .where(and(profileSubmission, eq(submissions.status, SUBMISSION_STATUSES.AC)));
+  const sibling = alias(problems, "sibling");
+  const submittedInContest = database.db.select({ id: sibling.id })
+    .from(sibling)
+    .innerJoin(submissions, eq(submissions.problemId, sibling.id))
+    .where(and(eq(sibling.contestId, contests.id), inArray(submissions.userId, profiles)));
+
+  const rows = await database.db.select({
+    ...problemFields(database, appUserId),
+    accepted: sql`${exists(accepted)}`.mapWith(Boolean),
+    attempted: sql`${exists(submitted)}`.mapWith(Boolean),
+    participated: sql`${exists(submittedInContest)}`.mapWith(Boolean)
+  })
+    .from(problems)
+    .innerJoin(contests, eq(contests.id, problems.contestId))
+    .leftJoin(appUserProblemReviews, and(
+      eq(appUserProblemReviews.appUserId, appUserId),
+      eq(appUserProblemReviews.problemId, problems.id)
+    ))
+    .where(inArray(problems.id, candidates))
+    .orderBy(...problemOrder())
+    .all();
+  return {
+    rows: rows.map((row) => toProblemRow(row, row.accepted, row.attempted, row.participated))
+      .filter((row) => row.status !== UPSOLVING_PROBLEM_STATUSES.New)
+  };
 }
 
 export const getUpsolvingOverview = async (
@@ -59,19 +212,8 @@ export const getUpsolvingOverview = async (
   appUserId: number,
   limit?: number
 ): Promise<UpsolvingOverview> => {
-  const problemRows = await database.db
-    .select({
-      contestId: contests.id,
-      contestName: contests.name,
-      contestUpdatedAt: contests.updatedAt,
-      judge: contests.judge,
-      problemId: problems.id,
-      problemJudgeId: problems.judgeId,
-      problemName: problems.name,
-      problemLink: problems.link,
-      solvePercentage: problems.solvePercentage,
-      rating: problems.rating
-    })
+  const problemQuery = database.db
+    .select(problemFields(database, appUserId))
     .from(userContestStates)
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, userContestStates.userId),
@@ -80,19 +222,19 @@ export const getUpsolvingOverview = async (
     ))
     .innerJoin(contests, eq(contests.id, userContestStates.contestId))
     .innerJoin(problems, eq(contests.id, problems.contestId))
+    .leftJoin(appUserProblemReviews, and(
+      eq(appUserProblemReviews.appUserId, appUserId),
+      eq(appUserProblemReviews.problemId, problems.id)
+    ))
     .where(eq(userContestStates.simulated, true))
     .groupBy(problems.id)
-    .orderBy(desc(contests.updatedAt), asc(contests.name), asc(problems.rating), asc(problems.judgeId))
-    .limit(limit ?? -1)
-    .all();
+    .orderBy(...problemOrder())
+    .limit(limit ?? -1);
 
-  const submissionStateByProblemId = new Map<number, SubmissionStatusAccumulator>();
-
-  const submissionRows = await database.db
+  const submissionQuery = database.db
     .select({
-      contestId: contests.id,
+      contestId: problems.contestId,
       problemId: submissions.problemId,
-      submissionCount: count(),
       acceptedCount: sum(eq(submissions.status, SUBMISSION_STATUSES.AC)).mapWith(Number)
     })
     .from(submissions)
@@ -102,88 +244,21 @@ export const getUpsolvingOverview = async (
       eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .innerJoin(problems, eq(problems.id, submissions.problemId))
-    .innerJoin(contests, eq(contests.id, problems.contestId))
-    .groupBy(contests.id, submissions.problemId)
-    .all();
+    .groupBy(submissions.problemId);
 
+  const [problemRows, submissionRows, contestRows] = await database.db.batch([
+    problemQuery, submissionQuery, simulatedContests(database, appUserId, limit)
+  ]);
+  const submissionStateByProblemId = new Map<number, boolean>();
   const contestIdsWithSubmissions = new Set<number>();
   for (const row of submissionRows) {
     contestIdsWithSubmissions.add(row.contestId);
-    submissionStateByProblemId.set(row.problemId, {
-      submissionCount: row.submissionCount,
-      hasAccepted: row.acceptedCount > 0
-    });
+    submissionStateByProblemId.set(row.problemId, row.acceptedCount > 0);
   }
 
-  const friendSolvedRows = await database.db
-    .select({
-      problemId: submissions.problemId,
-      friendSolvedCount: countDistinct(submissions.userId)
-    })
-    .from(submissions)
-    .innerJoin(appUserJudgeUsers, and(
-      eq(appUserJudgeUsers.userId, submissions.userId),
-      eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Friend)
-    ))
-    .where(eq(submissions.status, SUBMISSION_STATUSES.AC))
-    .groupBy(submissions.problemId)
-    .all();
-  const friendSolvedCountByProblemId = new Map(
-    friendSolvedRows.map((row) => [row.problemId, row.friendSolvedCount])
-  );
-
-  const savedReviews = await database.db
-    .select({ problemId: appUserProblemReviews.problemId, status: appUserProblemReviews.status })
-    .from(appUserProblemReviews)
-    .where(eq(appUserProblemReviews.appUserId, appUserId))
-    .all();
-  const manualStatusByProblemId = new Map(savedReviews.map((row) => [row.problemId, row.status]));
-
-  const tagRows = problemRows.length === 0 ? [] : await database.db
-    .select({ problemId: problemTags.problemId, tag: problemTags.tag })
-    .from(problemTags)
-    .innerJoin(problems, eq(problems.id, problemTags.problemId))
-    .innerJoin(userContestStates, eq(userContestStates.contestId, problems.contestId))
-    .innerJoin(appUserJudgeUsers, and(
-      eq(appUserJudgeUsers.userId, userContestStates.userId),
-      eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
-    ))
-    .where(eq(userContestStates.simulated, true))
-    .groupBy(problemTags.problemId, problemTags.tag)
-    .orderBy(asc(problemTags.tag))
-    .all();
-  const tagsByProblemId = new Map<number, string[]>();
-  for (const row of tagRows) {
-    const tags = tagsByProblemId.get(row.problemId) ?? [];
-    tags.push(row.tag);
-    tagsByProblemId.set(row.problemId, tags);
-  }
-
-  const rows = problemRows.map<UpsolvingProblemRow>((row) => {
-    const submissionState = submissionStateByProblemId.get(row.problemId);
-    const submissionCount = submissionState?.submissionCount ?? 0;
-    const status: UpsolvingProblemStatus = submissionState?.hasAccepted === true
-      ? UPSOLVING_PROBLEM_STATUSES.Solved
-      : manualStatusByProblemId.get(row.problemId) ?? (submissionCount > 0
-        ? UPSOLVING_PROBLEM_STATUSES.Attempted
-        : contestIdsWithSubmissions.has(row.contestId)
-          ? UPSOLVING_PROBLEM_STATUSES.Upsolved
-          : UPSOLVING_PROBLEM_STATUSES.New);
-
-    return {
-      tags: tagsByProblemId.get(row.problemId) ?? [],
-      contestName: row.contestName,
-      judge: row.judge,
-      problemJudgeId: row.problemJudgeId,
-      problemName: row.problemName.trim() || row.problemJudgeId,
-      problemLink: row.problemLink,
-      solvePercentage: row.solvePercentage,
-      rating: row.rating,
-      friendSolvedCount: friendSolvedCountByProblemId.get(row.problemId) ?? 0,
-      status
-    };
+  const rows = problemRows.map((row) => {
+    const submission = submissionStateByProblemId.get(row.problemId);
+    return toProblemRow(row, submission === true, submission !== undefined, contestIdsWithSubmissions.has(row.contestId));
   }).filter((row) => row.status !== UPSOLVING_PROBLEM_STATUSES.New);
 
   const solvedCountByContestId = new Map<number, number>();
@@ -196,50 +271,11 @@ export const getUpsolvingOverview = async (
     }
   }
 
-  const contestRows = await database.db
-    .select({
-      id: contests.id,
-      judge: contests.judge,
-      judgeId: contests.judgeId,
-      name: contests.name,
-      link: contests.link,
-      updatedAt: contests.updatedAt,
-      problemCount: count(problems.id),
-      averageSolvePercentage: avg(problems.solvePercentage).mapWith((value) =>
-        value === null ? null : Number(value)
-      )
-    })
-    .from(contests)
-    .leftJoin(problems, eq(problems.contestId, contests.id))
-    .innerJoin(userContestStates, eq(userContestStates.contestId, contests.id))
-    .innerJoin(appUserJudgeUsers, and(
-      eq(appUserJudgeUsers.userId, userContestStates.userId),
-      eq(appUserJudgeUsers.appUserId, appUserId),
-      eq(appUserJudgeUsers.role, USER_TYPES.Profile)
-    ))
-    .where(eq(userContestStates.simulated, true))
-    .groupBy(contests.id)
-    .orderBy(desc(contests.updatedAt), asc(contests.name))
-    .limit(limit ?? -1)
-    .all();
-
   return {
     rows,
     contests: contestRows
       .filter((row) => contestIdsWithSubmissions.has(row.id))
-      .map((row) => ({
-        id: row.id,
-        judge: row.judge,
-        judgeId: row.judgeId,
-        name: row.name,
-        link: row.link,
-        problemCount: row.problemCount,
-        solvedCount: solvedCountByContestId.get(row.id) ?? 0,
-        averageSolvePercentage: row.averageSolvePercentage === null
-          ? null
-          : Math.round(row.averageSolvePercentage),
-        updatedAt: row.updatedAt.toISOString()
-      })),
+      .map((row) => toContestRow(row, solvedCountByContestId.get(row.id) ?? 0)),
     summary: {
       contestCount: contestIdsWithSubmissions.size,
       problemCount: rows.length,

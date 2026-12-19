@@ -2,8 +2,8 @@ import { APP_LOCALES } from "@icpc-trainer/shared";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
-import { en } from "../locales/en/index.js";
-import { es } from "../locales/es/index.js";
+import { en } from "../locales/en/core.js";
+import { es } from "../locales/es/core.js";
 import { resolveInitialLocale } from "./storage.js";
 
 export const initialLocale = resolveInitialLocale();

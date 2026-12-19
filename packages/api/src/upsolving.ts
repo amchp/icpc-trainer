@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import type { ApiContext } from "./index.js";
 import { requireAppUser } from "./appUsers.js";
-import { getUpsolvingOverview } from "./upsolvingReadModel.js";
+import { getUpsolvingContests, getUpsolvingOverview, getUpsolvingProblemPreview } from "./upsolvingReadModel.js";
 
 const { contests, problems, submissions, appUserProblemReviews, appUserJudgeUsers, userContestStates } = schema;
 
@@ -104,6 +104,9 @@ const setProblemStatus = async (ctx: ApiContext, input: {
 
 export const createUpsolvingRouter = (t: TrpcInstance) =>
   t.router({
+    contests: t.procedure.input(listInputSchema).query(({ ctx, input }) => getUpsolvingContests(ctx.database, requireAppUser(ctx.appUser).id, input?.limit)),
+    problemPreview: t.procedure.input(listInputSchema).query(({ ctx, input }) =>
+      getUpsolvingProblemPreview(ctx.database, requireAppUser(ctx.appUser).id, input?.limit)),
     overview: t.procedure.input(listInputSchema).query(({ ctx, input }) => getUpsolvingOverview(ctx.database, requireAppUser(ctx.appUser).id, input?.limit)),
     setProblemStatus: t.procedure.input(z.object({
       judge: z.nativeEnum(JUDGES),

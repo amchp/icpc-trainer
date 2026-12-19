@@ -45,6 +45,7 @@ Fill `.env.local` with Clerk test or development keys, `ICPC_TRAINER_CREDENTIAL_
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm perf:check
 pnpm dev
 pnpm dev:reset
 pnpm catalog:sync
@@ -56,9 +57,24 @@ pnpm test:e2e
 
 `pnpm catalog:sync` refreshes the shared Contest Finder catalog for all judges and imports regular Codeforces contest/problem rows. Run it from cron or your scheduler once per day so user-triggered friend submission syncs only update friend participation. Schedulers can also call `POST /internal/tasks/catalog-sync` with `Authorization: Bearer $TASK_TOKEN`.
 
+### Performance regression checks
+
+`pnpm test` exercises the real local HTTP handler against a seeded in-memory database with 1,200 problems and a stubbed identity. It checks preview and full row counts, compressed and decoded bytes, and libSQL calls and batch sizes. A separate 8,000-problem test counts rebuilt search rows after single-row edits. These tests need no production data or credentials.
+
+After `pnpm build`, run `pnpm perf:check` to check the shell and seven routes. It follows each Vite entry’s static imports, counts shared assets once per cold route and measures JS and CSS served by the local preview server with Brotli requested. The limits exclude API responses, third-party scripts and assets loaded later by interactions. CI runs both checks. If a limit fails, compare the listed chunks or the offending response with the previous build before changing its budget.
+
+### Railway deployment
+
 For a Railway scheduled task service, use `pnpm catalog:sync:task`. Set `ICPC_TRAINER_API_URL` to the deployed API service URL and set `TASK_TOKEN` to the same secret configured on the API service. A 404 usually means `ICPC_TRAINER_API_URL` points at the web service, an old API deployment, or a URL that is not serving this backend.
 
 On Railway, the API service reads Railway's `PORT` automatically and binds to `0.0.0.0`. Do not set `ICPC_TRAINER_HOST` or `ICPC_TRAINER_PORT` on Railway unless you intentionally want to override that behavior.
+
+Run the compiled services directly from the repository root on Railway to avoid keeping package managers in memory. The API uses a smaller V8 young generation while leaving room for large catalog imports. Railway injects the runtime variables for both services.
+
+| Service | Build command | Start command |
+| --- | --- | --- |
+| Server | `pnpm --filter @icpc-trainer/server build` | `node --max-semi-space-size=4 apps/server/dist/src/main.js` |
+| Web | `pnpm --filter @icpc-trainer/web build` | `sh -c 'cd apps/web && exec node node_modules/vite/bin/vite.js preview --host 0.0.0.0 --port "$PORT" --strictPort'` |
 
 ### Railway database migrations
 

@@ -33,6 +33,8 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: { hasSyncedContests: false, syncedContestJudges: [] }, isLoading: false })
 }));
 
+vi.mock("./useProblemIntent.js", () => ({ useProblemIntent: () => ({}) }));
+
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ activeProps: _activeProps, children, to, ...props }: { activeProps?: unknown; children: ReactNode; to: string }) => (
     <a href={to} {...props}>{children}</a>

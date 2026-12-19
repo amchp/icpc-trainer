@@ -1,6 +1,6 @@
-// This metadata is deliberately independent of all animation players.
-export const ANIMATION_TOPICS = ["fundamentals", "complexity", "data-structures", "brute-force", "binary-search", "greedy", "graphs"] as const;
-export type AnimationTopic = (typeof ANIMATION_TOPICS)[number];
+import type { AnimationTopic } from "./searchParams.js";
+
+export { ANIMATION_TOPICS, type AnimationTopic } from "./searchParams.js";
 
 const definitions = [
   ["conditionals", "fundamentals", ["conditionals-trace"], {"en": ["if else branch"], "es": ["si sino condición"]}],

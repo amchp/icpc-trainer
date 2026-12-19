@@ -5,6 +5,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { JudgeSubmission } from "./judges.js";
+import { writeContestStates } from "./sync/contestState.js";
 import { syncEffect, SyncOperationError, type SyncOperationContext, type SyncUser } from "./sync/sync.js";
 
 const { contests, userContestStates } = schema;
@@ -87,24 +88,33 @@ export const ensureCatalogContests = (
   }
 
   const uniqueEntries = [...byJudgeId.values()];
-  const existingIds = await contestIdsByJudgeId(
-    database,
-    judge,
-    uniqueEntries.map((entry) => entry.contestJudgeId)
-  );
-  const timestamp = now();
-  const entriesToUpsert = uniqueEntries.filter((entry) => {
-    const trimmedName = entry.contestName?.trim();
-    return existingIds.get(entry.contestJudgeId) === undefined ||
-      (trimmedName !== undefined && trimmedName !== "");
-  });
+  const nextIds = new Map<string, number>();
+  const entriesToUpsert: CatalogContestInput[] = [];
+  for (const entryChunk of chunks(uniqueEntries, SQLITE_BINDING_CHUNK_SIZE)) {
+    const rows = await database.db
+      .select({ id: contests.id, judgeId: contests.judgeId, name: contests.name, link: contests.link })
+      .from(contests)
+      .where(and(eq(contests.judge, judge), inArray(contests.judgeId, entryChunk.map((entry) => entry.contestJudgeId))))
+      .all();
+    const existingByJudgeId = new Map(rows.map((row) => [row.judgeId, row]));
+    for (const entry of entryChunk) {
+      const existing = existingByJudgeId.get(entry.contestJudgeId);
+      const name = entry.contestName?.trim();
+      if (existing && (!name || (existing.name === name && existing.link === entry.contestLink))) {
+        nextIds.set(entry.contestJudgeId, existing.id);
+      } else {
+        entriesToUpsert.push(entry);
+      }
+    }
+  }
 
+  const timestamp = now();
   for (const entryChunk of chunks(entriesToUpsert, SQLITE_BINDING_CHUNK_SIZE)) {
     if (entryChunk.length === 0) {
       continue;
     }
 
-    await database.db
+    const rows = await database.db
       .insert(contests)
       .values(entryChunk.map((entry) => {
         const trimmedName = entry.contestName?.trim();
@@ -130,14 +140,12 @@ export const ensureCatalogContests = (
           updatedAt: excludedColumn("updated_at")
         }
       })
-      .run();
+      .returning({ id: contests.id, judgeId: contests.judgeId })
+      .all();
+    for (const row of rows) {
+      nextIds.set(row.judgeId, row.id);
+    }
   }
-
-  const nextIds = await contestIdsByJudgeId(
-    database,
-    judge,
-    uniqueEntries.map((entry) => entry.contestJudgeId)
-  );
 
   for (const entry of uniqueEntries) {
     if (nextIds.get(entry.contestJudgeId) === undefined) {
@@ -182,38 +190,6 @@ interface UserContestStateInput {
 
 const userContestStateKey = (userId: number, contestId: number): string => `${userId}:${contestId}`;
 
-const existingUserContestStateKeys = async (
-  database: DatabaseService,
-  entries: ReadonlyArray<UserContestStateInput>
-): Promise<ReadonlySet<string>> => {
-  const keys = new Set<string>();
-  const userIds = [...new Set(entries.map((entry) => entry.userId))];
-  const contestIds = [...new Set(entries.map((entry) => entry.contestId))];
-
-  for (const userIdChunk of chunks(userIds, SQLITE_BINDING_CHUNK_SIZE)) {
-    for (const contestIdChunk of chunks(contestIds, SQLITE_BINDING_CHUNK_SIZE)) {
-      if (userIdChunk.length === 0 || contestIdChunk.length === 0) {
-        continue;
-      }
-
-      const rows = await database.db
-        .select({ userId: userContestStates.userId, contestId: userContestStates.contestId })
-        .from(userContestStates)
-        .where(and(
-          inArray(userContestStates.userId, userIdChunk),
-          inArray(userContestStates.contestId, contestIdChunk)
-        ))
-        .all();
-
-      for (const row of rows) {
-        keys.add(userContestStateKey(row.userId, row.contestId));
-      }
-    }
-  }
-
-  return keys;
-};
-
 const mergedUserContestStateInputs = (
   entries: ReadonlyArray<UserContestStateInput>
 ): ReadonlyArray<UserContestStateInput> => {
@@ -242,55 +218,42 @@ const upsertUserContestStates = async (
     return 0;
   }
 
-  const existingKeys = await existingUserContestStateKeys(database, mergedEntries);
   const timestamp = now();
-  const stateRows = mergedEntries
-    .filter((entry) => entry.submissions.length > 0 || !existingKeys.has(userContestStateKey(entry.userId, entry.contestId)))
-    .map((entry) => {
-      const submittedProblemIds = new Set(entry.submissions.map((submission) => submission.judgeProblemId));
-      const distinctProblemCount = submittedProblemIds.size;
-      const lastSubmissionAt = entry.submissions.reduce<Date | null>(
-        (latest, submission) =>
-          latest === null || submission.submittedAt > latest ? submission.submittedAt : latest,
-        null
-      );
-      const acceptedCount = entry.submissions.filter((submission) => submission.verdict === SUBMISSION_STATUSES.AC).length;
+  const stateRows = mergedEntries.map((entry) => {
+    const submittedProblemIds = new Set(entry.submissions.map((submission) => submission.judgeProblemId));
+    const distinctProblemCount = submittedProblemIds.size;
+    const lastSubmissionAt = entry.submissions.reduce<Date | null>(
+      (latest, submission) =>
+        latest === null || submission.submittedAt > latest ? submission.submittedAt : latest,
+      null
+    );
+    const acceptedCount = entry.submissions.filter((submission) => submission.verdict === SUBMISSION_STATUSES.AC).length;
 
-      return {
-        userId: entry.userId,
-        contestId: entry.contestId,
-        submissionCount: Math.max(entry.submissions.length, 1),
-        acceptedCount,
-        distinctProblemCount,
-        simulated: distinctProblemCount >= 2,
-        lastSubmissionAt,
-        updatedAt: timestamp
-      };
-    });
+    return {
+      userId: entry.userId,
+      contestId: entry.contestId,
+      submissionCount: Math.max(entry.submissions.length, 1),
+      acceptedCount,
+      distinctProblemCount,
+      simulated: distinctProblemCount >= 2,
+      lastSubmissionAt,
+      updatedAt: timestamp
+    };
+  });
 
-  for (const stateChunk of chunks(stateRows, SQLITE_BINDING_CHUNK_SIZE)) {
-    if (stateChunk.length === 0) {
-      continue;
-    }
+  const withSubmissions = stateRows.filter((row) => row.distinctProblemCount > 0);
+  const placeholders = stateRows.filter((row) => row.distinctProblemCount === 0);
+  await writeContestStates(database, withSubmissions);
 
-    await database.db
-      .insert(userContestStates)
-      .values(stateChunk)
-      .onConflictDoUpdate({
-        target: [userContestStates.userId, userContestStates.contestId],
-        set: {
-          submissionCount: excludedColumn("submission_count"),
-          acceptedCount: excludedColumn("accepted_count"),
-          distinctProblemCount: excludedColumn("distinct_problem_count"),
-          simulated: excludedColumn("simulated"),
-          lastSubmissionAt: excludedColumn("last_submission_at"),
-          updatedAt: excludedColumn("updated_at")
-        }
-      })
-      .run();
+  // A participation without submissions can only fill a missing state. An
+  // atomic insert also protects a concurrent sync that has already saved details.
+  let processed = withSubmissions.length;
+  for (const batch of chunks(placeholders, SQLITE_BINDING_CHUNK_SIZE)) {
+    const result = await database.db.insert(userContestStates).values(batch)
+      .onConflictDoNothing({ target: [userContestStates.userId, userContestStates.contestId] }).run();
+    processed += result.rowsAffected;
   }
-
-  return stateRows.length;
+  return processed;
 };
 
 export const upsertUserContestState = async (
@@ -298,56 +261,8 @@ export const upsertUserContestState = async (
   userId: number,
   contestId: number,
   submissionsForContest: ReadonlyArray<ContestStateSubmission>
-): Promise<boolean> => {
-  const existing = await database.db
-    .select({ userId: userContestStates.userId })
-    .from(userContestStates)
-    .where(and(eq(userContestStates.userId, userId), eq(userContestStates.contestId, contestId)))
-    .get();
-
-  if (submissionsForContest.length === 0 && existing !== undefined) {
-    return false;
-  }
-
-  const submittedProblemIds = new Set(submissionsForContest.map((submission) => submission.judgeProblemId));
-  const distinctProblemCount = submittedProblemIds.size;
-  const simulated = distinctProblemCount >= 2;
-
-  const timestamp = now();
-  const lastSubmissionAt = submissionsForContest.reduce<Date | null>(
-    (latest, submission) =>
-      latest === null || submission.submittedAt > latest ? submission.submittedAt : latest,
-    null
-  );
-  const acceptedCount = submissionsForContest.filter((submission) => submission.verdict === SUBMISSION_STATUSES.AC).length;
-
-  await database.db
-    .insert(userContestStates)
-    .values({
-      userId,
-      contestId,
-      submissionCount: Math.max(submissionsForContest.length, 1),
-      acceptedCount,
-      distinctProblemCount,
-      simulated,
-      lastSubmissionAt,
-      updatedAt: timestamp
-    })
-    .onConflictDoUpdate({
-      target: [userContestStates.userId, userContestStates.contestId],
-      set: {
-        submissionCount: Math.max(submissionsForContest.length, 1),
-        acceptedCount,
-        distinctProblemCount,
-        simulated,
-        lastSubmissionAt,
-        updatedAt: timestamp
-      }
-    })
-    .run();
-
-  return true;
-};
+): Promise<boolean> =>
+  (await upsertUserContestStates(database, [{ userId, contestId, submissions: submissionsForContest }])) > 0;
 
 export const upsertContestParticipations = (
   database: DatabaseService,

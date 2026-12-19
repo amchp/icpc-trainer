@@ -1,3 +1,5 @@
+import "../i18n/registerProgrammingFundamentalsResources.js";
+
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";

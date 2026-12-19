@@ -219,6 +219,9 @@ describe("leaderboard router", () => {
         pageSize: 50,
         hasNextPage: false
       });
+      expect(await caller.leaderboard.list({ scope: "all", page: 2 })).toMatchObject({
+        rows: [], totalRows: 51, hasNextPage: false
+      });
       expect(secondPage.rows.map(({ username, rank }) => ({ username, rank }))).toEqual([
         { username: "Bob", rank: 4 }
       ]);

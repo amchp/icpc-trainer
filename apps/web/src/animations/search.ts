@@ -1,16 +1,8 @@
 import { animations as en } from "../locales/en/animations.js";
 import { animations as es } from "../locales/es/animations.js";
-import { ANIMATION_TOPICS, type AnimationGroup, type AnimationTopic } from "./catalog.js";
+import type { AnimationGroup, AnimationTopic } from "./catalog.js";
 
-export type AnimationSearch = { q?: string; topic?: AnimationTopic };
-
-export function validateAnimationSearch(raw: Record<string, unknown>): AnimationSearch {
-  const q = typeof raw.q === "string" ? raw.q.trim().slice(0, 200).trimEnd() : "";
-  const topic = typeof raw.topic === "string" && ANIMATION_TOPICS.some((value) => value === raw.topic)
-    ? raw.topic as AnimationTopic
-    : undefined;
-  return { ...(q ? { q } : {}), ...(topic ? { topic } : {}) };
-}
+export { validateAnimationSearch, type AnimationSearch } from "./searchParams.js";
 
 export function normalizeAnimationSearch(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()

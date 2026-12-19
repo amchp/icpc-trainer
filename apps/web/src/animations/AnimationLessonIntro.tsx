@@ -1,3 +1,5 @@
+import "../i18n/registerAnimationResources.js";
+
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 

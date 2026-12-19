@@ -1,4 +1,4 @@
-import { useProgressiveQuery } from "./useProgressiveQuery.js";
+import { useSimulatedContests } from "./useSimulatedContests.js";
 import { ConnectJudgePrompt } from "./ConnectJudgePrompt.js";
 import { useQuery } from "@tanstack/react-query";
 import type { OnChangeFn } from "@tanstack/react-table";
@@ -24,10 +24,7 @@ export function ContestsPage({
 } = {}): React.JSX.Element {
   const { t } = useTranslation(["contests", "findProblems"]);
   const { hasConnectedJudge, status } = useConnectedJudges();
-  const query = useProgressiveQuery({
-    queryKey: queryKeys.upsolvingOverview,
-    queryFn: (input) => trpc.upsolving.overview.query(input)
-  });
+  const query = useSimulatedContests();
   const dataStatusQuery = useQuery({
     queryKey: queryKeys.accountDataStatus,
     queryFn: () => trpc.account.dataStatus.query()

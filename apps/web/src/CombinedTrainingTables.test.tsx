@@ -11,9 +11,13 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import * as judgeSources from "./JudgeSourceFilter.js";
+import { useUrlTableFilters } from "./urlTableFilters.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProblemsTable } from "./ProblemsTable.js";
 import { defaultContestFilters, TrainingContestsTable } from "./TrainingContestsTable.js";
+import * as trainingModel from "./combinedTrainingModel.js";
 import { combineProblems } from "./combinedTrainingModel.js";
 import {
   defaultProblemFilters,
@@ -138,6 +142,42 @@ const selectContestScope = (name: string): void => {
 };
 
 describe("combined Problems", () => {
+  it("builds interactive rows only for the grid window, including after sorting", () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Chrome");
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(62);
+    const getId = vi.spyOn(trainingModel, "problemKey");
+    const rows = Array.from({ length: 8000 }, (_, i) => ({
+      ...catalog.rows[0]!, problemJudgeId: `${i}A`, problemName: `Item ${i}`, rating: 800 + i,
+    }));
+    render(<ProblemsTable catalog={{ ...catalog, rows }} upsolving={[]} />);
+    expect(screen.getByRole("link", { name: "A. Item 0" })).toBeInTheDocument();
+    expect(getId).toHaveBeenCalled();
+    expect(getId.mock.calls.length).toBeLessThan(250);
+    getId.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
+    expect(screen.getByRole("link", { name: "A. Item 7999" })).toBeInTheDocument();
+    expect(getId).toHaveBeenCalled();
+    expect(getId.mock.calls.length).toBeLessThan(250);
+  });
+
+  it("sorts across the full result set by rating, solve percentage and friends with stable ties", () => {
+    render(<ProblemsTable catalog={catalog} upsolving={upsolving} />);
+    const order = () => screen.getAllByRole("link").map((link) => link.textContent);
+    const sort = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    const [warmup, shared, hard] = ["A. Warmup", "B. Shared problem", "C. Hard problem"];
+    const qoj = screen.getByRole("link", { name: /Unrated QOJ/ }).textContent;
+    expect(order()).toEqual([qoj, warmup, shared, hard]);
+    sort(/Friends,/);
+    expect(order()).toEqual([shared, hard, warmup, qoj]);
+    sort(/Friends,/);
+    expect(order()).toEqual([warmup, qoj, hard, shared]);
+    sort(/Solve %,/);
+    expect(order()).toEqual([warmup, shared, qoj, hard]);
+    sort(/Rating,/);
+    expect(order()).toEqual([qoj, warmup, shared, hard]);
+  });
+
   it("has no preset menu, no tags column, and filters by contest participation", () => {
     render(<ProblemsTable catalog={catalog} upsolving={upsolving} />);
     expect(screen.queryByRole("button", { name: "Quick filters" })).not.toBeInTheDocument();
@@ -215,6 +255,35 @@ describe("combined Problems", () => {
     expect(min).toHaveValue("");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+  it("filters once on search-only navigation with active tags, judges and statuses", async () => {
+    const root = createRootRoute({ component: Outlet });
+    const route = createRoute({
+      getParentRoute: () => root,
+      path: "/problems",
+      validateSearch: validateProblemSearch,
+      component: function TableRoute() {
+        const [filters, onFiltersChange] = useUrlTableFilters(problemFilterUrlConfig);
+        return <ProblemsTable catalog={catalog} upsolving={upsolving} filters={filters} onFiltersChange={onFiltersChange} />;
+      },
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([route]),
+      history: createMemoryHistory({ initialEntries: ["/problems?judges=codeforces-contest&tags=dp&status=attempted"] }),
+    });
+    const classify = vi.spyOn(judgeSources, "judgeSourceForLink");
+    try {
+      render(<RouterProvider router={router} />);
+      expect(await screen.findByLabelText("1 problem")).toBeInTheDocument();
+      classify.mockClear();
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "missing" } });
+      expect(await screen.findByLabelText("0 problems")).toBeInTheDocument();
+      expect(router.state.location.search).toMatchObject({ q: "missing", tags: "dp", status: "attempted" });
+      expect(classify).toHaveBeenCalledTimes(5);
+    } finally {
+      classify.mockRestore();
+    }
+  });
+
   it("deduplicates overlap, preserves tags and manual status, and separates judge IDs", () => {
     const rows = combineProblems(catalog.rows, [
       ...upsolving,

@@ -15,6 +15,11 @@ import { LocaleProvider, useLocale } from "./i18n/LocaleProvider.js";
 import { router } from "./router.js";
 import { ToasterProvider } from "./Toaster.js";
 
+// Fetch only route code while Clerk initializes. Data stays behind AuthGate.
+for (const route of router.getMatchedRoutes(router.history.location.pathname).matchedRoutes) {
+  void router.loadRouteChunk(route);
+}
+
 const queryClient = new QueryClient();
 const root = document.getElementById("root");
 const clerkAppearance = {

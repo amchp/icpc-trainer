@@ -1,3 +1,5 @@
+import "../i18n/registerProgrammingFundamentalsResources.js";
+
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 

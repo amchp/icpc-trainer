@@ -8,6 +8,7 @@ import { and, count, countDistinct, eq, inArray, max, sum } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { JudgeContest, JudgeSubmission } from "../judges.js";
+import { writeContestStates } from "./contestState.js";
 import { estimateProblemRating, estimateSolvePercentage } from "./problemRating.js";
 import {
   syncEffect,
@@ -15,7 +16,7 @@ import {
   type SyncOperationContext
 } from "./events.js";
 
-const { appUserJudgeUsers, contests, problems, submissions, userContestStates, users } = schema;
+const { appUserJudgeUsers, contests, problems, submissions, users } = schema;
 
 export type SyncUser = typeof users.$inferSelect;
 type ProblemRow = typeof problems.$inferSelect;
@@ -270,23 +271,7 @@ export const refreshUserContestStatesFromSubmissions = (
     };
   });
 
-  for (const stateChunk of chunks(stateRows, SQLITE_BINDING_CHUNK_SIZE)) {
-    await database.db
-      .insert(userContestStates)
-      .values(stateChunk)
-      .onConflictDoUpdate({
-        target: [userContestStates.userId, userContestStates.contestId],
-        set: {
-          submissionCount: excludedColumn("submission_count"),
-          acceptedCount: excludedColumn("accepted_count"),
-          distinctProblemCount: excludedColumn("distinct_problem_count"),
-          simulated: excludedColumn("simulated"),
-          lastSubmissionAt: excludedColumn("last_submission_at"),
-          updatedAt: excludedColumn("updated_at")
-        }
-      })
-      .run();
-  }
+  await writeContestStates(database, stateRows);
 });
 
 export const upsertContest = (

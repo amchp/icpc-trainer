@@ -1,27 +1,13 @@
-import { createEnv } from "@t3-oss/env-core";
-import { z } from "zod";
+// Vite exposes public build variables as strings. Validate only what this client uses.
+const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim()
+  || import.meta.env.CLERK_PUBLISHABLE_KEY?.trim()
+  || "";
 
-const blankToUndefined = (value: unknown): unknown =>
-  typeof value === "string" && value.trim() === "" ? undefined : value;
+if (!publishableKey && import.meta.env.MODE !== "test") {
+  throw new Error("VITE_CLERK_PUBLISHABLE_KEY or CLERK_PUBLISHABLE_KEY is required.");
+}
 
-const optionalTrimmedString = z.preprocess(blankToUndefined, z.string().trim().optional());
-const firstNonBlank = (...values: Array<string | undefined>): string | undefined =>
-  values.find((value) => typeof value === "string" && value.trim() !== "");
-
-export const env = createEnv({
-  server: {},
-  clientPrefix: "VITE_",
-  client: {
-    VITE_API_BASE_URL: optionalTrimmedString,
-    VITE_CLERK_PUBLISHABLE_KEY: z.string().trim().min(1)
-  },
-  runtimeEnv: {
-    VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
-    VITE_CLERK_PUBLISHABLE_KEY: firstNonBlank(
-      import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
-      import.meta.env.CLERK_PUBLISHABLE_KEY,
-    )
-  },
-  skipValidation: import.meta.env.MODE === "test",
-  emptyStringAsUndefined: true
-});
+export const env = {
+  VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL?.trim() || undefined,
+  VITE_CLERK_PUBLISHABLE_KEY: publishableKey
+} as const;

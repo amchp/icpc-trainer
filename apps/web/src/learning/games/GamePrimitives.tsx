@@ -1,3 +1,5 @@
+import "../../i18n/registerIntroductionResources.js";
+
 import { RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

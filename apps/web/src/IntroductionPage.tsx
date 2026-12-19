@@ -1,3 +1,5 @@
+import "./i18n/registerIntroductionResources.js";
+
 import { LearningProgressAction } from "./LearningProgressAction.js";
 import { LEARNING_GUIDE_IDS, LEARNING_PROGRESS_STATUSES } from "@icpc-trainer/shared";
 import { useAuth } from "@clerk/clerk-react";

@@ -1,3 +1,5 @@
+import "../i18n/registerProgrammingFundamentalsResources.js";
+
 import { Check, ChevronLeft, ChevronRight, Clipboard, Pause, Play, RotateCcw } from "lucide-react";
 import { Highlight, themes, type Language } from "prism-react-renderer";
 import { useEffect, useMemo, useRef, useState } from "react";

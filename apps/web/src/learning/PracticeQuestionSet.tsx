@@ -1,3 +1,5 @@
+import "../i18n/registerProgrammingFundamentalsResources.js";
+
 import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

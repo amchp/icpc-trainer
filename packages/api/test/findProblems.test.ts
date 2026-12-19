@@ -228,7 +228,7 @@ describe("find problems router", () => {
     expect(overview.ratingRange).toEqual({ min: 800, max: 1400 });
   });
 
-  it("limits joined rows directly and fills incomplete tags in the full response", async () => {
+  it("limits distinct problems and preserves complete tags in the preview", async () => {
     const program = Effect.gen(function* () {
       const database = yield* DatabaseServiceTag;
       yield* database.migrate;
@@ -276,10 +276,8 @@ describe("find problems router", () => {
       const preview = yield* Effect.promise(() => caller.findProblems.overview({ limit: 50 }));
       const full = yield* Effect.promise(() => caller.findProblems.overview());
       expect(full.rows).toHaveLength(64);
-      expect(preview.rows).toHaveLength(17);
-      expect(preview.rows.slice(0, 16)).toEqual(full.rows.slice(0, 16));
-      expect(preview.rows[16]?.tags).toHaveLength(2);
-      expect(full.rows[16]?.tags).toHaveLength(3);
+      expect(preview.rows).toEqual(full.rows.slice(0, 50));
+      expect(preview.rows[49]?.tags).toEqual(["dp", "math", "trees"]);
       expect(preview.rows.some((row) => row.problemJudgeId === seededProblems[1]!.judgeId)).toBe(false);
       expect(full.rows.find((row) => row.problemJudgeId === seededProblems[3]!.judgeId)?.friendSolvedCount).toBe(1);
       expect(preview.ratingRange).toEqual({ min: 800, max: 800 });

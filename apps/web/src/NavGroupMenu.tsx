@@ -16,6 +16,7 @@ import { useEffect, useRef } from "react";
 
 import { appPaths, isGroupActive, isPathActive, type NavGroup, type NavItem } from "./appNavigation.js";
 import { DropdownContent } from "./components/ui.js";
+import { useProblemIntent } from "./useProblemIntent.js";
 import { cn } from "./lib.js";
 
 export const navIcons: Record<string, LucideIcon> = {
@@ -46,12 +47,14 @@ export function NavItemLink({
   readonly onNavigate?: () => void;
   readonly className?: string;
 }): React.JSX.Element {
+  const problemIntent = useProblemIntent();
   const active = isPathActive(pathname, item.activePaths);
   const Icon = navIcons[item.to];
 
   return (
     <Link
       to={item.to}
+      {...(item.to === appPaths.findProblems && !active ? problemIntent : {})}
       role={role}
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}

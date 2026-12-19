@@ -1,3 +1,5 @@
+import "../i18n/registerAnimationResources.js";
+
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 

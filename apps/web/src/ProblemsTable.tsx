@@ -4,9 +4,9 @@ import type {
 } from "@icpc-trainer/api";
 import type { UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
 import {
+  createRow,
   flexRender,
   getCoreRowModel,
-  getSortedRowModel,
   useReactTable,
   type OnChangeFn,
   type SortingState,
@@ -86,27 +86,28 @@ export function ProblemsTable({
       .sort((a, b) => compareText(a.name, b.name, locale));
   }, [rows, filters.selectedTags, locale]);
   const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
+  const { participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags } = filters;
   const filteredRows = useMemo(
     () =>
       rows.filter(
         (row) =>
-          (filters.participation === "all" ||
-            row.inUpsolving === (filters.participation === "participated")) &&
-          filters.judgeSourceFilters.includes(
+          (participation === "all" ||
+            row.inUpsolving === (participation === "participated")) &&
+          judgeSourceFilters.includes(
             judgeSourceForLink(row.judge, row.problemLink),
           ) &&
-          filters.statusFilters.includes(
+          statusFilters.includes(
             row.status === "new" ? "upsolved" : row.status,
           ) &&
           (search === "" || row.searchText.includes(search)) &&
-          (filters.minRating === undefined ||
-            row.rating >= filters.minRating) &&
-          (filters.maxRating === undefined ||
-            row.rating <= filters.maxRating) &&
-          (filters.selectedTags.length === 0 ||
-            row.tags.some((tag) => filters.selectedTags.includes(tag))),
+          (minRating === undefined ||
+            row.rating >= minRating) &&
+          (maxRating === undefined ||
+            row.rating <= maxRating) &&
+          (selectedTags.length === 0 ||
+            row.tags.some((tag) => selectedTags.includes(tag))),
       ),
-    [rows, filters, search],
+    [rows, participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags, search],
   );
   const columns = useMemo(() => {
     return createUpsolvingProblemColumns<CombinedProblemRow>(
@@ -123,9 +124,17 @@ export function ProblemsTable({
     onSortingChange: setSorting,
     getRowId: problemKey,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
+    manualSorting: true,
+    sortDescFirst: true,
   });
-  const visibleRows = table.getRowModel().rows;
+  // Sort plain data so TanStack only has to construct rows for the virtual window.
+  const visibleRows = useMemo(() => {
+    const sort = sorting[0];
+    if (!sort) return filteredRows;
+    const { id, desc } = sort;
+    if (id !== "rating" && id !== "solvePercentage" && id !== "friendSolvedCount") return filteredRows;
+    return filteredRows.toSorted((a, b) => desc ? b[id] - a[id] : a[id] - b[id]);
+  }, [filteredRows, sorting]);
   // Bumped on reset so rating drafts clear even when the applied bound is unchanged.
   const [resetRevision, setResetRevision] = useState(0);
   const resetFilters = () => {
@@ -150,9 +159,7 @@ export function ProblemsTable({
             className="h-10"
             disabled={partial || visibleRows.length === 0}
             onClick={() => {
-              const row =
-                visibleRows[Math.floor(Math.random() * visibleRows.length)]
-                  ?.original;
+              const row = visibleRows[Math.floor(Math.random() * visibleRows.length)];
               if (!partial && row)
                 window.open(row.problemLink, "_blank", "noreferrer");
             }}
@@ -206,7 +213,7 @@ export function ProblemsTable({
         <VirtualGridTable
           rows={visibleRows}
           estimateSize={62}
-          getRowKey={(row) => row.id}
+          getRowKey={problemKey}
           gridTemplateColumns="2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 6.5rem 5.5rem 5.5rem"
           minWidthClassName="min-w-[1040px]"
           headerGroups={table
@@ -216,8 +223,8 @@ export function ProblemsTable({
                 flexRender(header.column.columnDef.header, header.getContext()),
               ),
             )}
-          renderCells={(row) =>
-            row
+          renderCells={(row, index) =>
+            createRow(table, problemKey(row), row, index, 0)
               .getVisibleCells()
               .map((cell) =>
                 flexRender(cell.column.columnDef.cell, cell.getContext()),

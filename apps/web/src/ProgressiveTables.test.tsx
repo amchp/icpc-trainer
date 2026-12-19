@@ -9,9 +9,9 @@ import { ContestFinderPage } from "./ContestFinderPage.js";
 import { FriendsRoster } from "./FriendsRoster.js";
 import { ProfilesPage } from "./ProfilesPage.js";
 
-const api = vi.hoisted(() => ({ upsolving: vi.fn(), problemStatus: vi.fn(), error: vi.fn(), contests: vi.fn(), friends: vi.fn(), profiles: vi.fn(), replace: vi.fn() }));
+const api = vi.hoisted(() => ({ upsolving: vi.fn(), simulated: vi.fn(), problemStatus: vi.fn(), error: vi.fn(), contests: vi.fn(), friends: vi.fn(), profiles: vi.fn(), replace: vi.fn() }));
 vi.mock("./trpc.js", () => ({ trpc: {
-  upsolving: { overview: { query: api.upsolving }, setProblemStatus: { mutate: api.problemStatus } },
+  upsolving: { problemPreview: { query: api.upsolving }, contests: { query: api.simulated }, overview: { query: api.upsolving }, setProblemStatus: { mutate: api.problemStatus } },
   contestFinder: { overview: { query: api.contests } },
   account: { dataStatus: { query: async () => ({ hasSyncedContests: true }) } },
   friends: { roster: { query: api.friends }, add: { mutate: vi.fn() }, replace: { mutate: api.replace } },
@@ -43,7 +43,7 @@ beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
 it.each([
-  ["Contests", ContestsPage, api.upsolving],
+  ["Contests", ContestsPage, api.simulated],
   ["Upsolving", UpsolvingPage, api.upsolving],
   ["Contest Finder", ContestFinderPage, api.contests],
   ["Friends", FriendsRoster, api.friends],

@@ -1,18 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { judgeFromProvider } from "@icpc-trainer/shared";
 import type { OnChangeFn } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 import { Card, Skeleton } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { ConnectJudgePrompt } from "./ConnectJudgePrompt.js";
-import { localizedErrorMessage } from "./i18n/localizedMessage.js";
 import { ProblemsTable } from "./ProblemsTable.js";
-import { queryKeys } from "./queryKeys.js";
+import { problemCatalogQuery, upsolvingProblemsQuery } from "./problemQueries.js";
 import { TrainingQueryNotice } from "./TrainingQueryNotice.js";
 import type { ProblemFilters } from "./trainingFilters.js";
-import { trpc } from "./trpc.js";
 import { useProgressiveQuery } from "./useProgressiveQuery.js";
-import { useToaster } from "./Toaster.js";
+import { useProblemStatusMutation } from "./useProblemStatusMutation.js";
 
 export function ProblemsPage({
   filters,
@@ -22,37 +19,10 @@ export function ProblemsPage({
   readonly onFiltersChange?: OnChangeFn<ProblemFilters>;
 } = {}): React.JSX.Element {
   const { t } = useTranslation("training");
-  const { t: upsolvingT } = useTranslation("upsolving");
-  const queryClient = useQueryClient();
-  const toaster = useToaster();
   const { hasConnectedJudge, status } = useConnectedJudges();
-  const catalog = useProgressiveQuery({
-    queryKey: queryKeys.findProblemsOverview,
-    queryFn: (input) => trpc.findProblems.overview.query(input),
-  });
-  const upsolving = useProgressiveQuery({
-    queryKey: queryKeys.upsolvingOverview,
-    queryFn: (input) => trpc.upsolving.overview.query(input),
-  });
-  const mutation = useMutation({
-    mutationFn: (
-      input: Parameters<typeof trpc.upsolving.setProblemStatus.mutate>[0],
-    ) => trpc.upsolving.setProblemStatus.mutate(input),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.upsolvingOverview,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.findProblemsOverview,
-        }),
-      ]),
-    onError: (error) =>
-      toaster.error({
-        title: upsolvingT("saveStatusError"),
-        description: localizedErrorMessage(error),
-      }),
-  });
+  const catalog = useProgressiveQuery(problemCatalogQuery);
+  const upsolving = useProgressiveQuery(upsolvingProblemsQuery);
+  const mutation = useProblemStatusMutation();
   return (
     <main className="mx-auto w-full max-w-7xl px-5 py-8 sm:px-8">
       <section className="mb-6">

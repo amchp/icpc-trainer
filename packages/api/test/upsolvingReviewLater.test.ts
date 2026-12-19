@@ -85,7 +85,11 @@ describe("manual Upsolving status", () => {
       const otherCaller = callerFor(otherAppUser);
       const problem = problems.find((row) => row.judgeId === "100C")!;
       const input = { judge, problemJudgeId: problem.judgeId };
-      const status = async (client = caller) => (await client.upsolving.overview()).rows.find((row) => row.problemJudgeId === problem.judgeId)?.status;
+      const status = async (client = caller) => {
+        const { rows } = await client.upsolving.overview();
+        expect(await client.upsolving.problemPreview()).toEqual({ rows });
+        return rows.find((row) => row.problemJudgeId === problem.judgeId)?.status;
+      };
       yield* Effect.promise(() => caller.upsolving.setProblemStatus({ ...input, status: manualStatus }));
       yield* Effect.promise(() => caller.upsolving.setProblemStatus({ ...input, status: manualStatus }));
       expect(yield* Effect.promise(() => status())).toBe(manualStatus);

@@ -1,5 +1,5 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useRef, type ReactNode } from "react";
+import { memo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "./lib.js";
@@ -8,6 +8,48 @@ interface VirtualRow {
   readonly index: number;
   readonly start: number;
 }
+
+interface GridRowProps<TRow> {
+  readonly row: TRow;
+  readonly index: number;
+  readonly top: number;
+  readonly gridTemplateColumns: string;
+  readonly showRowNumbers: boolean;
+  readonly measureElement: ((node: HTMLDivElement | null) => void) | undefined;
+  readonly renderCells: (row: TRow, index: number) => readonly ReactNode[];
+}
+
+function GridRow<TRow>({
+  row, index, top, gridTemplateColumns, showRowNumbers, measureElement, renderCells
+}: GridRowProps<TRow>): React.JSX.Element {
+  const { t } = useTranslation("common");
+  return (
+    <div
+      ref={measureElement ? (node) => measureElement(node) : undefined}
+      data-index={index}
+      role="row"
+      className="absolute left-0 top-0 grid w-full items-center border-b border-zinc-800/70 transition-colors hover:bg-zinc-900/50"
+      style={{ gridTemplateColumns, transform: `translateY(${top}px)` }}
+    >
+      {showRowNumbers ? (
+        <div
+          role="cell"
+          aria-label={t("table.positionNumber", { number: index + 1 })}
+          className="px-3 py-3 font-mono text-xs tabular-nums text-zinc-600"
+        >
+          {index + 1}
+        </div>
+      ) : null}
+      {renderCells(row, index).map((cell, cellIndex) => (
+        <div key={cellIndex} role="cell" className="min-w-0 px-3 py-3 text-zinc-300">
+          {cell}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const MemoizedGridRow = memo(GridRow) as typeof GridRow;
 
 export function VirtualGridTable<TRow>({
   rows,
@@ -99,40 +141,16 @@ export function VirtualGridTable<TRow>({
             }
 
             return (
-              <div
+              <MemoizedGridRow
                 key={getRowKey(row, virtualRow.index)}
-                ref={(node) => {
-                  if (node && shouldVirtualizeRows) {
-                    rowVirtualizer.measureElement(node);
-                  }
-                }}
-                data-index={virtualRow.index}
-                role="row"
-                className="absolute left-0 top-0 grid w-full items-center border-b border-zinc-800/70 transition-colors hover:bg-zinc-900/50"
-                style={{
-                  gridTemplateColumns,
-                  transform: `translateY(${virtualRow.start - scrollMargin}px)`
-                }}
-              >
-                {showRowNumbers ? (
-                  <div
-                    role="cell"
-                    aria-label={t("table.positionNumber", { number: virtualRow.index + 1 })}
-                    className="px-3 py-3 font-mono text-xs tabular-nums text-zinc-600"
-                  >
-                    {virtualRow.index + 1}
-                  </div>
-                ) : null}
-                {renderCells(row, virtualRow.index).map((cell, cellIndex) => (
-                  <div
-                    key={cellIndex}
-                    role="cell"
-                    className="min-w-0 px-3 py-3 text-zinc-300"
-                  >
-                    {cell}
-                  </div>
-                ))}
-              </div>
+                row={row}
+                index={virtualRow.index}
+                top={virtualRow.start - scrollMargin}
+                gridTemplateColumns={gridTemplateColumns}
+                showRowNumbers={showRowNumbers}
+                measureElement={shouldVirtualizeRows ? rowVirtualizer.measureElement : undefined}
+                renderCells={renderCells}
+              />
             );
           })}
         </div>

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { OnChangeFn } from "@tanstack/react-table";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { appPaths } from "./appNavigation.js";
 import { Card, Skeleton } from "./components/ui.js";
@@ -11,6 +12,7 @@ import { TrainingQueryNotice } from "./TrainingQueryNotice.js";
 import type { ContestFilters } from "./trainingFilters.js";
 import { trpc } from "./trpc.js";
 import { useFriendSubmissionSync } from "./useFriendSubmissionSync.js";
+import { useSimulatedContests } from "./useSimulatedContests.js";
 import { useProgressiveQuery } from "./useProgressiveQuery.js";
 
 export function TrainingContestsPage({
@@ -25,11 +27,9 @@ export function TrainingContestsPage({
     queryKey: queryKeys.contestFinderOverview,
     queryFn: (input) => trpc.contestFinder.overview.query(input),
   });
-  const simulated = useProgressiveQuery({
-    queryKey: queryKeys.upsolvingOverview,
-    queryFn: (input) => trpc.upsolving.overview.query(input),
-  });
+  const simulated = useSimulatedContests();
   const sync = useFriendSubmissionSync();
+  const contests = useMemo(() => normalizeContestFinderRows(finder.data?.contests), [finder.data?.contests]);
   return (
     <main className="mx-auto w-full max-w-7xl px-5 py-8 sm:px-8">
       <section className="mb-6">
@@ -63,7 +63,7 @@ export function TrainingContestsPage({
         </Card>
       ) : (
         <TrainingContestsTable
-          finder={normalizeContestFinderRows(finder.data?.contests)}
+          finder={contests}
           simulated={simulated.data?.contests ?? []}
           filters={filters}
           onFiltersChange={onFiltersChange}

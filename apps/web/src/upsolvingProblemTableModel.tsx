@@ -57,21 +57,16 @@ const displayProblemName = (row: UpsolvingProblemRow): string => {
   return letter ? `${letter}. ${row.problemName}` : row.problemName;
 };
 
-const searchableText = (row: UpsolvingProblemRow): string =>
-  [
-    displayProblemName(row),
-    row.problemJudgeId,
-    row.contestName,
-    judgeSearchText(row.judge)
-  ].join(" ").toLowerCase();
-
 export const toSearchableUpsolvingProblemRow = (
   row: UpsolvingProblemRow
-): SearchableUpsolvingProblemRow => ({
-  ...row,
-  displayProblemName: displayProblemName(row),
-  searchText: searchableText(row)
-});
+): SearchableUpsolvingProblemRow => {
+  const name = displayProblemName(row);
+  return {
+    ...row,
+    displayProblemName: name,
+    searchText: [name, row.problemJudgeId, row.contestName, judgeSearchText(row.judge)].join(" ").toLowerCase()
+  };
+};
 
 export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingProblemRow = SearchableUpsolvingProblemRow,>(
   t: TFunction<"upsolving">,

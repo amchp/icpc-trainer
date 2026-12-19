@@ -14,6 +14,7 @@ import {
 import type { ServerConfig } from "../src/config.js";
 import { formatJudgeError } from "../src/judgeErrorFormatting.js";
 import { startServer } from "../src/server.js";
+import { testServerConfig } from "./testServerConfig.js";
 
 const originalCredentialKey = process.env.ICPC_TRAINER_CREDENTIAL_KEY;
 
@@ -24,23 +25,6 @@ const testJudge = (syncContestFinderCatalog: Judge["syncContestFinderCatalog"]):
   }),
   syncContestFinderCatalog,
   refetchContest: () => Effect.void
-});
-
-const testServerConfig = (taskToken?: string): ServerConfig => ({
-  host: "127.0.0.1",
-  port: 0,
-  database: {
-    url: ":memory:",
-    authToken: undefined,
-    autoMigrate: true
-  },
-  clerk: {
-    secretKey: undefined,
-    publishableKey: undefined,
-    jwtKey: undefined,
-    authorizedParties: []
-  },
-  taskToken
 });
 
 const withTestServer = async <A>(
@@ -213,6 +197,21 @@ describe("internal task endpoints", () => {
 
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({ ok: false, error: "TASK_TOKEN is not configured." });
+  });
+});
+
+it("negotiates compressed tRPC batches while preserving identity responses", async () => {
+  await withTestServer(testServerConfig(), {}, async (url) => {
+    const batch = Array(16).fill("health.ping").join(",");
+    for (const encoding of ["gzip", "br", "identity"]) {
+      const response = await fetch(`${url}/trpc/${batch}?batch=1`, { headers: { "accept-encoding": encoding } });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-encoding")).toBe(encoding === "identity" ? null : encoding);
+      expect(response.headers.get("vary")).toContain("Accept-Encoding");
+      expect(await response.json()).toEqual(Array(16).fill({
+        result: { data: expect.objectContaining({ ok: true, database: "ok" }) }
+      }));
+    }
   });
 });
 

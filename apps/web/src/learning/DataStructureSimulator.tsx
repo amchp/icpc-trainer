@@ -1,3 +1,5 @@
+import "../i18n/registerDataStructuresResources.js";
+
 import { Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";

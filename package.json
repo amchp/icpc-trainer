@@ -29,6 +29,7 @@
     "build": "pnpm -r build",
     "typecheck": "tsc -b",
     "test": "pnpm -r test",
+    "perf:check": "node apps/web/scripts/verify-startup.mjs",
     "test:e2e": "pnpm --filter @icpc-trainer/web test:e2e"
   },
   "devDependencies": {

@@ -4,6 +4,7 @@ import {
   and,
   asc,
   count,
+  countDistinct,
   desc,
   eq,
   exists,
@@ -108,60 +109,52 @@ export const listLeaderboardRows = async (
   appUserId: number,
   input: LeaderboardListInput
 ): Promise<LeaderboardRowsPage> => {
+  const scope = and(
+    scopeCondition(database, appUserId, input.scope),
+    input.judge === undefined ? undefined : eq(users.judge, input.judge)
+  );
+  const identity = { userId: users.id, username: users.username, judge: users.judge };
   const firstSolves = firstAcceptedProblems(database);
+  const scores = input.startAt === undefined
+    ? database.db
+      .select({ ...identity, solvedCount: countDistinct(submissions.problemId).as("solved_count") })
+      .from(submissions)
+      .innerJoin(users, eq(users.id, submissions.userId))
+      .where(and(scope, eq(submissions.status, SUBMISSION_STATUSES.AC)))
+      .groupBy(users.id)
+      .as("leaderboard_scores")
+    : database.db
+      .select({ ...identity, solvedCount: count().as("solved_count") })
+      .from(users)
+      .innerJoin(firstSolves, eq(firstSolves.userId, users.id))
+      .where(and(
+        scope,
+        gte(firstSolves.firstAcceptedAt, input.startAt),
+        lt(firstSolves.firstAcceptedAt, input.endAtExclusive!)
+      ))
+      .groupBy(users.id)
+      .as("leaderboard_scores");
 
-  const solvedCount = count().as("solved_count");
-  const scores = database.db
+  const ranked = await database.db
     .select({
-      userId: users.id,
-      username: users.username,
-      judge: users.judge,
-      solvedCount
+      userId: scores.userId,
+      username: scores.username,
+      judge: scores.judge,
+      solvedCount: scores.solvedCount,
+      rank: sql`rank() over (order by ${scores.solvedCount} desc)`.mapWith(Number),
+      totalRows: sql`count(*) over ()`.mapWith(Number)
     })
-    .from(users)
-    .innerJoin(firstSolves, eq(firstSolves.userId, users.id))
-    .where(and(
-      scopeCondition(database, appUserId, input.scope),
-      input.judge === undefined ? undefined : eq(users.judge, input.judge),
-      input.startAt === undefined
-        ? undefined
-        : and(
-            gte(firstSolves.firstAcceptedAt, input.startAt),
-            lt(firstSolves.firstAcceptedAt, input.endAtExclusive!)
-          )
-    ))
-    .groupBy(users.id, users.username, users.judge)
-    .as("leaderboard_scores");
+    .from(scores)
+    .orderBy(desc(scores.solvedCount), asc(scores.judge), sql`lower(${scores.username})`, asc(scores.username))
+    .limit(input.limit ?? (input.page === undefined ? -1 : LEADERBOARD_PAGE_SIZE))
+    .offset((input.page ?? 0) * (input.limit ?? LEADERBOARD_PAGE_SIZE))
+    .all();
 
-  const [rows, totalRow] = await Promise.all([
-    database.db
-      .select({
-        userId: scores.userId,
-        username: scores.username,
-        judge: scores.judge,
-        solvedCount: scores.solvedCount,
-        rank: sql<number>`rank() over (order by ${scores.solvedCount} desc)`.mapWith(Number)
-      })
-      .from(scores)
-      .orderBy(
-        desc(scores.solvedCount),
-        asc(scores.judge),
-        sql`lower(${scores.username})`,
-        asc(scores.username)
-      )
-      .limit(input.limit ?? (input.page === undefined ? -1 : LEADERBOARD_PAGE_SIZE))
-      .offset((input.page ?? 0) * (input.limit ?? LEADERBOARD_PAGE_SIZE))
-      .all(),
-    database.db
-      .select({ value: count() })
-      .from(scores)
-      .get()
-  ]);
-
-  return {
-    rows,
-    totalRows: totalRow?.value ?? 0
-  };
+  // A page past the end has no row to carry the window count.
+  const totalRows = ranked[0]?.totalRows ?? ((input.page ?? 0) === 0
+    ? 0
+    : (await database.db.select({ value: count() }).from(scores).get())?.value ?? 0);
+  return { rows: ranked.map(({ totalRows, ...row }) => row), totalRows };
 };
 
 export const listClassMembers = async (

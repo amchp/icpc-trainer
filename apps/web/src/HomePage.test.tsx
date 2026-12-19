@@ -12,6 +12,8 @@ vi.mock("./ConnectedJudgesContext.js", () => ({
   useConnectedJudges: () => connection
 }));
 
+vi.mock("./useProblemIntent.js", () => ({ useProblemIntent: () => ({}) }));
+
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, search, ...props }: { children: ReactNode; to: string; search?: Record<string, string> }) => {
     const params = new URLSearchParams(search);

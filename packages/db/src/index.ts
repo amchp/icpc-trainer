@@ -46,7 +46,7 @@ export type DatabaseClient = LibSQLDatabase<typeof schema>;
 export interface DatabaseConfig {
   readonly url: string;
   readonly authToken?: string;
-  readonly onQuery?: () => void;
+  readonly onQuery?: (statementCount: number) => void;
 }
 
 export interface DatabaseService {
@@ -154,7 +154,7 @@ const assertMigrationJournalCurrent = async (db: DatabaseClient): Promise<void> 
   }
 };
 
-const instrumentClient = (client: Client, onQuery: () => void): Client =>
+const instrumentClient = (client: Client, onQuery: (statementCount: number) => void): Client =>
   new Proxy(client, {
     get(target, property, receiver) {
       const value = Reflect.get(target, property, receiver);
@@ -163,7 +163,7 @@ const instrumentClient = (client: Client, onQuery: () => void): Client =>
         typeof value === "function"
       ) {
         return (...args: unknown[]) => {
-          onQuery();
+          onQuery(property === "batch" && Array.isArray(args[0]) ? args[0].length : 1);
           return value.apply(target, args);
         };
       }

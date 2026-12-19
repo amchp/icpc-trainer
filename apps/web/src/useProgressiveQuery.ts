@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
+import { queryKeys, tablePreview, trainingStaleTime } from "./queryKeys.js";
+
 export function useProgressiveQuery<T>({
   queryKey,
   queryFn,
@@ -10,12 +12,17 @@ export function useProgressiveQuery<T>({
   readonly enabled?: boolean;
 }) {
   const client = useQueryClient();
+  // Sync and roster changes explicitly invalidate these large lists.
+  const staleTime = queryKey === queryKeys.findProblemsOverview ||
+    queryKey === queryKeys.upsolvingOverview || queryKey === queryKeys.upsolvingContests ||
+    queryKey === queryKeys.contestFinderOverview
+    ? trainingStaleTime : 30_000;
   const cached = client.getQueryData<T>(queryKey);
   const initial = useQuery({
-    queryKey: [...queryKey, { limit: 50 }],
-    queryFn: () => queryFn({ limit: 50 }),
+    queryKey: [...queryKey, tablePreview],
+    queryFn: () => queryFn(tablePreview),
     enabled: enabled && cached === undefined,
-    staleTime: 30_000,
+    staleTime,
     retry: false
   });
   const full = useQuery({
@@ -23,7 +30,7 @@ export function useProgressiveQuery<T>({
     queryFn: () => queryFn(),
     // A separate request lets the initial rows render before the full response.
     enabled: enabled && (cached !== undefined || initial.isFetched),
-    staleTime: 30_000
+    staleTime
   });
   const data = full.data ?? initial.data;
   return {

@@ -18,7 +18,7 @@ import {
   combineContests,
   type CombinedContestRow,
 } from "./combinedTrainingModel.js";
-import { JudgeDisplay, judgeSearchText } from "./JudgeDisplay.js";
+import { JudgeDisplay } from "./JudgeDisplay.js";
 import {
   JudgeSourceFilterDropdown,
   defaultJudgeSourceFilters,
@@ -66,20 +66,17 @@ export function TrainingContestsTable({
     [finder, simulated],
   );
   const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
+  const { participation, judgeSourceFilters } = filters;
   const filteredRows = useMemo(
     () =>
       rows.filter(
         (row) =>
-          (filters.participation === "all" ||
-            row.simulated === (filters.participation === "participated")) &&
-          filters.judgeSourceFilters.includes(judgeSourceFor(row)) &&
-          (search === "" ||
-            [row.name, row.judgeId, judgeSearchText(row.judge), ...row.handles]
-              .join(" ")
-              .toLowerCase()
-              .includes(search)),
+          (participation === "all" ||
+            row.simulated === (participation === "participated")) &&
+          judgeSourceFilters.includes(judgeSourceFor(row)) &&
+          (search === "" || row.searchText.includes(search)),
       ),
-    [rows, filters, search],
+    [rows, participation, judgeSourceFilters, search],
   );
   const columns = useMemo<Array<ColumnDef<CombinedContestRow>>>(
     () => [
