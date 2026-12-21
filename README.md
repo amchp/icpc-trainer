@@ -57,6 +57,12 @@ pnpm test:e2e
 
 `pnpm catalog:sync` refreshes the shared Contest Finder catalog for all judges and imports regular Codeforces contest/problem rows. Run it from cron or your scheduler once per day so user-triggered friend submission syncs only update friend participation. Schedulers can also call `POST /internal/tasks/catalog-sync` with `Authorization: Bearer $TASK_TOKEN`.
 
+### Before pushing training query changes
+
+Run `pnpm check:training` to build the API, check the generated SQL and verify preview and full responses through the local HTTP server. These tests also run in CI via `pnpm test`. Hosted Turso rejects `ORDER BY` inside `json_group_array()` even when local libSQL accepts it. Sort the decoded arrays in the API.
+
+For a hosted parser check, export `TURSO_CHECK_URL` and `TURSO_CHECK_AUTH_TOKEN` for a migrated Turso test database with a read-only token before running the same command. The test sends only `EXPLAIN QUERY PLAN` statements in a read-only batch. All setup and fixture writes stay in memory.
+
 ### Performance regression checks
 
 `pnpm test` exercises the real local HTTP handler against a seeded in-memory database with 1,200 problems and a stubbed identity. It checks preview and full row counts, compressed and decoded bytes, and libSQL calls and batch sizes. A separate 8,000-problem test counts rebuilt search rows after single-row edits. These tests need no production data or credentials.

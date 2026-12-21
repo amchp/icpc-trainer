@@ -46,8 +46,8 @@ export const getContestFinderOverview = async (
       participants: contests.participants,
       stars: contests.stars,
       friendCount,
-      handles: sql`json_group_array(${users.username} order by ${users.username})`
-        .mapWith((value): string[] => JSON.parse(value))
+      handles: sql`json_group_array(${users.username})`
+        .mapWith((value): string[] => JSON.parse(value).sort())
     })
     .from(userContestStates)
     .innerJoin(contests, eq(contests.id, userContestStates.contestId))

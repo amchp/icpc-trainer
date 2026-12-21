@@ -27,7 +27,7 @@ it("supports a limited and full response for every table endpoint", async () => 
         problems.flatMap(({ id }) => ["math", "dp", "a,b"].map((tag) => ({ problemId: id, tag })))
       ).run();
       const users = await database.db.insert(schema.users).values(
-        Array.from({ length: 62 }, (_, i) => ({ username: `user-${String(i).padStart(3, "0")}`,
+        Array.from({ length: 62 }, (_, i) => ({ username: `user-${String(61 - i).padStart(3, "0")}`,
           judge: JUDGES.Codeforces, createdAt: now, updatedAt: now }))
       ).returning().all();
       await database.db.insert(schema.appUserJudgeUsers).values(users.map((user, i) => ({
@@ -38,6 +38,10 @@ it("supports a limited and full response for every table endpoint", async () => 
         userId: users[i < 60 ? 0 : 2]!.id, contestId: contest.id, simulated: i < 60,
         submissionCount: 1, acceptedCount: 1, distinctProblemCount: 1, updatedAt: now
       }))).run();
+      await database.db.insert(schema.userContestStates).values({
+        userId: users[3]!.id, contestId: contests[60]!.id, simulated: false,
+        submissionCount: 1, acceptedCount: 1, distinctProblemCount: 1, updatedAt: now
+      }).run();
       await database.db.insert(schema.submissions).values([
         ...problems.slice(0, 60).map((problem, i) => ({ userId: users[0]!.id, problemId: problem.id, judgeId: `profiles-${i}` })),
         ...users.slice(1).map((user, i) => ({ userId: user.id, problemId: problems[0]!.id, judgeId: `other-${i}` }))
@@ -60,6 +64,7 @@ it("supports a limited and full response for every table endpoint", async () => 
       await expect(appRouter.createCaller({ database }).upsolving.problemPreview())
         .rejects.toMatchObject({ code: "UNAUTHORIZED" });
       expect(allUpsolving.rows).toHaveLength(60);
+      expect(allUpsolving.rows[0]?.tags).toEqual(["a,b", "dp", "math"]);
       expect(smallUpsolving.rows).toEqual(allUpsolving.rows.slice(0, 50));
       expect(smallUpsolving.contests).toEqual(allUpsolving.contests.slice(0, 50));
       expect(await caller.upsolving.contests({ limit: 50 })).toEqual({ contests: smallUpsolving.contests });
@@ -71,6 +76,7 @@ it("supports a limited and full response for every table endpoint", async () => 
         caller.contestFinder.overview({ limit: 50 }), caller.contestFinder.overview()
       ]);
       expect(allContests.contests).toHaveLength(60);
+      expect(allContests.contests[0]).toMatchObject({ friendCount: 2, handles: ["user-058", "user-059"] });
       expect(smallContests.contests).toEqual(allContests.contests.slice(0, 50));
       const [smallFriends, allFriends] = await Promise.all([
         caller.friends.roster({ limit: 50 }), caller.friends.roster()

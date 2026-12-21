@@ -11,8 +11,9 @@ export const rosterIds = (database: DatabaseService, appUserId: number, role: US
 
 // Scalar subqueries keep one result per problem even when a preview ends on a multi-tag problem.
 export const problemMetadata = (database: DatabaseService, appUserId: number, judge?: JUDGES) => {
+  // Hosted Turso rejects ORDER BY inside json_group_array. Sort the decoded values instead.
   const tags = database.db
-    .select({ tags: sql`json_group_array(${problemTags.tag} order by ${problemTags.tag})` })
+    .select({ tags: sql`json_group_array(${problemTags.tag})` })
     .from(problemTags)
     .where(eq(problemTags.problemId, problems.id));
   const friendCount = database.db

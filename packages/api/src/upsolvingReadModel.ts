@@ -147,7 +147,7 @@ function toProblemRow(row: ProblemResult, hasAccepted: boolean, attempted: boole
         : UPSOLVING_PROBLEM_STATUSES.New);
 
   return {
-    tags: row.tags,
+    tags: row.tags?.toSorted(),
     contestName: row.contestName,
     judge: row.judge,
     problemJudgeId: row.problemJudgeId,
