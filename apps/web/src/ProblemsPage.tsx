@@ -5,11 +5,9 @@ import { Card, Skeleton } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { ConnectJudgePrompt } from "./ConnectJudgePrompt.js";
 import { ProblemsTable } from "./ProblemsTable.js";
-import { problemCatalogQuery, upsolvingProblemsQuery } from "./problemQueries.js";
+import { useProblemSnapshot } from "./useProblemSnapshot.js";
 import { TrainingQueryNotice } from "./TrainingQueryNotice.js";
 import type { ProblemFilters } from "./trainingFilters.js";
-import { useProgressiveQuery } from "./useProgressiveQuery.js";
-import { useProblemStatusMutation } from "./useProblemStatusMutation.js";
 
 export function ProblemsPage({
   filters,
@@ -20,9 +18,7 @@ export function ProblemsPage({
 } = {}): React.JSX.Element {
   const { t } = useTranslation("training");
   const { hasConnectedJudge, status } = useConnectedJudges();
-  const catalog = useProgressiveQuery(problemCatalogQuery);
-  const upsolving = useProgressiveQuery(upsolvingProblemsQuery);
-  const mutation = useProblemStatusMutation();
+  const { query, rows, catalog, upsolving, mutation } = useProblemSnapshot();
   return (
     <main className="mx-auto w-full max-w-7xl px-5 py-8 sm:px-8">
       <section className="mb-6">
@@ -36,22 +32,19 @@ export function ProblemsPage({
       filters?.participation === "participated" ? (
         <ConnectJudgePrompt feature="upsolving" className="mb-4" />
       ) : null}
-      <TrainingQueryNotice query={catalog} label={t("problemViews.catalog")} />
-      <TrainingQueryNotice
-        query={upsolving}
-        label={t("problemViews.upsolving")}
-      />
-      {catalog.isLoading && upsolving.isLoading ? (
+      <TrainingQueryNotice query={{ ...query, isPartial: !rows }} label={t("problemsTitle")} />
+      {!rows && !catalog && !upsolving && query.isLoading ? (
         <Card className="p-5">
           <Skeleton className="h-80" />
         </Card>
       ) : (
         <ProblemsTable
-          catalog={catalog.data}
-          upsolving={upsolving.data?.rows ?? []}
+          snapshotRows={rows}
+          catalog={catalog}
+          upsolving={upsolving?.rows ?? []}
           filters={filters}
           onFiltersChange={onFiltersChange}
-          partial={catalog.isPartial || upsolving.isPartial}
+          partial={!rows}
           saving={mutation.isPending}
           onStatusChange={(row, status) =>
             mutation.mutate({

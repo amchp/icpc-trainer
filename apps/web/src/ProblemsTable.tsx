@@ -40,6 +40,7 @@ import { VirtualGridTable } from "./VirtualGridTable.js";
 
 export function ProblemsTable({
   catalog,
+  snapshotRows,
   upsolving,
   filters: controlledFilters,
   onFiltersChange,
@@ -48,6 +49,7 @@ export function ProblemsTable({
   saving = false,
 }: {
   readonly catalog?: FindProblemsOverview;
+  readonly snapshotRows?: CombinedProblemRow[];
   readonly upsolving: readonly UpsolvingProblemRow[];
   readonly filters?: ProblemFilters;
   readonly onFiltersChange?: OnChangeFn<ProblemFilters>;
@@ -71,8 +73,8 @@ export function ProblemsTable({
     { id: "rating", desc: false },
   ]);
   const rows = useMemo(
-    () => combineProblems(catalog?.rows ?? [], upsolving),
-    [catalog, upsolving],
+    () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),
+    [snapshotRows, catalog, upsolving],
   );
   const tags = useMemo(() => {
     const counts = new Map<string, number>();

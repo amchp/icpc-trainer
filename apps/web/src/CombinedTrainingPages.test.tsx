@@ -7,7 +7,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
 import type { ReactNode } from "react";
+import { saveCatalog } from "./problemCatalogStorage.js";
+import type { CompleteSnapshot } from "./problemSnapshot.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invalidateAfterJudgeSync, queryKeys } from "./queryKeys.js";
 import { ProblemsPage } from "./ProblemsPage.js";
@@ -15,6 +18,7 @@ import { HomePage } from "./HomePage.js";
 import { TrainingContestsPage } from "./TrainingContestsPage.js";
 
 const api = vi.hoisted(() => ({
+  snapshot: vi.fn(),
   catalog: vi.fn(),
   upsolving: vi.fn(),
   preview: vi.fn(),
@@ -25,7 +29,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./trpc.js", () => ({
   trpc: {
-    findProblems: { overview: { query: api.catalog } },
+    findProblems: { snapshot: { query: api.snapshot }, overview: { query: api.catalog } },
     upsolving: {
       overview: { query: api.upsolving },
       problemPreview: { query: api.preview },
@@ -71,6 +75,16 @@ const overview = {
     attemptedCount: 1,
   },
 };
+const snapshot: CompleteSnapshot = {
+  versions: { catalog: "catalog", statistics: "statistics", personal: "personal" },
+  catalog: { contests: { 1: "Practice" }, tags: ["dp"],
+    problems: [[7, 1, "100A", "Shared problem", problem.problemLink, [0]]] },
+  statistics: [[1200, 50]],
+  personal: {
+    attempted: "AQ==", solved: "AA==", friendCounts: [2], simulated: [1], manual: {},
+    extra: { contests: {}, tags: [], problems: [] }, extraStatistics: []
+  }
+};
 const mount = (children: ReactNode) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
@@ -78,22 +92,39 @@ const mount = (children: ReactNode) => {
 };
 beforeEach(() => {
   vi.resetAllMocks();
+  api.snapshot.mockResolvedValue(snapshot);
   api.preview.mockResolvedValue({ rows: [] });
 });
 afterEach(cleanup);
 
-it("saves, switches, and reverts catalog status actions through refreshed catalog data", async () => {
-  let status = "new";
-  api.catalog.mockImplementation(async () => ({
-    ...catalog,
-    rows: catalog.rows.map((row) => ({ ...row, status })),
-  }));
-  api.upsolving.mockResolvedValue({ ...overview, rows: [] });
-  api.save.mockImplementation(async (input) => {
-    status = input.status ?? "new";
-    return { ok: true };
-  });
+it("uses the stored catalog without previews and revalidates private state after sync", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  try {
+    await saveCatalog(snapshot);
+    const { versions, personal } = snapshot;
+    api.snapshot.mockResolvedValueOnce({ versions, personal }).mockResolvedValueOnce({ versions });
+    const client = mount(<ProblemsPage />);
+    expect(await screen.findByText("Attempted")).toBeInTheDocument();
+    expect(api.snapshot.mock.calls[0]![0]).toEqual({ catalog: "catalog", statistics: "statistics" });
+    const before = client.getQueryData(queryKeys.problemSnapshot);
+    act(() => invalidateAfterJudgeSync(client));
+    await waitFor(() => expect(api.snapshot).toHaveBeenCalledTimes(2));
+    expect(api.snapshot.mock.calls[1]![0]).toEqual(versions);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(client.getQueryData(queryKeys.problemSnapshot)).toBe(before);
+    expect(api.catalog).not.toHaveBeenCalled();
+    expect(api.preview).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("saves, switches and reverts manual status without refetching the catalog", async () => {
+  api.snapshot.mockResolvedValue({ ...snapshot, personal: { ...snapshot.personal, attempted: "AA==", simulated: [] } });
+  api.catalog.mockResolvedValue(catalog);
+  api.save.mockResolvedValue({ ok: true });
   mount(<ProblemsPage />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Random" })).toBeEnabled());
   const review = await screen.findByRole("button", {
     name: "Review Shared problem later",
   });
@@ -125,58 +156,57 @@ it("saves, switches, and reverts catalog status actions through refreshed catalo
     }),
   );
   expect(await screen.findByText("New")).toBeInTheDocument();
-  expect(api.upsolving.mock.calls.length).toBeGreaterThan(1);
+  expect(api.upsolving).not.toHaveBeenCalled();
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
 });
 
 it("updates a shared row after saving without downloading either full list again", async () => {
   api.catalog.mockResolvedValue(catalog);
-  api.upsolving.mockResolvedValue(overview);
   api.save.mockResolvedValue({ ok: true });
   const client = mount(<ProblemsPage />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Random" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Review Shared problem later" }));
   expect(await screen.findByText("In review")).toBeInTheDocument();
-  expect(client.getQueryData(queryKeys.findProblemsOverview)).toMatchObject({
-    rows: [{ status: "review_later" }],
+  expect(client.getQueryData(queryKeys.problemSnapshot)).toMatchObject({
+    personal: { manual: { 7: "review_later" } }
   });
-  expect(client.getQueryData(queryKeys.upsolvingOverview)).toMatchObject({
-    rows: [{ status: "review_later" }],
-    summary: { attemptedCount: 0 },
-  });
-  expect(api.catalog).toHaveBeenCalledTimes(2);
-  expect(api.upsolving).toHaveBeenCalledTimes(1);
+  expect(api.catalog).toHaveBeenCalledTimes(1);
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
+  expect(api.upsolving).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Revert Shared problem to standard status" }));
+  expect(await screen.findByText("Attempted")).toBeInTheDocument();
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
 });
 
 it("discards an older full response when the preview is edited during loading", async () => {
-  api.catalog.mockResolvedValueOnce(catalog)
-    .mockReturnValueOnce(new Promise(() => {}))
-    .mockResolvedValue({ ...catalog, rows: [{ ...catalog.rows[0], status: "review_later" }] });
-  api.upsolving.mockResolvedValue({ ...overview, rows: [] });
+  api.catalog.mockResolvedValue(catalog);
+  api.snapshot.mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValue({ ...snapshot, personal: { ...snapshot.personal, manual: { 7: "review_later" } } });
   api.save.mockResolvedValue({ ok: true });
   mount(<ProblemsPage />);
-  await waitFor(() => expect(api.catalog).toHaveBeenCalledTimes(2));
+  await screen.findByRole("button", { name: "Review Shared problem later" });
   fireEvent.click(screen.getByRole("button", { name: "Review Shared problem later" }));
   expect(await screen.findByText("In review")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("button", { name: "Random" })).toBeEnabled());
-  expect(api.catalog.mock.calls.filter(([input]) => input === undefined)).toHaveLength(2);
+  expect(api.snapshot).toHaveBeenCalledTimes(2);
 });
 
 it("renders catalog rows while upsolving loads, then merges status and enables random", async () => {
-  let finish!: (value: typeof overview) => void;
-  const full = new Promise<typeof overview>((resolve) => {
+  let finish!: (value: typeof snapshot) => void;
+  const full = new Promise<typeof snapshot>((resolve) => {
     finish = resolve;
   });
   api.catalog.mockResolvedValue(catalog);
-  api.upsolving.mockReturnValue(full);
+  api.snapshot.mockReturnValue(full);
   mount(<ProblemsPage />);
   expect(
     await screen.findByRole("link", { name: "A. Shared problem" }),
   ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Random" })).toBeDisabled();
   expect(screen.getByRole("searchbox")).toBeEnabled();
-  await waitFor(() => expect(api.upsolving).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(api.snapshot).toHaveBeenCalledTimes(1));
   expect(api.preview).toHaveBeenCalledWith({ limit: 50 });
-  await act(async () => finish(overview));
+  await act(async () => finish(snapshot));
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Random" })).toBeEnabled(),
   );
@@ -186,14 +216,15 @@ it("renders catalog rows while upsolving loads, then merges status and enables r
   expect(screen.getByText("Attempted")).toBeInTheDocument();
 });
 
-it("keeps the available problem source after the other fails and supports retry", async () => {
+it("keeps available preview rows when loading the snapshot fails and supports retry", async () => {
+  api.snapshot.mockRejectedValueOnce(new Error("Snapshot unavailable"));
+  api.preview.mockResolvedValue(overview);
   api.catalog.mockRejectedValue(new Error("Catalog unavailable"));
-  api.upsolving.mockResolvedValue(overview);
   mount(<ProblemsPage />);
   expect(
     await screen.findByRole("link", { name: "A. Shared problem" }),
   ).toBeInTheDocument();
-  expect(await screen.findByRole("alert")).toHaveTextContent("Find Problems:");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Problems:");
   expect(screen.getByRole("button", { name: "Random" })).toBeDisabled();
   api.catalog.mockResolvedValue(catalog);
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -274,11 +305,10 @@ it.each(["empty", "older", "invalidated"] as const)(
   },
 );
 
-it("starts no speculative requests on a flyby and reuses both warmed lists after sustained intent", async () => {
+it("starts no speculative requests on a flyby and reuses previews after sustained intent", async () => {
   const client = new QueryClient();
   const page = (child: ReactNode) => <QueryClientProvider client={client}>{child}</QueryClientProvider>;
   api.catalog.mockResolvedValue(catalog);
-  api.upsolving.mockResolvedValue(overview);
   vi.useFakeTimers();
   try {
     const { rerender } = render(page(<HomePage />));
@@ -290,15 +320,16 @@ it("starts no speculative requests on a flyby and reuses both warmed lists after
     fireEvent.focus(problems);
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(api.catalog).toHaveBeenCalledTimes(1);
-    expect(api.upsolving).toHaveBeenCalledTimes(1);
+    expect(api.snapshot).not.toHaveBeenCalled();
     fireEvent.mouseEnter(screen.getByRole("link", { name: "Upsolving" }));
     await act(() => vi.advanceTimersByTimeAsync(500));
     rerender(page(<ProblemsPage />));
+    await act(() => vi.advanceTimersByTimeAsync(100));
     expect(screen.getByRole("button", { name: "Random" })).toBeEnabled();
     expect(screen.getByText("Attempted")).toBeInTheDocument();
     expect(api.catalog).toHaveBeenCalledTimes(1);
-    expect(api.upsolving).toHaveBeenCalledTimes(1);
-    expect(api.preview).not.toHaveBeenCalled();
+    expect(api.snapshot).toHaveBeenCalledTimes(1);
+    expect(api.preview).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
   }
@@ -309,7 +340,6 @@ it("starts only previews on press and reuses them during immediate navigation", 
   const page = (child: ReactNode) => <QueryClientProvider client={client}>{child}</QueryClientProvider>;
   api.catalog.mockResolvedValue(catalog);
   api.preview.mockResolvedValue({ rows: overview.rows });
-  api.upsolving.mockResolvedValue(overview);
   const { rerender } = render(page(<HomePage />));
   const link = screen.getByRole("link", { name: "Find problems" });
   fireEvent.pointerDown(link, { button: 0 });
@@ -319,15 +349,14 @@ it("starts only previews on press and reuses them during immediate navigation", 
   rerender(page(<ProblemsPage />));
   await waitFor(() => expect(screen.getByRole("button", { name: "Random" })).toBeEnabled());
   expect(api.preview).toHaveBeenCalledTimes(1);
-  expect(api.catalog).toHaveBeenCalledTimes(2);
-  expect(api.upsolving).toHaveBeenCalledTimes(1);
+  expect(api.catalog).toHaveBeenCalledTimes(1);
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
 });
 
 it.each([false, true])("discards in-flight speculative data after sync (stale cache %s)", async (stale) => {
   let finish!: (data: typeof catalog) => void;
   const pending = new Promise<typeof catalog>((resolve) => { finish = resolve; });
   api.catalog.mockReturnValue(pending);
-  api.upsolving.mockResolvedValue(overview);
   vi.useFakeTimers();
   try {
     const client = mount(<HomePage />);
@@ -338,8 +367,9 @@ it.each([false, true])("discards in-flight speculative data after sync (stale ca
     expect(api.catalog).toHaveBeenCalledTimes(1);
     invalidateAfterJudgeSync(client);
     await act(async () => finish(catalog));
+    expect(client.getQueryData([...queryKeys.findProblemsOverview, { limit: 50 }])).toBeUndefined();
     expect(client.getQueryData(queryKeys.findProblemsOverview)).toEqual(previous);
-    expect(client.getQueryState(queryKeys.findProblemsOverview)?.isInvalidated).toBe(true);
+    if (stale) expect(client.getQueryState(queryKeys.findProblemsOverview)?.isInvalidated).toBe(true);
   } finally {
     vi.useRealTimers();
   }

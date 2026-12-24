@@ -57,6 +57,14 @@ pnpm test:e2e
 
 `pnpm catalog:sync` refreshes the shared Contest Finder catalog for all judges and imports regular Codeforces contest/problem rows. Run it from cron or your scheduler once per day so user-triggered friend submission syncs only update friend participation. Schedulers can also call `POST /internal/tasks/catalog-sync` with `Authorization: Bearer $TASK_TOKEN`.
 
+### How the Problems page loads
+
+The authenticated `findProblems.snapshot` query accepts the last versions of the Codeforces catalog, its ratings and solve percentages, and the viewer’s progress. It returns only changed sections. Catalog order defines the positions in the statistics array and the personal bitsets. Changing the catalog invalidates both. The browser keeps one shared catalog and statistics record in IndexedDB. Private reviews, simulated contests, scoped QOJ rows and aggregate friend counts stay in the signed-in session. Cold visits can display bounded previews while the full snapshot loads.
+
+Mapped submissions remain authoritative. Migration `0007_problem_progress` adds triggers that advance a handle’s revision on submission changes and invalidate versions on catalog, simulation and review changes. Sync builds attempted and solved bitsets for changed handles. The API repairs missing or stale rows on demand, including after an interrupted sync or the initial migration. The revision check prevents an older rebuild from overwriting newer progress. This trades extra database writes during imports for fewer reads on visits. Date-filtered leaderboards still use submission history.
+
+Deploy the migration and API before the web client. The previous overview queries remain available for older clients. Roll back the web client first if the API must be reverted. Keep the additive tables and triggers in place.
+
 ### Before pushing training query changes
 
 Run `pnpm check:training` to build the API, check the generated SQL and verify preview and full responses through the local HTTP server. These tests also run in CI via `pnpm test`. Hosted Turso rejects `ORDER BY` inside `json_group_array()` even when local libSQL accepts it. Sort the decoded arrays in the API.
@@ -65,7 +73,9 @@ For a hosted parser check, export `TURSO_CHECK_URL` and `TURSO_CHECK_AUTH_TOKEN`
 
 ### Performance regression checks
 
-`pnpm test` exercises the real local HTTP handler against a seeded in-memory database with 1,200 problems and a stubbed identity. It checks preview and full row counts, compressed and decoded bytes, and libSQL calls and batch sizes. A separate 8,000-problem test counts rebuilt search rows after single-row edits. These tests need no production data or credentials.
+`pnpm test` exercises the real local HTTP handler against a seeded in-memory database with 1,200 problems and a stubbed identity. It checks cold, cached and unchanged snapshots, preview and full row counts, compressed and decoded bytes, and libSQL calls and batch sizes. A separate 8,000-problem test counts rebuilt search rows after single-row edits. These tests need no production data or credentials.
+
+The [snapshot performance test](packages/api/test/problemSnapshot.perf.test.ts) seeds 10,000 problems and 27,000 submissions in memory. It rejects submission history queries on repeat reads. After one warmup per path, the median of five progress refreshes must take less than 10% of the time for both full overview queries on the same runner. Unchanged version checks must take less than 2%. These budgets cover the API and local database only. To print the timings, run `pnpm --filter @icpc-trainer/api exec vitest run test/problemSnapshot.perf.test.ts --reporter verbose`.
 
 After `pnpm build`, run `pnpm perf:check` to check the shell and seven routes. It follows each Vite entry’s static imports, counts shared assets once per cold route and measures JS and CSS served by the local preview server with Brotli requested. The limits exclude API responses, third-party scripts and assets loaded later by interactions. CI runs both checks. If a limit fails, compare the listed chunks or the offending response with the previous build before changing its budget.
 

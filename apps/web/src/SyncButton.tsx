@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { judgeLabel } from "./judgeConfig.js";
-import { queryKeys } from "./queryKeys.js";
+import { queryKeys, trainingStaleTime } from "./queryKeys.js";
 import { useSync } from "./SyncContext.js";
 import { trpc } from "./trpc.js";
 import { useToaster } from "./Toaster.js";
@@ -17,6 +17,7 @@ export function SyncButton(): React.JSX.Element {
   const toaster = useToaster();
   const dataStatusQuery = useQuery({
     queryKey: queryKeys.accountDataStatus,
+    staleTime: trainingStaleTime,
     queryFn: () => trpc.account.dataStatus.query()
   });
   const connectedJudgeIds = new Set(connectedJudges.map((judge) => judge.id));

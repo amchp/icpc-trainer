@@ -7,6 +7,7 @@ export const queryKeys = {
   accountLocale: (userId: string | null | undefined) => ["account", "locale", userId ?? "anonymous"] as const,
   accountDataStatus: ["account", "dataStatus"] as const,
   contestFinderOverview: ["contestFinder", "overview"] as const,
+  problemSnapshot: ["findProblems", "snapshot"] as const,
   findProblemsOverview: ["findProblems", "overview"] as const,
   friendsRoster: ["friends", "roster"] as const,
   healthPing: ["health", "ping"] as const,
@@ -48,7 +49,7 @@ export const clearAuthenticatedQueryCache = (queryClient: QueryClient): void => 
 const invalidate = (queryClient: QueryClient, queryKeysToInvalidate: readonly QueryKey[]): void => {
   for (const queryKey of queryKeysToInvalidate) {
     // A prefetch can otherwise commit pre-sync data after invalidation.
-    if (queryKey === queryKeys.findProblemsOverview || queryKey === queryKeys.upsolvingOverview) {
+    if (queryKey === queryKeys.problemSnapshot || queryKey === queryKeys.findProblemsOverview || queryKey === queryKeys.upsolvingOverview) {
       void queryClient.cancelQueries({ queryKey });
     }
     void queryClient.invalidateQueries({ queryKey });
@@ -60,6 +61,7 @@ export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
     queryKeys.accountDataStatus,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
+    queryKeys.problemSnapshot,
     queryKeys.leaderboardRoot,
     queryKeys.profilesRoster,
     queryKeys.upsolvingContests,
@@ -71,6 +73,7 @@ export const invalidateAfterFriendSubmissionSync = (queryClient: QueryClient): v
   invalidate(queryClient, [
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
+    queryKeys.problemSnapshot,
     queryKeys.leaderboardRoot,
     queryKeys.upsolvingOverview
   ]);
@@ -78,8 +81,10 @@ export const invalidateAfterFriendSubmissionSync = (queryClient: QueryClient): v
 
 export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
+    queryKeys.accountDataStatus,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
+    queryKeys.problemSnapshot,
     queryKeys.leaderboardRoot,
     queryKeys.upsolvingContests,
     queryKeys.upsolvingOverview
@@ -90,6 +95,7 @@ export const invalidateAfterFriendRosterChange = (queryClient: QueryClient): voi
   invalidate(queryClient, [
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
+    queryKeys.problemSnapshot,
     queryKeys.leaderboardRoot,
     queryKeys.upsolvingOverview
   ]);
