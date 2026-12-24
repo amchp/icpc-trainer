@@ -1,5 +1,4 @@
-
-import { AppUserIdTag, getLatestStoredQojCredentials, getStoredQojCredentials } from "@icpc-trainer/api";
+import { AppUserIdTag, type CredentialStatusEventService, getQojCatalogSessions, getStoredQojCredentials } from "@icpc-trainer/api";
 import { type DatabaseService, DatabaseServiceTag } from "@icpc-trainer/db";
 import {
   FRIEND_SUBMISSION_SYNC_EVENT_TYPES,
@@ -44,13 +43,15 @@ type QojRequestParam = string | number | boolean | undefined;
 
 export interface QojPlaygroundClientOptions {
   readonly baseUrl?: string;
-  readonly sharedCookieJar?: string;
+  readonly credentialEvents?: Pick<CredentialStatusEventService, "publish">;
 }
 
 type QojHttpResponse = {
   readonly status: number;
   readonly ok: boolean;
   readonly html: string;
+  readonly challenged: boolean;
+  readonly loginRedirect: boolean;
 };
 
 type QojContestProblem = {
@@ -95,30 +96,7 @@ const buildUrl = (
   return url.toString();
 };
 
-const normalizeCookieJar = (cookieJar: string | undefined): string | undefined => {
-  const normalized = cookieJar?.trim();
-  return normalized === undefined || normalized === "" ? undefined : normalized;
-};
-
-const normalizeQojOptions = (
-  baseUrlOrOptions: string | QojPlaygroundClientOptions | undefined
-): Required<Pick<QojPlaygroundClientOptions, "baseUrl">> & Pick<QojPlaygroundClientOptions, "sharedCookieJar"> =>
-  typeof baseUrlOrOptions === "string"
-    ? { baseUrl: baseUrlOrOptions }
-    : {
-        baseUrl: baseUrlOrOptions?.baseUrl ?? QOJ_BASE_URL,
-        sharedCookieJar: baseUrlOrOptions?.sharedCookieJar
-      };
-
-const qojOptionsWithSharedCookie = (
-  options: Required<Pick<QojPlaygroundClientOptions, "baseUrl">> & Pick<QojPlaygroundClientOptions, "sharedCookieJar">,
-  sharedCookieJar: string | undefined
-): QojPlaygroundClientOptions => ({
-  baseUrl: options.baseUrl,
-  sharedCookieJar
-});
-
-const createQojRequester = (baseUrl = QOJ_BASE_URL) => {
+const createQojRequester = (baseUrl: string, events: QojPlaygroundClientOptions["credentialEvents"]) => {
   let requestChain: Promise<void> = Promise.resolve();
   let nextAvailableAt = 0;
 
@@ -126,130 +104,65 @@ const createQojRequester = (baseUrl = QOJ_BASE_URL) => {
     Effect.gen(function* () {
       const database = yield* DatabaseServiceTag;
       const appUserId = yield* AppUserIdTag;
-      const auth = yield* Effect.promise(() => getStoredQojCredentials({ database, appUserId }));
-      if (!auth.ok) {
-        return yield* Effect.fail(new JudgeCredentialError({ judgeId: "qoj", cause: auth.cause }));
-      }
+      const run = async (): Promise<string> => {
+        const auth = await getStoredQojCredentials({ database, appUserId });
+        if (!auth.ok) throw new QojRequestError(auth.cause, JUDGE_REQUEST_ERROR_KINDS.Credential);
 
-      const normalizedCookieJar = normalizeCookieJar(auth.credentials.cookieJar);
+        for (let attempt = 0; ; attempt++) {
+          const waitMs = nextAvailableAt - Date.now();
+          if (waitMs > 0) await delay(waitMs);
+          nextAvailableAt = Date.now() + OUTBOUND_INTERVAL_MS;
+
+          try {
+            return await fetchQojText(buildUrl(path, params, baseUrl), auth.credentials.cookieJar.trim());
+          } catch (error) {
+            if (error instanceof QojLoginRequiredError) await auth.invalidate(events);
+            const normalized = toQojRequestError(error);
+            if (!normalized.retryable || attempt + 1 >= MAX_RETRY_ATTEMPTS) throw normalized;
+            nextAvailableAt = Math.max(nextAvailableAt, Date.now() + OUTBOUND_INTERVAL_MS * (attempt + 1));
+          }
+        }
+      };
 
       return yield* Effect.tryPromise({
         try: () => {
-        const run = async (): Promise<string> => {
-          for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt += 1) {
-            const waitMs = Math.max(0, nextAvailableAt - Date.now());
-            if (waitMs > 0) {
-              await delay(waitMs);
-            }
-
-            nextAvailableAt = Date.now() + OUTBOUND_INTERVAL_MS;
-
-            try {
-              return await fetchQojText(buildUrl(path, params, baseUrl), normalizedCookieJar);
-            } catch (error) {
-              const normalizedError = toQojRequestError(error);
-
-              if (attempt + 1 < MAX_RETRY_ATTEMPTS && shouldRetryQojError(normalizedError)) {
-                nextAvailableAt = Math.max(
-                  nextAvailableAt,
-                  Date.now() + OUTBOUND_INTERVAL_MS * (attempt + 1)
-                );
-                continue;
-              }
-
-              throw normalizedError;
-            }
-          }
-
-          throw new QojRequestError("QOJ request failed after retries.", JUDGE_REQUEST_ERROR_KINDS.Api, true);
-        };
-
-        const scheduled = requestChain.then(run, run);
-        requestChain = scheduled.then(
-          () => undefined,
-          () => undefined
-        );
-
-        return scheduled;
-      },
-      catch: (error) => toJudgeRequestError(toQojRequestError(error))
+          const scheduled = requestChain.then(run);
+          requestChain = scheduled.then(() => undefined, () => undefined);
+          return scheduled;
+        },
+        catch: (error) => toJudgeRequestError(toQojRequestError(error))
       });
     });
 };
 
-const createPublicQojRequester = (
-  baseUrl = QOJ_BASE_URL,
-  cookieJar?: string
-) => {
-  let requestChain: Promise<void> = Promise.resolve();
-  let nextAvailableAt = 0;
-  const normalizedCookieJar = normalizeCookieJar(cookieJar);
-
-  return (path: string, params?: Record<string, QojRequestParam>): Effect.Effect<string, JudgeError> =>
-    Effect.tryPromise({
-      try: () => {
-        const run = async (): Promise<string> => {
-          for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt += 1) {
-            const waitMs = Math.max(0, nextAvailableAt - Date.now());
-            if (waitMs > 0) {
-              await delay(waitMs);
-            }
-
-            nextAvailableAt = Date.now() + OUTBOUND_INTERVAL_MS;
-
-            try {
-              return await fetchQojText(buildUrl(path, params, baseUrl), normalizedCookieJar);
-            } catch (error) {
-              const normalizedError = toQojRequestError(error);
-
-              if (attempt + 1 < MAX_RETRY_ATTEMPTS && shouldRetryQojError(normalizedError)) {
-                nextAvailableAt = Math.max(
-                  nextAvailableAt,
-                  Date.now() + OUTBOUND_INTERVAL_MS * (attempt + 1)
-                );
-                continue;
-              }
-
-              throw normalizedError;
-            }
-          }
-
-          throw new QojRequestError("QOJ request failed after retries.", JUDGE_REQUEST_ERROR_KINDS.Api, true);
-        };
-
-        const scheduled = requestChain.then(run, run);
-        requestChain = scheduled.then(
-          () => undefined,
-          () => undefined
-        );
-
-        return scheduled;
-      },
-      catch: (error) => toJudgeRequestError(toQojRequestError(error))
-    });
-};
+class QojLoginRequiredError extends QojRequestError {
+  constructor() {
+    super("QOJ login required. Paste a fresh QOJ cookie set from your browser.", JUDGE_REQUEST_ERROR_KINDS.Credential);
+  }
+}
 
 const fetchQojText = async (
   url: string,
   cookieJar: string | undefined
 ): Promise<string> => {
-  const response = isLiveQojUrl(url)
-    ? await fetchQojWithImpit(url, cookieJar)
-    : await fetchQojWithNode(url, cookieJar);
-  const html = response.html;
+  const response = await requestQojPage(url, cookieJar);
+  checkQojLogin(response, cookieJar !== undefined);
+  if (!response.ok) throw parseQojHttpError(response.status, response.html);
+  return response.html;
+};
 
-  if (!response.ok) {
-    throw parseQojHttpError(response.status, html);
+const checkQojLogin = (response: QojHttpResponse, authenticated: boolean): void => {
+  const { html } = response;
+  // Browser challenges, permission errors, and temporary outages say nothing
+  // about whether the user is still logged in.
+  if (response.challenged || /<title>\s*(?:Just a moment|Attention Required! \| Cloudflare)/i.test(html)) {
+    throw new QojRequestError(`QOJ returned a browser challenge (HTTP ${response.status}).`, JUDGE_REQUEST_ERROR_KINDS.Api);
   }
-
-  if (isLoginRequiredPage(html)) {
-    throw new QojRequestError(
-      "QOJ login required. Paste a fresh QOJ cookie set from your browser.",
-      JUDGE_REQUEST_ERROR_KINDS.Credential
-    );
+  const loginPage = (response.ok || response.status === 403) &&
+    (isLoginRequiredPage(html) || (authenticated && hasSignedOutNavigation(html)));
+  if (response.status === 401 || loginPage || response.loginRedirect) {
+    throw new QojLoginRequiredError();
   }
-
-  return html;
 };
 
 let qojImpit: Impit | undefined;
@@ -265,52 +178,19 @@ const getQojImpit = (): Impit => {
 
 const isLiveQojUrl = (url: string): boolean => new URL(url).origin === QOJ_BASE_URL;
 
-const fetchQojWithNode = async (
-  url: string,
-  cookieJar: string | undefined
-): Promise<QojHttpResponse> => {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "user-agent": USER_AGENT,
-        ...(cookieJar === undefined ? {} : { cookie: cookieJar })
-      }
-    });
-
-    return {
-      status: response.status,
-      ok: response.ok,
-      html: await response.text()
-    };
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new QojRequestError("QOJ request timed out.", JUDGE_REQUEST_ERROR_KINDS.Api, true);
-    }
-
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
-};
-
-const fetchQojWithImpit = async (
-  url: string,
-  cookieJar: string | undefined
-): Promise<QojHttpResponse> => {
-  const response = await getQojImpit().fetch(url, {
-    headers: {
-      "user-agent": USER_AGENT,
-      ...(cookieJar === undefined ? {} : { cookie: cookieJar })
-    }
-  });
-
+const requestQojPage = async (url: string, cookieJar?: string): Promise<QojHttpResponse> => {
+  const headers = { "user-agent": USER_AGENT, ...(cookieJar ? { cookie: cookieJar } : {}) };
+  // Never forward a saved session across a redirect.
+  const response = isLiveQojUrl(url)
+    ? await getQojImpit().fetch(url, { headers, redirect: "manual" })
+    : await fetch(url, { headers, redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  const location = response.headers.get("location");
+  const redirect = response.status >= 300 && response.status < 400 && location ? new URL(location, url) : null;
   return {
     status: response.status,
     ok: response.ok,
+    challenged: response.headers.get("cf-mitigated") === "challenge",
+    loginRedirect: redirect !== null && redirect.origin === new URL(url).origin && redirect.pathname === "/login",
     html: await response.text()
   };
 };
@@ -318,16 +198,9 @@ const fetchQojWithImpit = async (
 const parseQojHttpError = (status: number, html: string): QojRequestError => {
   const text = cleanHtml(html).slice(0, 500);
 
-  if (isLoginRequiredPage(html)) {
-    return new QojRequestError(
-      `QOJ returned HTTP ${status}: login required. Paste a fresh QOJ cookie set from your browser.`,
-      JUDGE_REQUEST_ERROR_KINDS.Credential
-    );
-  }
-
   return new QojRequestError(
     text === "" ? `QOJ returned HTTP ${status} with an empty response body.` : `QOJ returned HTTP ${status}: ${text}`,
-    status >= 500 ? JUDGE_REQUEST_ERROR_KINDS.Api : JUDGE_REQUEST_ERROR_KINDS.Credential,
+    JUDGE_REQUEST_ERROR_KINDS.Api,
     status >= 500
   );
 };
@@ -387,8 +260,41 @@ const parseProfileContestList = (html: string): ReadonlyArray<JudgePreviewContes
   return parseContestLinks(virtualSection === "" ? html : virtualSection);
 };
 
-const parseContestCatalogList = (html: string): ReadonlyArray<JudgePreviewContest> =>
-  parseContestLinks(html);
+const fetchContestCatalog = async (url: string, cookie?: string): Promise<ReadonlyArray<JudgePreviewContest>> => {
+  const html = await fetchQojText(url, cookie);
+  if (!/<title>\s*Contests\s*-\s*QOJ(?:\.ac)?\s*<\/title>/i.test(html) || !/<\/html>/i.test(html)) {
+    throw new Error("Expected a complete QOJ contests page");
+  }
+  const tables = html.match(/<tbody\b[^>]*>[\s\S]*?<\/tbody>/gi) ?? [];
+  const contests = parseContestLinks(tables.join("\n"));
+  if (contests.length === 0) throw new Error("No QOJ contests found");
+  return contests;
+};
+
+const loadContestCatalog = (
+  url: string,
+  database: DatabaseService | undefined,
+  events: QojPlaygroundClientOptions["credentialEvents"]
+) => Effect.tryPromise({
+  try: async () => {
+    if (!database) return fetchContestCatalog(url);
+
+    let rejected = 0;
+    for await (const session of getQojCatalogSessions(database)) {
+      try {
+        return await fetchContestCatalog(url, session.credentials.cookieJar);
+      } catch (error) {
+        if (!(error instanceof QojLoginRequiredError)) throw error;
+        await session.invalidate(events);
+        rejected++;
+        await delay(OUTBOUND_INTERVAL_MS);
+      }
+    }
+    if (rejected) throw new Error("All attempted QOJ catalog sessions expired. Reconnect with fresh cookies.");
+    return fetchContestCatalog(url);
+  },
+  catch: (error) => new JudgeAPIError({ judgeId: "qoj", cause: toError(error).message })
+});
 
 const parseContestName = (html: string): string => {
   const titleHeading = matchFirst(html, /<h1\b[^>]*>\s*<a\b[^>]*>([\s\S]*?)<\/a>\s*<\/h1>/i);
@@ -655,7 +561,7 @@ const qojContestLink = (contestJudgeId: string): string =>
 
 const withQojContestLink = (contest: JudgePreviewContest): JudgePreviewContest => ({
   ...contest,
-  link: contest.link ?? qojContestLink(contest.judgeId)
+  link: qojContestLink(contest.judgeId)
 });
 
 const validateQojAuthentication = (
@@ -699,9 +605,9 @@ const validateQojAuthentication = (
 export const makeQojPlaygroundClient = (
   baseUrlOrOptions: string | QojPlaygroundClientOptions = QOJ_BASE_URL
 ) => {
-  const options = normalizeQojOptions(baseUrlOrOptions);
-  const requestQoj = createQojRequester(options.baseUrl);
-  const requestPublicQoj = createPublicQojRequester(options.baseUrl, options.sharedCookieJar);
+  const options = typeof baseUrlOrOptions === "string" ? { baseUrl: baseUrlOrOptions } : baseUrlOrOptions;
+  const baseUrl = options.baseUrl ?? QOJ_BASE_URL;
+  const requestQoj = createQojRequester(baseUrl, options.credentialEvents);
   const requestProfile = (
     options?: GetContestsOptions | GetSubmissionsOptions
   ): Effect.Effect<string, JudgeError, DatabaseServiceTag | AppUserIdTag> =>
@@ -724,8 +630,8 @@ export const makeQojPlaygroundClient = (
 
       return yield* requestQoj(`/user/profile/${encodeURIComponent(handle)}`);
     });
-  const getContestCatalog = (): Effect.Effect<ReadonlyArray<JudgePreviewContest>, JudgeError> =>
-    requestPublicQoj("/contests").pipe(Effect.map(parseContestCatalogList));
+  const getContestCatalog = (database?: DatabaseService): Effect.Effect<ReadonlyArray<JudgePreviewContest>, JudgeError> =>
+    loadContestCatalog(buildUrl("/contests", {}, baseUrl), database, options.credentialEvents);
 
   return {
     getContestCatalog,
@@ -743,7 +649,7 @@ export const makeQojPlaygroundClient = (
           const resultId = findResultId(contestHtml, normalizedContestId);
 
           return requestQoj(`/results/${encodeURIComponent(resultId)}`).pipe(
-            Effect.catchAll(() => Effect.succeed(undefined)),
+            Effect.catchAll(error => error._tag === "JudgeCredentialError" ? Effect.fail(error) : Effect.succeed(undefined)),
             Effect.map((resultHtml) => toContest(normalizedContestId, contestHtml, resultHtml))
           );
         }),
@@ -766,19 +672,10 @@ export const makeQojPlaygroundClient = (
 
       return requestQoj(`/user/profile/${encodeURIComponent(normalizedHandle)}`).pipe(
         Effect.flatMap(
-          (html): Effect.Effect<JudgeUser, JudgeNotFoundError | JudgeCredentialError> => {
+          (html): Effect.Effect<JudgeUser, JudgeNotFoundError> => {
             if (isMissingPage(html)) {
               return Effect.fail(
                 new JudgeNotFoundError({ resource: JUDGE_RESOURCES.User, judgeId: normalizedHandle })
-              );
-            }
-
-            if (isLoginRequiredPage(html)) {
-              return Effect.fail(
-                new JudgeCredentialError({
-                  judgeId: normalizedHandle,
-                  cause: "QOJ login required"
-                })
               );
             }
 
@@ -808,7 +705,7 @@ export const syncQojContestFinderCatalog = (
   database: DatabaseService,
   client: QojPlaygroundClient
 ): ReturnType<Judge["syncContestFinderCatalog"]> => Effect.gen(function* () {
-  const catalog = (yield* client.getContestCatalog()).map(withQojContestLink);
+  const catalog = (yield* client.getContestCatalog(database)).map(withQojContestLink);
   const contestsUpserted = yield* upsertContestFinderCatalog(
     database,
     "qoj",
@@ -829,20 +726,7 @@ export const makeQojJudge = (
   database: DatabaseService,
   baseUrlOrOptions: string | QojPlaygroundClientOptions = QOJ_BASE_URL
 ): Judge => {
-  const options = normalizeQojOptions(baseUrlOrOptions);
-  const client = makeQojPlaygroundClient(options);
-  const catalogClient = (): Effect.Effect<QojPlaygroundClient, JudgeCredentialError> =>
-    Effect.gen(function* () {
-      const storedCredentials = yield* Effect.promise(() => getLatestStoredQojCredentials(database));
-      if (!storedCredentials.ok) {
-        return yield* Effect.fail(new JudgeCredentialError({ judgeId: "qoj", cause: storedCredentials.cause }));
-      }
-
-      return makeQojPlaygroundClient(qojOptionsWithSharedCookie(
-        options,
-        storedCredentials.credentials.cookieJar
-      ));
-    });
+  const client = makeQojPlaygroundClient(baseUrlOrOptions);
 
   return {
     syncFriendSubmissions: (input) => Effect.gen(function* () {
@@ -901,10 +785,7 @@ export const makeQojJudge = (
       };
     }),
 
-    syncContestFinderCatalog: () =>
-      catalogClient().pipe(
-        Effect.flatMap((qojCatalogClient) => syncQojContestFinderCatalog(database, qojCatalogClient))
-      ),
+    syncContestFinderCatalog: () => syncQojContestFinderCatalog(database, client),
 
     refetchContest: (input) =>
       syncQojContest(database, input.provider, client, input.contestJudgeId).pipe(
@@ -918,12 +799,14 @@ export const makeQojJudge = (
 const isMissingPage = (html: string): boolean =>
   /\b(?:not found|no such user|404)\b/i.test(cleanHtml(html));
 
-const isLoginRequiredPage = (html: string): boolean => {
-  const text = cleanHtml(html);
+const hasSignedOutNavigation = (html: string): boolean => {
+  const navigation = html.match(/<ul\b[^>]*class=["'][^"']*\bnav-pills\b[^"']*["'][^>]*>[\s\S]*?<\/ul>/i)?.[0];
+  return !!navigation && /href=["'](?:(?:https:)?\/\/qoj\.ac)?\/login(?:[?"'])/i.test(navigation);
+};
 
+const isLoginRequiredPage = (html: string): boolean => {
   return (
-    /\b(?:login required|please log in|sign in to continue)\b/i.test(text) ||
-    /<form\b[^>]*action=["'][^"']*login[^"']*["'][\s\S]*<input\b[^>]*(?:type|name)=["'][^"']*password/i.test(html) ||
-    /<h[1-6]\b[^>]*>\s*login\s*<\/h[1-6]>/i.test(html)
+    /<title>\s*(?:login(?: required)?|sign in)(?:\s*-\s*QOJ(?:\.ac)?)?\s*<\/title>/i.test(html) ||
+    /<form\b[^>]*action=["'][^"']*login[^"']*["'][\s\S]*<input\b[^>]*(?:type|name)=["'][^"']*password/i.test(html)
   );
 };

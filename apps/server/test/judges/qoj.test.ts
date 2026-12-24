@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import process from "node:process";
-import { AppUserIdTag, appRouter } from "@icpc-trainer/api";
-import { type DatabaseService, DatabaseLive, DatabaseServiceTag } from "@icpc-trainer/db";
+import { AppUserIdTag, appRouter, getStoredQojCredentials, type CredentialStatusEvent } from "@icpc-trainer/api";
+import { type DatabaseService, DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { SUBMISSION_STATUSES } from "@icpc-trainer/shared";
 import { Effect } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -32,6 +32,12 @@ const routes = new Map<string, string>([
   ["/user/profile/juancs", fixture("profile-page.html")],
   ["/user/profile/qoj-user", fixture("profile-page.html")],
   ["/user/profile/cloudflare", fixture("blocked-cloudflare.html")],
+  ["/user/profile/cloudflare-http", fixture("blocked-cloudflare.html")],
+  ["/user/profile/forbidden", "<title>Access denied</title>"],
+  ["/user/profile/redirect", ""],
+  ["/user/profile/signed-out", '<ul class="nav nav-pills float-right"><li><a href="//qoj.ac/login">Login</a></li></ul>'],
+  ["/user/profile/login-text", "<h2>Login</h2><p>Please log in to continue</p>"],
+  ["/user/profile/unauthorized", "<title>Unauthorized</title>"],
   ["/user/profile/cloudflare-js", fixture("blocked-cloudflare-js.html")],
   ["/user/profile/private", fixture("login-required.html")]
 ]);
@@ -66,6 +72,9 @@ const minimalContestHtml = (
 `;
 
 const statuses = new Map<string, number>([
+  ["/user/profile/forbidden", 403],
+  ["/user/profile/redirect", 302],
+  ["/user/profile/unauthorized", 401],
   ["/user/profile/cloudflare-http", 403],
   ["/user/profile/cloudflare-js", 403]
 ]);
@@ -75,13 +84,18 @@ describe("QOJ judge HTML fixtures", () => {
   let baseUrl: string;
   let lastCookieHeader: string | undefined;
   let requestedPaths: Array<string>;
+  let cookies: Array<string | undefined>;
+  const expiredCookies = new Set<string>();
 
   beforeAll(async () => {
     server = createServer((request, response) => {
       lastCookieHeader = request.headers.cookie;
+      cookies.push(request.headers.cookie);
       const path = request.url === undefined ? "/" : new URL(request.url, "http://localhost").pathname;
       requestedPaths.push(path);
-      const body = routes.get(path);
+      const body = lastCookieHeader && expiredCookies.has(lastCookieHeader)
+        ? fixture("login-required.html")
+        : routes.get(path);
 
       if (body === undefined) {
         response.writeHead(404, { "content-type": "text/html; charset=utf-8" });
@@ -89,6 +103,7 @@ describe("QOJ judge HTML fixtures", () => {
         return;
       }
 
+      if (path === "/user/profile/redirect") response.setHeader("location", "/login?return=profile");
       response.writeHead(statuses.get(path) ?? 200, { "content-type": "text/html; charset=utf-8" });
       response.end(body);
     });
@@ -123,7 +138,11 @@ describe("QOJ judge HTML fixtures", () => {
   });
 
   beforeEach(() => {
+    expiredCookies.clear();
     requestedPaths = [];
+    cookies = [];
+    routes.set("/contests", fixture("contests-page.html"));
+    statuses.delete("/contests");
     lastCookieHeader = undefined;
     process.env.ICPC_TRAINER_CREDENTIAL_KEY = originalCredentialKey ?? Buffer.alloc(32, 7).toString("base64");
   });
@@ -158,36 +177,15 @@ describe("QOJ judge HTML fixtures", () => {
     return await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
   };
 
-  const runWithSavedQojCredential = async <A>(
-    run: (database: DatabaseService) => Effect.Effect<A, unknown, DatabaseServiceTag>
-  ): Promise<A> => {
-    process.env.ICPC_TRAINER_CREDENTIAL_KEY = Buffer.alloc(32, 7).toString("base64");
-
-    const program = Effect.gen(function* () {
-      const database = yield* DatabaseServiceTag;
-      yield* database.migrate;
-      const appUser = yield* Effect.promise(() => createTestAppUser(database));
-      const caller = appRouter.createCaller({
-        database,
-        appUser,
-        judges: {
-          validateCredentials: async () => undefined
-        }
-      });
-      yield* Effect.promise(() =>
-        caller.credentials.save({
-          provider: "qoj",
-          providerUserKey: "qoj-user",
-          qoj: {
-            cookieJar: qojCookieJar
-          }
-        })
-      );
-
-      return yield* run(database);
+  const saveCatalogSession = async (database: DatabaseService, index: number, allowQojCatalogSync = true) => {
+    const appUser = await createTestAppUser(database, `catalog-${index}`);
+    const caller = appRouter.createCaller({ database, appUser, judges: { validateCredentials: async () => undefined } });
+    await caller.credentials.save({
+      provider: "qoj",
+      allowQojCatalogSync,
+      qoj: { cookieJar: `session=${index}` }
     });
-
-    return await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
+    return { id: appUser.id, credentials: caller.credentials };
   };
 
   it("parses contest metadata and problems from copied QOJ contest HTML", async () => {
@@ -371,32 +369,98 @@ describe("QOJ judge HTML fixtures", () => {
     );
   });
 
-  it("sends a shared QOJ cookie on public catalog requests when configured", async () => {
-    const judge = makeQojPlaygroundClient({
-      baseUrl,
-      sharedCookieJar: ` ${qojCookieJar} `
-    });
-
-    await expect(Effect.runPromise(judge.getContestCatalog())).resolves.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          judgeId: "3876"
-        })
-      ])
-    );
-
-    expect(requestedPaths).toEqual(["/contests"]);
-    expect(lastCookieHeader).toBe(qojCookieJar);
-  });
-
-  it("falls back to the latest saved QOJ credential for catalog sync", async () => {
-    const result = await runWithSavedQojCredential((database) =>
-      makeQojJudge(database, { baseUrl }).syncContestFinderCatalog()
-    );
-
+  it("makes one anonymous request when nobody authorized shared imports", async () => {
+    const result = await runWithQojAuth(Effect.flatMap(DatabaseServiceTag, database =>
+      makeQojJudge(database, baseUrl).syncContestFinderCatalog()
+    ));
     expect(result.contestsUpserted).toBeGreaterThan(0);
     expect(requestedPaths).toEqual(["/contests"]);
-    expect(lastCookieHeader).toBe(qojCookieJar);
+    expect(cookies).toEqual([undefined]);
+  });
+
+  it("tries opted-in sessions newest first, disconnects the rejected owner and stops on success", async () => {
+    const events: CredentialStatusEvent[] = [];
+    await runWithQojAuth(Effect.gen(function* () {
+      const database = yield* DatabaseServiceTag;
+      const older = yield* Effect.promise(() => saveCatalogSession(database, 1));
+      const valid = yield* Effect.promise(() => saveCatalogSession(database, 2));
+      const expired = yield* Effect.promise(() => saveCatalogSession(database, 3));
+      const privateUser = yield* Effect.promise(() => saveCatalogSession(database, 4, false));
+      expiredCookies.add("session=3");
+      const judge = makeQojJudge(database, { baseUrl, credentialEvents: { publish: event => events.push(event) } });
+      const result = yield* judge.syncContestFinderCatalog();
+      expect(result.contestsUpserted).toBeGreaterThan(0);
+      expect(cookies).toEqual(["session=3", "session=2"]);
+      expect(events).toEqual([expect.objectContaining({ appUserId: expired.id })]);
+      const status = yield* Effect.promise(() => expired.credentials.status());
+      expect(status.qoj).toMatchObject({ saved: false, expiredAt: expect.any(String) });
+      const rows = yield* Effect.promise(() => database.db.select().from(schema.providerCredentials).all());
+      expect(rows.find(row => row.appUserId === expired.id)).toMatchObject({
+        encryptedPayload: "", allowQojCatalogSync: false, lastValidatedAt: null
+      });
+      for (const owner of [older, valid, privateUser]) {
+        expect((yield* Effect.promise(() => owner.credentials.status())).qoj.saved).toBe(true);
+      }
+      const reconnected = yield* Effect.promise(() => expired.credentials.save({
+        provider: "qoj", qoj: { cookieJar: "session=new" }
+      }));
+      expect(reconnected.qoj.saved).toBe(true);
+      expect(reconnected.qoj.expiredAt).toBeUndefined();
+      yield* judge.syncContestFinderCatalog();
+      expect(cookies.at(-1)).toBe("session=2");
+    }));
+  });
+
+  it("caps login rejections at five and leaves the sixth session and existing catalog intact", async () => {
+    await runWithQojAuth(Effect.gen(function* () {
+      const database = yield* DatabaseServiceTag;
+      const judge = makeQojJudge(database, baseUrl);
+      const original = yield* judge.syncContestFinderCatalog();
+      const sixth = yield* Effect.promise(() => saveCatalogSession(database, 1));
+      for (let i = 2; i <= 6; i++) {
+        yield* Effect.promise(() => saveCatalogSession(database, i));
+        expiredCookies.add(`session=${i}`);
+      }
+      const error = yield* Effect.flip(judge.syncContestFinderCatalog());
+      expect(error._tag).toBe("JudgeAPIError");
+      expect(cookies).toEqual([undefined, "session=6", "session=5", "session=4", "session=3", "session=2"]);
+      expect((yield* Effect.promise(() => sixth.credentials.status())).qoj.saved).toBe(true);
+      const rows = yield* Effect.promise(() => database.db.select().from(schema.contests).all());
+      expect(rows).toHaveLength(original.contestsUpserted);
+    }));
+  }, 12000);
+
+  it.each([403, 200, 429, 503])("stops without expiring or switching users on an upstream HTTP %i failure", async status => {
+    statuses.set("/contests", status);
+    routes.set("/contests", status === 403 || status === 200 ? fixture("blocked-cloudflare-js.html") : "Unavailable");
+    await runWithQojAuth(Effect.gen(function* () {
+      const database = yield* DatabaseServiceTag;
+      yield* Effect.promise(() => saveCatalogSession(database, 1));
+      const owner = yield* Effect.promise(() => saveCatalogSession(database, 2));
+      const failure = yield* Effect.flip(makeQojJudge(database, baseUrl).syncContestFinderCatalog());
+      expect(failure._tag).toBe("JudgeAPIError");
+      expect(cookies).toEqual(["session=2"]);
+      expect((yield* Effect.promise(() => owner.credentials.status())).qoj.saved).toBe(true);
+    }));
+  });
+
+  it("stops a personal sync on expiry without borrowing an opted-in session or removing the profile", async () => {
+    expiredCookies.add(qojCookieJar);
+    const events: CredentialStatusEvent[] = [];
+    await runWithQojAuth(Effect.gen(function* () {
+      const database = yield* DatabaseServiceTag;
+      const appUserId = yield* AppUserIdTag;
+      const other = yield* Effect.promise(() => saveCatalogSession(database, 1));
+      const judge = makeQojJudge(database, { baseUrl, credentialEvents: { publish: event => events.push(event) } });
+      const results = yield* Effect.promise(() => Array.fromAsync(judge.sync({ appUserId, provider: "qoj" })));
+      expect(results.at(-1)).toMatchObject({ summary: { errors: 1 } });
+      expect(events).toEqual([expect.objectContaining({
+        appUserId, status: expect.objectContaining({ qoj: expect.objectContaining({ saved: false, expiredAt: expect.any(String) }) })
+      })]);
+      expect(cookies).toEqual([qojCookieJar]);
+      expect((yield* Effect.promise(() => other.credentials.status())).qoj.saved).toBe(true);
+      expect(yield* Effect.promise(() => database.db.select().from(schema.appUserJudgeUsers).all())).toHaveLength(1);
+    }));
   });
 
   it("rejects login-required profile HTML instead of treating it as a user", async () => {
@@ -445,33 +509,72 @@ describe("QOJ judge HTML fixtures", () => {
     });
   });
 
-  it("does not classify successful Cloudflare-looking HTML before parsing", async () => {
-    const judge = makeQojPlaygroundClient(baseUrl);
+  it.each(["cloudflare", "cloudflare-http", "cloudflare-js", "forbidden"])(
+    "keeps a saved connection when the upstream response is %s", async handle => {
+      const events: CredentialStatusEvent[] = [];
+      const judge = makeQojPlaygroundClient({ baseUrl, credentialEvents: { publish: event => events.push(event) } });
+      const result = await runWithQojAuth(Effect.gen(function* () {
+        const failure = yield* Effect.flip(judge.getUser(handle));
+        const database = yield* DatabaseServiceTag;
+        const appUserId = yield* AppUserIdTag;
+        const saved = yield* Effect.promise(() => getStoredQojCredentials({ database, appUserId }));
+        return { failure, connected: saved.ok };
+      }));
+      expect(result.failure._tag).toBe("JudgeAPIError");
+      expect(result.connected).toBe(true);
+      expect(events).toEqual([]);
+      expect(requestedPaths).toEqual([`/user/profile/${handle}`]);
+    }
+  );
 
-    await expect(runWithQojAuth(judge.getUser("cloudflare"))).resolves.toEqual({
-      handle: "cloudflare"
-    });
+  it("keeps the connection when user-authored content mentions login", async () => {
+    const judge = makeQojPlaygroundClient(baseUrl);
+    await expect(runWithQojAuth(judge.getUser("login-text"))).resolves.toEqual({ handle: "login-text" });
   });
 
-  it("returns status and response text for blocked HTTP responses", async () => {
-    routes.set("/user/profile/cloudflare-http", fixture("blocked-cloudflare.html"));
-    const judge = makeQojPlaygroundClient(baseUrl);
-
-    await expect(
-      runWithQojAuth(Effect.flip(judge.getUser("cloudflare-http")))
-    ).resolves.toMatchObject({
-      _tag: "JudgeCredentialError",
-      cause: "QOJ returned HTTP 403: Attention Required! | Cloudflare Checking your browser before accessing qoj.ac."
-    });
+  it.each(["private", "unauthorized", "redirect", "signed-out"])("disconnects only the expired account on %s and notifies its client", async handle => {
+    const events: CredentialStatusEvent[] = [];
+    const judge = makeQojPlaygroundClient({ baseUrl, credentialEvents: { publish: event => events.push(event) } });
+    await runWithQojAuth(Effect.gen(function* () {
+      const database = yield* DatabaseServiceTag;
+      const appUserId = yield* AppUserIdTag;
+      const [appUser] = yield* Effect.promise(() => database.db.select().from(schema.appUsers).all());
+      const other = yield* Effect.promise(() => createTestAppUser(database, "other"));
+      const judges = { validateCredentials: async () => undefined };
+      const owner = appRouter.createCaller({ database, appUser, judges });
+      const second = appRouter.createCaller({ database, appUser: other, judges });
+      yield* Effect.promise(() => second.credentials.save({ provider: "qoj", qoj: { cookieJar: qojCookieJar } }));
+      yield* Effect.promise(() => owner.credentials.save({
+        provider: "codeforces", codeforces: { apiKey: "test", apiSecret: "test" }
+      }));
+      const failure = yield* Effect.flip(judge.getUser(handle));
+      expect(failure._tag).toBe("JudgeCredentialError");
+      const status = yield* Effect.promise(() => owner.credentials.status());
+      expect(status).toMatchObject({ qoj: { saved: false }, codeforces: { saved: true } });
+      expect(events).toEqual([{ type: "changed", appUserId, status, occurredAt: expect.any(String) }]);
+      expect((yield* Effect.promise(() => second.credentials.status())).qoj.saved).toBe(true);
+      expect((yield* Effect.flip(judge.getUser(handle)))._tag).toBe("JudgeCredentialError");
+      expect(requestedPaths).toHaveLength(1);
+      expect(events).toHaveLength(1);
+    }));
   });
 
-  it("returns status and response text for current Cloudflare JavaScript challenge pages", async () => {
-    const judge = makeQojPlaygroundClient(baseUrl);
-
-    await expect(runWithQojAuth(Effect.flip(judge.getUser("cloudflare-js")))).resolves.toMatchObject({
-      _tag: "JudgeCredentialError",
-      cause: "QOJ returned HTTP 403: Just a moment... Just a moment... Enable JavaScript and cookies to continue"
-    });
+  it("does not clear a cookie that was replaced during a request", async () => {
+    const events: CredentialStatusEvent[] = [];
+    await runWithQojAuth(Effect.gen(function* () {
+      const database = yield* DatabaseServiceTag;
+      const appUserId = yield* AppUserIdTag;
+      const ctx = { database, appUserId };
+      const old = yield* Effect.promise(() => getStoredQojCredentials(ctx));
+      if (!old.ok) throw new Error("Missing fixture cookie");
+      const [appUser] = yield* Effect.promise(() => database.db.select().from(schema.appUsers).all());
+      const owner = appRouter.createCaller({ database, appUser, judges: { validateCredentials: async () => undefined } });
+      yield* Effect.promise(() => owner.credentials.save({ provider: "qoj", qoj: { cookieJar: "uojsessid=new" } }));
+      yield* Effect.promise(() => old.invalidate({ publish: event => events.push(event) }));
+      const saved = yield* Effect.promise(() => getStoredQojCredentials(ctx));
+      expect(saved.ok && saved.credentials.cookieJar).toBe("uojsessid=new");
+      expect(events).toEqual([]);
+    }));
   });
 
   it("returns a credential error for HTTP login-required pages with details", async () => {

@@ -1,15 +1,16 @@
+import { type DatabaseService, providerCredentials } from "@icpc-trainer/db";
 import { JUDGES } from "@icpc-trainer/shared";
 import { and, desc, eq } from "drizzle-orm";
-import type { DatabaseService } from "@icpc-trainer/db";
-import { providerCredentials } from "@icpc-trainer/db";
 
 import { decryptCredential } from "./credentialCrypto.js";
 import {
   clearCredentials,
+  getCredentialStatus,
   getLatestCredential,
   QOJ_CREDENTIAL_TYPE,
   type CredentialDatabaseContext
 } from "./credentialRepository.js";
+import type { CredentialStatusEventService } from "./index.js";
 import type { JudgeProvider } from "./judgeProvider.js";
 
 export interface StoredCodeforcesCredentials {
@@ -60,71 +61,84 @@ export const getStoredCodeforcesCredentials = async (
   };
 };
 
-export const getStoredQojCredentials = async (
+// A reconnect updates a row in place. Remove only the encrypted version that
+// actually got the login rejection, even if two requests fail concurrently.
+const invalidateQojSession = async (
   ctx: CredentialDatabaseContext,
-): Promise<StoredCredentialResult<StoredQojCredentials>> => {
-  const stored = await getLatestCredential(ctx, JUDGES.Qoj);
-
-  if (!stored) {
-    return {
-      ok: false,
-      cause: "Connect QOJ before syncing."
-    };
+  stored: typeof providerCredentials.$inferSelect,
+  events?: Pick<CredentialStatusEventService, "publish">
+) => {
+  const now = new Date();
+  const result = await ctx.database.db.update(providerCredentials).set({
+    encryptedPayload: "",
+    allowQojCatalogSync: false,
+    expiredAt: now,
+    lastValidatedAt: null,
+    updatedAt: now
+  }).where(and(
+    eq(providerCredentials.id, stored.id),
+    eq(providerCredentials.appUserId, ctx.appUserId),
+    eq(providerCredentials.provider, JUDGES.Qoj),
+    eq(providerCredentials.credentialType, QOJ_CREDENTIAL_TYPE),
+    eq(providerCredentials.encryptedPayload, stored.encryptedPayload)
+  )).run();
+  if (result.rowsAffected && events) {
+    events.publish({
+      type: "changed",
+      appUserId: ctx.appUserId,
+      status: await getCredentialStatus(ctx),
+      occurredAt: new Date().toISOString()
+    });
   }
+};
+
+const readQojSession = (
+  ctx: CredentialDatabaseContext,
+  stored: typeof providerCredentials.$inferSelect | null
+) => {
+  if (!stored) return { ok: false, cause: "Connect QOJ before syncing." } as const;
+
+  if (stored.expiredAt) return { ok: false, cause: "QOJ session expired. Reconnect with fresh cookies." } as const;
 
   const parsed = JSON.parse(decryptCredential(stored.encryptedPayload)) as Partial<StoredQojCredentials>;
-  if (typeof parsed.cookieJar !== "string") {
-    return {
-      ok: false,
-      cause: "Saved QOJ credentials are invalid."
-    };
+  if (typeof parsed.cookieJar !== "string" || !parsed.cookieJar.trim()) {
+    return { ok: false, cause: "Saved QOJ credentials are invalid." } as const;
   }
 
   return {
     ok: true,
-    credentials: parseStoredQojCredentials(parsed)
-  };
+    credentials: { cookieJar: parsed.cookieJar },
+    invalidate: (events?: Pick<CredentialStatusEventService, "publish">) =>
+      invalidateQojSession(ctx, stored, events)
+  } as const;
 };
 
-const parseStoredQojCredentials = (
-  parsed: Partial<StoredQojCredentials>
-): StoredQojCredentials => ({
-  cookieJar: parsed.cookieJar ?? ""
-});
+export const getStoredQojCredentials = async (ctx: CredentialDatabaseContext) =>
+  readQojSession(ctx, await getLatestCredential(ctx, JUDGES.Qoj));
 
-export const getLatestStoredQojCredentials = async (
-  database: DatabaseService,
-): Promise<StoredCredentialResult<StoredQojCredentials>> => {
-  const stored = await database.db
-    .select()
+// Only the shared catalog job may request these sessions. Check permission
+// again just before use in case the owner disconnected while the job ran.
+export async function* getQojCatalogSessions(database: DatabaseService) {
+  const eligible = and(
+    eq(providerCredentials.provider, JUDGES.Qoj),
+    eq(providerCredentials.credentialType, QOJ_CREDENTIAL_TYPE),
+    eq(providerCredentials.allowQojCatalogSync, true)
+  );
+  const candidates = await database.db.select({ id: providerCredentials.id })
     .from(providerCredentials)
-    .where(and(
-      eq(providerCredentials.provider, JUDGES.Qoj),
-      eq(providerCredentials.credentialType, QOJ_CREDENTIAL_TYPE)
-    ))
-    .orderBy(desc(providerCredentials.updatedAt))
-    .get();
+    .where(eligible)
+    .orderBy(desc(providerCredentials.updatedAt), desc(providerCredentials.id))
+    .limit(5)
+    .all();
 
-  if (!stored) {
-    return {
-      ok: false,
-      cause: "No saved QOJ credentials are available."
-    };
+  for (const { id } of candidates) {
+    const stored = await database.db.select().from(providerCredentials)
+      .where(and(eligible, eq(providerCredentials.id, id))).get();
+    if (!stored) continue;
+    const session = readQojSession({ database, appUserId: stored.appUserId }, stored);
+    if (session.ok) yield session;
   }
-
-  const parsed = JSON.parse(decryptCredential(stored.encryptedPayload)) as Partial<StoredQojCredentials>;
-  if (typeof parsed.cookieJar !== "string") {
-    return {
-      ok: false,
-      cause: "Saved QOJ credentials are invalid."
-    };
-  }
-
-  return {
-    ok: true,
-    credentials: parseStoredQojCredentials(parsed)
-  };
-};
+}
 
 export const clearStoredCredentials = async (
   ctx: CredentialDatabaseContext,

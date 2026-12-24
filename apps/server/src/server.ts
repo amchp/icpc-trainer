@@ -94,16 +94,16 @@ export const startServer = (
         )
       );
     }
+    const credentialEvents = createAsyncEventHub<CredentialStatusEvent>();
     const judgeRegistry: JudgeRegistry = options.judgeRegistry ?? {
       codeforces: makeCodeforcesJudge(database),
-      qoj: makeQojJudge(database)
+      qoj: makeQojJudge(database, { credentialEvents })
     };
     const judges = {
       ...createJudgeCredentialValidation(database),
       ...createJudgeSyncService(judgeRegistry, database),
       ...createFriendSubmissionSyncService(database, judgeRegistry)
     };
-    const credentialEvents = createAsyncEventHub<CredentialStatusEvent>();
 
     const ph = getPostHog();
     const analytics: Analytics | undefined = ph ? {

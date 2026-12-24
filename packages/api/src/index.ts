@@ -118,8 +118,8 @@ export type {
 
 export {
   clearStoredCredentials,
+  getQojCatalogSessions,
   getStoredCodeforcesCredentials,
-  getLatestStoredQojCredentials,
   getStoredQojCredentials
 } from "./storedCredentials.js";
 

@@ -10,7 +10,7 @@ import { JUDGES, SYNC_OPERATION_PHASES, USER_TYPES } from "@icpc-trainer/shared"
 import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
-import type { JudgeContest, JudgePreviewContest, JudgeSubmission } from "../judges.js";
+import { JudgeCredentialError, type JudgeContest, type JudgePreviewContest, type JudgeSubmission } from "../judges.js";
 import type { QojPlaygroundClient } from "../qoj.js";
 import {
   upsertExistingContestParticipations,
@@ -170,6 +170,9 @@ const runQojSyncProgram = (
           discoveryProgress.stepsLeft()
         ));
         yield* discoveryProgress.completeCurrent(user.username);
+        if (userContestsResult.left.cause instanceof JudgeCredentialError) {
+          return yield* emit(finalEvent(provider, discoveryProgress.stepsTotal, summary));
+        }
         continue;
       }
 
@@ -190,6 +193,9 @@ const runQojSyncProgram = (
           discoveryProgress.stepsLeft()
         ));
         yield* discoveryProgress.completeCurrent(user.username);
+        if (userSubmissionsResult.left.cause instanceof JudgeCredentialError) {
+          return yield* emit(finalEvent(provider, discoveryProgress.stepsTotal, summary));
+        }
         continue;
       }
 
@@ -227,6 +233,9 @@ const runQojSyncProgram = (
           contestProgress.stepsTotal,
           contestProgress.stepsLeft()
         ));
+        if (contestSyncResult.left.cause instanceof JudgeCredentialError) {
+          return yield* emit(finalEvent(provider, contestProgress.stepsTotal, summary));
+        }
         continue;
       }
 

@@ -177,6 +177,8 @@ export const providerCredentials = sqliteTable("provider_credentials", {
   provider: text("provider").notNull(),
   providerUserKey: text("provider_user_key").notNull(),
   credentialType: text("credential_type").notNull(),
+  expiredAt: integer("expired_at", { mode: "timestamp_ms" }),
+  allowQojCatalogSync: integer("allow_qoj_catalog_sync", { mode: "boolean" }).notNull().default(false),
   encryptedPayload: text("encrypted_payload").notNull(),
   lastValidatedAt: integer("last_validated_at", { mode: "timestamp_ms" }),
   ...timestamps

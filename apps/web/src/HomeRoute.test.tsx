@@ -1,3 +1,4 @@
+import type { CredentialStatus } from "@icpc-trainer/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   JUDGE_SYNC_EVENT_TYPES as JudgeSyncEventType,
@@ -27,7 +28,7 @@ import { ToasterProvider } from "./Toaster.js";
 import { trpc } from "./trpc.js";
 
 const navigateMock = vi.hoisted(() => vi.fn());
-const credentialStatusMock = vi.hoisted(() => vi.fn(async () => ({
+const credentialStatusMock = vi.hoisted(() => vi.fn(async (): Promise<CredentialStatus> => ({
   codeforces: {
     saved: true
   },
@@ -411,6 +412,16 @@ describe("app shell", () => {
     });
   });
 
+  it("asks a returning user to reconnect when a background sync expired QOJ", async () => {
+    credentialStatusMock.mockResolvedValue({
+      codeforces: { saved: true },
+      qoj: { saved: false, expiredAt: "2026-01-01T00:00:00.000Z" }
+    });
+    renderWithQuery(<ProtectedLayout />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Paste fresh cookies");
+    expect(screen.getByRole("link", { name: "Reconnect QOJ" })).toBeInTheDocument();
+  });
+
   it("renders the home shell without sync progress while idle", async () => {
     renderWithQuery(<ProtectedLayout />);
 
@@ -755,6 +766,19 @@ describe("app shell", () => {
     expect(navigateMock).toHaveBeenCalledWith({ to: "/" });
   });
 
+  it("only enables shared QOJ catalog access after an explicit opt-in", async () => {
+    renderWithQuery(<QojConnectJudgePage />);
+    const checkbox = screen.getByRole("checkbox", { name: /shared contest catalog/i });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    fireEvent.change(screen.getByLabelText("Handle"), { target: { value: "qoj-user" } });
+    fireEvent.change(screen.getByLabelText("__Host-UOJSESSID"), { target: { value: "session" } });
+    fireEvent.click(screen.getByRole("button", { name: /enter/i }));
+    await waitFor(() => expect(trpc.credentials.create.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "qoj", allowQojCatalogSync: true })
+    ));
+  });
+
   it.each([
     { remember: " remember-token ", session: "", cookieJar: "__Host-UOJREMEMBER=remember-token", submitField: "__Host-UOJREMEMBER" },
     { remember: "", session: " session ", cookieJar: "__Host-UOJSESSID=session", submitField: "__Host-UOJSESSID" },
@@ -772,6 +796,7 @@ describe("app shell", () => {
         expect.objectContaining({
           provider: "qoj",
           providerUserKey: "qoj-user",
+          allowQojCatalogSync: false,
           qoj: {
             cookieJar
           }

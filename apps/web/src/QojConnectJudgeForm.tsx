@@ -39,6 +39,7 @@ export function QojConnectJudgeForm({
   const form = useForm({
     defaultValues: {
       handle: "",
+      allowQojCatalogSync: false,
       qojCookies: emptyQojCookies()
     },
     onSubmit: async ({ value }) => {
@@ -46,6 +47,7 @@ export function QojConnectJudgeForm({
         const status = await trpc.credentials.create.mutate({
           provider: "qoj",
           providerUserKey: value.handle,
+          allowQojCatalogSync: value.allowQojCatalogSync,
           qoj: {
             cookieJar: buildQojCookieJar(value.qojCookies)
           }
@@ -122,6 +124,21 @@ export function QojConnectJudgeForm({
               </form.Field>
             ))}
           </div>
+
+          <form.Field name="allowQojCatalogSync">
+            {(field) => (
+              <label className="flex items-start gap-2 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.checked)}
+                  disabled={form.state.isSubmitting}
+                />
+                {t("allowQojCatalogSync")}
+              </label>
+            )}
+          </form.Field>
 
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(isSubmitting) => (

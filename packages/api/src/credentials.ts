@@ -64,6 +64,7 @@ export const saveCredentialsInputSchema = z.discriminatedUnion("provider", [
   }),
   z.object({
     provider: z.literal("qoj"),
+    allowQojCatalogSync: z.boolean().optional(),
     providerUserKey: optionalTrimmedString,
     qoj: z.object({
       cookieJar: requiredTrimmedString("QOJ cookie jar is required to save credentials.")

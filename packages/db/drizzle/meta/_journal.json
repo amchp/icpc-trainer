@@ -57,6 +57,13 @@
       "when": 1798131114675,
       "tag": "0007_problem_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798134116474,
+      "tag": "0008_qoj_session_status",
+      "breakpoints": true
     }
   ]
 }

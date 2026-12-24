@@ -21,6 +21,7 @@ export interface CredentialStatus {
   };
   readonly qoj: {
     readonly saved: boolean;
+    readonly expiredAt?: string;
     readonly lastValidatedAt?: string;
   };
 }
@@ -28,6 +29,7 @@ export interface CredentialStatus {
 export interface SaveCredentialsInput {
   readonly provider: JudgeProvider;
   readonly providerUserKey?: string;
+  readonly allowQojCatalogSync?: boolean;
   readonly codeforces?: {
     readonly apiKey?: string;
     readonly apiSecret?: string;
@@ -151,7 +153,8 @@ export const getCredentialStatus = async (ctx: CredentialDatabaseContext): Promi
       lastValidatedAt: codeforces?.lastValidatedAt?.toISOString()
     },
     qoj: {
-      saved: qoj !== null,
+      saved: qoj !== null && qoj.expiredAt === null,
+      expiredAt: qoj?.expiredAt?.toISOString(),
       lastValidatedAt: qoj?.lastValidatedAt?.toISOString()
     }
   };
@@ -164,6 +167,7 @@ export const saveEncryptedCredential = async (
 ): Promise<CredentialStatus> => {
   const now = new Date();
   const profileUsername = trackedProfileUsername(input);
+  const allowQojCatalogSync = input.provider === JUDGES.Qoj && input.allowQojCatalogSync === true;
   const judge = judgeFromProvider(input.provider);
 
   await ctx.database.db
@@ -174,6 +178,7 @@ export const saveEncryptedCredential = async (
       providerUserKey: DEFAULT_PROVIDER_USER_KEY,
       credentialType: credentialTypeFor(input.provider),
       encryptedPayload,
+      allowQojCatalogSync,
       lastValidatedAt: now,
       createdAt: now,
       updatedAt: now
@@ -187,6 +192,8 @@ export const saveEncryptedCredential = async (
       ],
       set: {
         encryptedPayload,
+        allowQojCatalogSync,
+        expiredAt: null,
         lastValidatedAt: now,
         updatedAt: now
       }
