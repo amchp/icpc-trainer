@@ -29,7 +29,7 @@
     "build": "pnpm -r build",
     "typecheck": "tsc -b",
     "test": "pnpm -r test",
-    "check:training": "pnpm --filter @icpc-trainer/api... build && pnpm --filter @icpc-trainer/api exec vitest run test/trainingSql.test.ts test/listLimits.test.ts && pnpm --filter @icpc-trainer/server exec vitest run test/trainingBudgets.test.ts",
+    "check:training": "pnpm --filter @icpc-trainer/api... build && pnpm --filter @icpc-trainer/api exec vitest run test/trainingSql.test.ts test/problemSnapshot.test.ts test/problemSnapshot.perf.test.ts test/listLimits.test.ts && pnpm --filter @icpc-trainer/server exec vitest run test/trainingBudgets.test.ts",
     "perf:check": "node apps/web/scripts/verify-startup.mjs",
     "test:e2e": "pnpm --filter @icpc-trainer/web test:e2e"
   },

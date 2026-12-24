@@ -2,7 +2,6 @@ import { type DatabaseService } from "@icpc-trainer/db";
 import { JUDGES } from "@icpc-trainer/shared";
 import { Effect } from "effect";
 
-import { getContestFinderCatalog } from "../contestFinder/index.js";
 import { upsertExistingContestParticipations } from "../contestParticipation.js";
 import { codeforcesContestParticipations } from "../contestFinder/codeforces.js";
 import { syncUserSubmissions, type SyncUser } from "./persistence.js";
@@ -18,9 +17,8 @@ export const syncCodeforcesFriendSubmissions = (
     queueMissingSubmissions: false,
     userSubmissions: history.submissions
   });
-  const catalog = yield* getContestFinderCatalog(database, "codeforces", JUDGES.Codeforces);
   // Rebuild from local history so incremental pages never replace earlier participation.
   yield* upsertExistingContestParticipations(database, "codeforces", JUDGES.Codeforces,
-    codeforcesContestParticipations(friend, history.submissions, catalog));
-  return { ...result, fetched: history.fetched };
+    codeforcesContestParticipations(friend, history.submissions));
+  return { ...result, fetched: history.fetched, skipped: result.skipped + history.skipped };
 });

@@ -1,3 +1,5 @@
+export type { ProblemCatalog, PersonalProblems, ProblemSnapshot, ProblemVersions } from "./problemSnapshot.js";
+export { rebuildProblemProgress } from "./problemProgress.js";
 import { APP_SERVICE_ID, type HealthStatus } from "@icpc-trainer/shared";
 import type { DatabaseService } from "@icpc-trainer/db";
 import { initTRPC } from "@trpc/server";

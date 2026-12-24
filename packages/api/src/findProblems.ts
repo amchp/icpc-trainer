@@ -1,3 +1,4 @@
+import { getProblemSnapshot, snapshotInput } from "./problemSnapshot.js";
 import type { initTRPC } from "@trpc/server";
 import { listInputSchema } from "./listInput.js";
 
@@ -11,6 +12,8 @@ type TrpcInstance = ReturnType<typeof initTRPC.context<ApiContext>>["create"] ex
 
 export const createFindProblemsRouter = (t: TrpcInstance) =>
   t.router({
+    snapshot: t.procedure.input(snapshotInput).query(({ ctx, input }) =>
+      getProblemSnapshot(ctx.database, requireAppUser(ctx.appUser).id, input)),
     overview: t.procedure.input(listInputSchema).query(({ ctx, input }) =>
       getFindProblemsOverview(ctx.database, requireAppUser(ctx.appUser).id, input?.limit))
   });

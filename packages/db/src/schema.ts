@@ -189,7 +189,23 @@ export const providerCredentials = sqliteTable("provider_credentials", {
   )
 ]);
 
+// Snapshots belong to the canonical judge handle, never to a viewer's roster.
+export const problemProgress = sqliteTable("problem_progress", {
+  userId: integer("user_id").references(() => users.id).primaryKey(),
+  revision: integer("revision").notNull(),
+  builtRevision: integer("built_revision"),
+  bits: text("bits")
+});
+
+export const trainingVersions = sqliteTable("training_versions", {
+  scope: text("scope").notNull(),
+  owner: integer("owner").notNull(),
+  token: text("token").notNull()
+}, (table) => [primaryKey({ columns: [table.scope, table.owner] })]);
+
 export const schema = {
+  problemProgress,
+  trainingVersions,
   healthChecks,
   appUsers,
   users,

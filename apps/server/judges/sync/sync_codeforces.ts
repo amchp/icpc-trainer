@@ -1,5 +1,6 @@
 import {
   AppUserIdTag,
+  rebuildProblemProgress,
   type AppScopedJudgeSyncInput,
   type JudgeSyncEvent,
   type JudgeSyncInput,
@@ -23,6 +24,7 @@ import {
   finalEvent,
   runJudgeOperation,
   syncOperationErrorEvent,
+  syncEffect,
   type SyncOperationError
 } from "./events.js";
 import {
@@ -137,6 +139,8 @@ const runCodeforcesSyncProgram = (
     }
 
     const syncUsers = syncUsersResult.right;
+    // A profile may import several missing contests. Build its progress once after all retries.
+    const deferredProgress = new Set<number>();
     const pendingSubmissionsByContest = new Map<string, PendingSubmission[]>();
     const missingProblemIdsByContest = new Map<string, Set<string>>();
     yield* emit(startedEvent(provider));
@@ -186,6 +190,7 @@ const runCodeforcesSyncProgram = (
       const userSyncResult = yield* Effect.either(
         syncUserSubmissions(database, provider, judgeId, user, {
           queueMissingSubmissions: true,
+          deferredProgress,
           userSubmissions: userSubmissionsResult.right.submissions
         })
       );
@@ -202,7 +207,7 @@ const runCodeforcesSyncProgram = (
         summary.submissionsFetched += userSubmissionsResult.right.fetched;
         summary.submissionsInserted += userSyncResult.right.inserted;
         summary.submissionsUpdated += userSyncResult.right.updated;
-        summary.submissionsSkipped += userSyncResult.right.skipped;
+        summary.submissionsSkipped += userSyncResult.right.skipped + userSubmissionsResult.right.skipped;
 
         for (const pending of userSyncResult.right.pendingSubmissions) {
           if (pending.submission.judgeContestId === undefined) {
@@ -271,7 +276,7 @@ const runCodeforcesSyncProgram = (
       }
 
       const retryResult = yield* Effect.either(
-        retryPendingSubmissions(database, provider, judgeId, pendingSubmissions)
+        retryPendingSubmissions(database, provider, judgeId, pendingSubmissions, deferredProgress)
       );
       if (retryResult._tag === "Left") {
         summary.errors += 1;
@@ -298,6 +303,15 @@ const runCodeforcesSyncProgram = (
       yield* contestProgress.completeCurrent(contestJudgeId);
     }
 
+    if (deferredProgress.size) {
+      const result = yield* Effect.either(syncEffect({
+        provider, phase: SYNC_OPERATION_PHASES.Database, action: "rebuild problem progress"
+      }, () => rebuildProblemProgress(database, [...deferredProgress])));
+      if (result._tag === "Left") {
+        summary.errors += 1;
+        yield* emit(syncOperationErrorEvent(result.left, contestProgress.stepsTotal, 0));
+      }
+    }
     yield* emit(finalEvent(provider, contestProgress.stepsTotal, summary));
   });
 

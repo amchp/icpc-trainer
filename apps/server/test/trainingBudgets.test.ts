@@ -70,6 +70,32 @@ it("bounds training page transfers, database round trips and statement counts", 
       await seed(db, user.id);
       const login = vi.spyOn(auth, "appUserFromHttpRequest").mockResolvedValue(user);
       try {
+        const url = server.url + "/trpc/findProblems.snapshot";
+        const snapshot = async (input: object) => {
+          trips = statements = 0;
+          const body = await getBatch(url + "?" + new URLSearchParams({ input: JSON.stringify(input) }));
+          const decoded = gunzipSync(body);
+          const data = JSON.parse(decoded.toString()).result.data;
+          console.info("problem snapshot", { trips, statements, gzip: body.length, raw: decoded.length });
+          return { data, bytes: body.length };
+        };
+        const cold = await snapshot({});
+        expect(cold.data.catalog.problems).toHaveLength(1200);
+        expect(cold.data.personal.friendCounts[0]).toBe(60);
+        expect(cold.bytes).toBeLessThan(20_000);
+        expect(trips).toBeLessThanOrEqual(6);
+        expect(statements).toBeLessThanOrEqual(14);
+        const { versions } = cold.data;
+        const warm = await snapshot({ catalog: versions.catalog, statistics: versions.statistics });
+        expect(warm.data).toEqual({ versions, personal: cold.data.personal });
+        expect(warm.bytes).toBeLessThan(1_000);
+        expect(statements).toBeLessThanOrEqual(8);
+        expect(trips).toBeLessThanOrEqual(2);
+        trips = statements = 0;
+        const unchanged = await fetch(url + "?" + new URLSearchParams({ input: JSON.stringify(versions) }));
+        expect(await unchanged.json()).toEqual({ result: { data: { versions } } });
+        expect(trips).toBe(1);
+        expect(statements).toBe(2);
         for (const { path, counts, sql, bytes, raw, previewOnly } of [
           { path: "findProblems.overview,upsolving.overview", counts: [1200, 600], sql: 4, bytes: [3200, 32000], raw: [47000, 630000] },
           { path: "findProblems.overview,upsolving.problemPreview", counts: [1200, 50], sql: 2, bytes: [2200], raw: [33000], previewOnly: true },

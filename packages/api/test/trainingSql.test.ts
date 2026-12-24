@@ -17,17 +17,21 @@ it("avoids aggregate ORDER BY rejected by hosted Turso in training queries", asy
       const caller = appRouter.createCaller({ database, appUser, judges: { validateCredentials: vi.fn() } });
       // Capture Drizzle's generated SQL for both individual statements and batches.
       const compile = vi.spyOn(SQLiteAsyncDialect.prototype, "sqlToQuery");
+      const capture = async (run: () => Promise<unknown>) => {
+        compile.mockClear();
+        await run();
+        expect(compile).toHaveBeenCalled();
+        for (const { value } of compile.mock.results) {
+          expect(value.sql).not.toMatch(/\bjson_group_array\s*\([^)]*\border\s+by\b/i);
+          plans.push({ sql: `EXPLAIN QUERY PLAN ${value.sql}`, args: value.params });
+        }
+      };
       try {
+        await capture(() => caller.findProblems.snapshot());
         for (const read of [caller.findProblems.overview, caller.upsolving.problemPreview,
           caller.upsolving.overview, caller.contestFinder.overview, caller.upsolving.contests]) {
           for (const input of [{ limit: 50 }, undefined]) {
-            compile.mockClear();
-            await read(input);
-            expect(compile).toHaveBeenCalled();
-            for (const { value } of compile.mock.results) {
-              expect(value.sql).not.toMatch(/\bjson_group_array\s*\([^)]*\border\s+by\b/i);
-              plans.push({ sql: `EXPLAIN QUERY PLAN ${value.sql}`, args: value.params });
-            }
+            await capture(() => read(input));
           }
         }
       } finally {

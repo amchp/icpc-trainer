@@ -1,4 +1,5 @@
 import {
+  rebuildProblemProgress,
   type JudgeSyncInput,
   JudgeSyncStep
 } from "@icpc-trainer/api";
@@ -124,7 +125,8 @@ export const existingSubmissionsByJudgeId = (
   database: DatabaseService,
   judge: JUDGES,
   user: SyncUser,
-  provider: JudgeSyncInput["provider"]
+  provider: JudgeSyncInput["provider"],
+  ids: readonly string[]
 ): Effect.Effect<ReadonlyMap<string, ExistingSubmissionRow>, SyncOperationError> =>
   syncEffect({
     provider,
@@ -143,7 +145,8 @@ export const existingSubmissionsByJudgeId = (
       })
       .from(submissions)
       .innerJoin(problems, eq(problems.id, submissions.problemId))
-      .where(and(eq(submissions.judge, judge), eq(submissions.userId, user.id)))
+      .where(and(eq(submissions.judge, judge), eq(submissions.userId, user.id),
+        ids.length <= SQLITE_BINDING_CHUNK_SIZE ? inArray(submissions.judgeId, [...ids]) : undefined))
       .all();
 
     return new Map(rows.map((row) => [row.judgeId, row]));
@@ -228,6 +231,7 @@ export const refreshUserContestStatesFromSubmissions = (
     readonly acceptedCount: number | null;
     readonly distinctProblemCount: number;
     readonly lastSubmissionAt: Date | string | number | null;
+    readonly lastMappingAt: Date | null;
   }>();
 
   for (const contestIdChunk of chunks(uniqueContestIds, SQLITE_BINDING_CHUNK_SIZE)) {
@@ -237,7 +241,8 @@ export const refreshUserContestStatesFromSubmissions = (
         submissionCount: count(submissions.id),
         acceptedCount: sum(eq(submissions.status, SUBMISSION_STATUSES.AC)).mapWith(Number),
         distinctProblemCount: countDistinct(submissions.problemId),
-        lastSubmissionAt: max(submissions.submittedAt)
+        lastSubmissionAt: max(submissions.submittedAt),
+        lastMappingAt: max(submissions.updatedAt)
       })
       .from(submissions)
       .innerJoin(problems, eq(problems.id, submissions.problemId))
@@ -267,11 +272,11 @@ export const refreshUserContestStatesFromSubmissions = (
       distinctProblemCount,
       simulated: distinctProblemCount >= 2,
       lastSubmissionAt,
-      updatedAt: timestamp
+      updatedAt: row?.lastMappingAt ?? timestamp
     };
   });
 
-  await writeContestStates(database, stateRows);
+  await writeContestStates(database, stateRows, "mapped");
 });
 
 export const upsertContest = (
@@ -442,12 +447,19 @@ const syncUserSubmissionRows = (
   options: {
     readonly userSubmissions: ReadonlyArray<JudgeSubmission>;
     readonly queueMissingSubmissions: boolean;
+    readonly deferredProgress?: Set<number>;
     readonly countMissingAsSkipped: boolean;
   }
 ): Effect.Effect<UserSubmissionSyncResult, SyncOperationError> =>
   Effect.gen(function* () {
     const userSubmissions = options.userSubmissions;
-    const existingSubmissions = new Map(yield* existingSubmissionsByJudgeId(database, judge, user, provider));
+    if (userSubmissions.length === 0) {
+      return { fetched: 0, inserted: 0, updated: 0, skipped: 0, missingProblems: 0,
+        pendingSubmissions: [], missingSubmissions: [] };
+    }
+    const existingSubmissions = new Map(yield* existingSubmissionsByJudgeId(
+      database, judge, user, provider, userSubmissions.map(row => row.judgeId)
+    ));
     const problemRows = yield* findProblemsByJudgeId(
       database,
       judge,
@@ -513,6 +525,10 @@ const syncUserSubmissionRows = (
       userSubmissionBatchContext(provider, user),
       () => upsertSubmissionRows(database, judge, submissionWrites, timestamp)
     );
+    if (submissionWrites.length > 0) {
+      if (options.deferredProgress) options.deferredProgress.add(user.id);
+      else yield* syncEffect(userSubmissionBatchContext(provider, user), () => rebuildProblemProgress(database, [user.id]));
+    }
     inserted += writeResult.inserted;
     updated += writeResult.updated;
     skipped += writeResult.skipped;
@@ -558,6 +574,7 @@ export const syncUserSubmissions = (
   user: SyncUser,
   options: {
     readonly queueMissingSubmissions: boolean;
+    readonly deferredProgress?: Set<number>;
     readonly userSubmissions: ReadonlyArray<JudgeSubmission>;
   }
 ): Effect.Effect<UserSubmissionSyncResult, SyncOperationError> =>
@@ -570,7 +587,8 @@ export const retryPendingSubmissions = (
   database: DatabaseService,
   provider: JudgeSyncInput["provider"],
   judge: JUDGES,
-  pendingSubmissions: ReadonlyArray<PendingSubmission>
+  pendingSubmissions: ReadonlyArray<PendingSubmission>,
+  deferredProgress: Set<number>
 ): Effect.Effect<PendingSubmissionRetryResult, SyncOperationError> =>
   Effect.gen(function* () {
     const pendingByUser = new Map<number, { readonly user: SyncUser; readonly submissions: JudgeSubmission[] }>();
@@ -593,6 +611,7 @@ export const retryPendingSubmissions = (
       const result = yield* syncUserSubmissionRows(database, provider, judge, user, {
         userSubmissions,
         queueMissingSubmissions: false,
+        deferredProgress,
         countMissingAsSkipped: false
       });
 

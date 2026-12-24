@@ -22,6 +22,7 @@ import {
   type SyncFriendSubmissionsResult
 } from "../judges/judges.js";
 import type { QojPlaygroundClient } from "../judges/qoj.js";
+import { syncCodeforcesFriendSubmissions } from "../judges/sync/codeforcesFriendSubmissions.js";
 import { createCodeforcesJudgeSync, type CodeforcesSyncOperations } from "../judges/sync/sync_codeforces.js";
 import { createQojJudgeSync } from "../judges/sync/sync_qoj.js";
 import { createJudgeSyncService } from "../judges/sync/sync.js";
@@ -374,6 +375,33 @@ describe("createJudgeSyncService", () => {
       expect(getContest).not.toHaveBeenCalled();
       expect(events.at(-1)).toMatchObject({ type: "completed", summary: { usersProcessed: 1, contestsSynced: 0, errors: 0 } });
     }, { saveCredentials: false });
+  });
+
+  it("repairs late friend mappings and skips all progress writes on an unchanged sync", async () => {
+    let trips = 0;
+    await withDatabase(async (database, appUserId) => {
+      const { db } = database;
+      const date = new Date();
+      const base = { judge: JUDGES.Codeforces, createdAt: date, updatedAt: date };
+      const [friend] = await db.insert(users).values({ ...base, username: "friend" }).returning();
+      const [contest] = await db.insert(contests).values({ ...base, judgeId: "1", name: "Round", link: "/1" }).returning();
+      const sync = (first = false) => Effect.runPromise(syncCodeforcesFriendSubmissions(database, friend!, () =>
+        Effect.succeed(first ? [{
+          judgeId: "100", judgeProblemId: "1A", judgeContestId: "1", problemName: "A",
+          verdict: SUBMISSION_STATUSES.AC, submittedAt: date
+        }] : [])
+      ).pipe(Effect.provideService(AppUserIdTag, appUserId)));
+      expect((await sync(true)).inserted).toBe(0);
+      await db.insert(problems).values({ ...base, contestId: contest!.id, judgeId: "1A", name: "A",
+        link: "/1A", solves: 0, rating: 900 });
+      expect((await sync()).inserted).toBe(1);
+      const progress = await db.select().from(schema.problemProgress);
+      expect(progress).toEqual([expect.objectContaining({ revision: 1, builtRevision: 1, bits: expect.any(String) })]);
+      trips = 0;
+      expect(await sync()).toMatchObject({ fetched: 0, inserted: 0, updated: 0, skipped: 1 });
+      expect(trips).toBe(1);
+      expect(await db.select().from(schema.problemProgress)).toEqual(progress);
+    }, { saveCredentials: false, onQuery: () => { trips++; } });
   });
 
   it.each([USER_TYPES.Profile, USER_TYPES.Friend])("syncs %s submissions incrementally without losing earlier Gym participation", async (role) => {
@@ -1532,14 +1560,15 @@ describe("createJudgeSyncService", () => {
 
       problem.tags = ["math", "greedy"];
       await sync();
-      expect(await changes()).toBe(baseline + 2);
+      // Two tag changes and their atomic catalog revision updates.
+      expect(await changes()).toBe(baseline + 4);
       expect((await database.db.select().from(problemTags)).map((row) => row.tag).sort()).toEqual(["greedy", "math"]);
 
       contest.name = "Renamed Round (Div. 3)";
       problem.rating = 1350;
       stats.solvedCount = 150;
       await sync();
-      expect(await changes()).toBe(baseline + 4);
+      expect(await changes()).toBe(baseline + 8);
       expect(await database.db.select().from(contests).get()).toMatchObject({
         name: contest.name, participants: 500, stars: 5
       });

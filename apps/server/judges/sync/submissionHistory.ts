@@ -1,14 +1,14 @@
 import { AppUserIdTag, JudgeSyncStep } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, type DatabaseServiceTag, schema } from "@icpc-trainer/db";
-import { SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
-import { eq } from "drizzle-orm";
+import { JUDGES, SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { GetSubmissionsOptions, JudgeSubmission } from "../judges.js";
 import { runJudgeOperation, syncEffect } from "./events.js";
 import type { SyncUser } from "./persistence.js";
 
-const { judgeSubmissionHistory } = schema;
+const { judgeSubmissionHistory, submissions, problems, userContestStates } = schema;
 
 // Keep unmapped submissions too: a known submission can safely stop pagination
 // without preventing a later sync from importing its contest and problems.
@@ -23,8 +23,21 @@ export const fetchCodeforcesSubmissionHistory = (
     action: `submission history for user ${user.username}`,
     userHandle: user.username
   };
-  const history = yield* syncEffect(context, () => database.db.select()
-    .from(judgeSubmissionHistory).where(eq(judgeSubmissionHistory.userId, user.id)).all());
+  // The pagination boundary needs IDs, not every historical problem name and
+  // timestamp. Preserve unresolved mappings and interrupted contest-state writes.
+  const h = judgeSubmissionHistory;
+  const history = yield* syncEffect(context, () => database.db.select({
+    judgeId: h.judgeId, isPending: h.isPending, contest: h.judgeContestId,
+    mapped: sql`${submissions.status} = ${h.status} and ${problems.judgeId} = ${h.judgeProblemId}
+      and ${submissions.submittedAt} = ${h.submittedAt}
+      and ${userContestStates.updatedAt} >= ${submissions.updatedAt}`.mapWith(Boolean)
+  }).from(h)
+    .leftJoin(submissions, and(eq(submissions.userId, h.userId), eq(submissions.judge, JUDGES.Codeforces),
+      eq(submissions.judgeId, h.judgeId)))
+    .leftJoin(problems, eq(problems.id, submissions.problemId))
+    .leftJoin(userContestStates, and(eq(userContestStates.userId, h.userId),
+      eq(userContestStates.contestId, problems.contestId)))
+    .where(eq(h.userId, user.id)).all());
   // Keep fetching through outstanding verdicts even if newer submissions are final.
   const oldestPendingId = history.reduce((oldest, submission) =>
     submission.isPending ? Math.min(oldest, Number(submission.judgeId)) : oldest, Infinity);
@@ -53,21 +66,35 @@ export const fetchCodeforcesSubmissionHistory = (
         isPending: submission.isPending ?? false
       }))).onConflictDoUpdate({
         target: [judgeSubmissionHistory.userId, judgeSubmissionHistory.judgeId],
-        set: { status: excludedColumn("status"), isPending: excludedColumn("is_pending") }
+        set: {
+          status: excludedColumn("status"), isPending: excludedColumn("is_pending"),
+          judgeProblemId: excludedColumn("judge_problem_id"), judgeContestId: excludedColumn("judge_contest_id"),
+          submittedAt: excludedColumn("submitted_at")
+        }
       }));
     const [first, ...rest] = writes;
     if (first !== undefined) await database.db.batch([first, ...rest]);
   });
 
-  const byId = new Map<string, JudgeSubmission>(history.map((submission) => [submission.judgeId, {
-    judgeId: submission.judgeId,
-    judgeContestId: submission.judgeContestId ?? undefined,
-    judgeProblemId: submission.judgeProblemId,
-    problemName: submission.problemName,
-    verdict: submission.status,
-    submittedAt: submission.submittedAt,
-    isPending: submission.isPending
-  }]));
+  // Include prior submissions for touched contests so incremental friend pages
+  // cannot erase participation. A normal unchanged sync stops after the ID query.
+  const affected = new Set(fetched.map(row => row.judgeContestId));
+  for (const row of history) {
+    if (!row.isPending && !row.mapped) affected.add(row.contest ?? undefined);
+  }
+  const incoming = new Set(fetched.map(row => row.judgeId));
+  const earlier = history.filter(row => !incoming.has(row.judgeId) && affected.has(row.contest ?? undefined));
+  const byId = new Map<string, JudgeSubmission>();
+  for (const batch of chunks(earlier, SQLITE_BINDING_CHUNK_SIZE)) {
+    const saved = yield* syncEffect(context, () => database.db.select().from(h)
+      .where(and(eq(h.userId, user.id), inArray(h.judgeId, batch.map(row => row.judgeId)))).all());
+    for (const row of saved) byId.set(row.judgeId, {
+      judgeId: row.judgeId, judgeContestId: row.judgeContestId ?? undefined,
+      judgeProblemId: row.judgeProblemId, problemName: row.problemName, verdict: row.status,
+      submittedAt: row.submittedAt, isPending: row.isPending
+    });
+  }
   for (const submission of fetched) byId.set(submission.judgeId, submission);
-  return { fetched: fetched.length, submissions: [...byId.values()].filter((submission) => !submission.isPending) };
+  const skipped = history.filter(row => !row.isPending && !byId.has(row.judgeId)).length;
+  return { fetched: fetched.length, skipped, submissions: [...byId.values()].filter(row => !row.isPending) };
 });
