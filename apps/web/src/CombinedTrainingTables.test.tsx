@@ -15,6 +15,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import * as judgeSources from "./JudgeSourceFilter.js";
 import { useUrlTableFilters } from "./urlTableFilters.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { practiceScore } from "./practiceScore.js";
 import { ProblemsTable } from "./ProblemsTable.js";
 import { defaultContestFilters, TrainingContestsTable } from "./TrainingContestsTable.js";
 import * as trainingModel from "./combinedTrainingModel.js";
@@ -176,6 +177,22 @@ describe("combined Problems", () => {
     expect(order()).toEqual([warmup, shared, qoj, hard]);
     sort(/Rating,/);
     expect(order()).toEqual([qoj, warmup, shared, hard]);
+  });
+
+  it("sorts by descending practice score on the first click and keeps unrated problems last", () => {
+    const level = { rating: 1300, seed: 1300, contests: 2, source: "contests" } as const;
+    const rows = combineProblems(catalog.rows, upsolving).map(row => ({
+      ...row, ...(row.rating > 0 && { practice: practiceScore(row.rating, level, 4, 2) })
+    }));
+    render(<ProblemsTable snapshotRows={rows} upsolving={[]} />);
+    const order = () => screen.getAllByRole("link").map(link => link.textContent);
+    const initial = order();
+    const sort = () => fireEvent.click(screen.getByRole("button", { name: /Score,/ }));
+    sort();
+    expect(order()).toEqual([initial[2], initial[1], initial[3], initial[0]]);
+    expect(screen.getByRole("button", { name: "Explain score 115 for B. Shared problem" })).toBeVisible();
+    sort();
+    expect(order()).toEqual([initial[3], initial[1], initial[2], initial[0]]);
   });
 
   it("has no preset menu, no tags column, and filters by contest participation", () => {

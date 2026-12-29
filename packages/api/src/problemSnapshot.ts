@@ -5,6 +5,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { practiceSignals, type PracticeSignals } from "./practiceSignals.js";
 import { rosterIds } from "./problemMetadata.js";
 import { decodeProgress, forEachProblem, rebuildProblemProgress } from "./problemProgress.js";
 
@@ -28,6 +29,7 @@ export interface PersonalProblems {
   solved: string;
   friendCounts: number[];
   simulated: number[];
+  practice?: PracticeSignals;
   manual: Record<number, UpsolvingManualProblemStatus>;
   extra: ProblemCatalog;
   extraStatistics: Metrics[];
@@ -61,7 +63,7 @@ function fingerprint(appUserId: number,
   return {
     catalog,
     statistics: catalog + "-" + t.statistics,
-    personal: createHash("sha256").update(JSON.stringify([catalog, appUserId, t.review, t.extras, handles])).digest("hex")
+    personal: createHash("sha256").update(JSON.stringify([2, catalog, appUserId, t.review, t.extras, handles])).digest("hex")
   };
 }
 
@@ -123,7 +125,7 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
   const [handles, overrides, simulations, extraRows, tokens, members] = await database.db.batch([
     database.db.select({ id: membership.userId, role: membership.role, progress: problemProgress }).from(membership)
       .leftJoin(problemProgress, eq(problemProgress.userId, membership.userId))
-      .where(eq(membership.appUserId, appUserId)),
+      .where(eq(membership.appUserId, appUserId)).orderBy(asc(membership.userId)),
     database.db.select({ id: reviews.problemId, status: reviews.status })
       .from(reviews).where(eq(reviews.appUserId, appUserId)),
     database.db.select({ id: contests.id }).from(contests).where(inArray(contests.id, simulated))
@@ -134,8 +136,15 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
   ]);
   const extra = normalize(extraRows);
   const position = new Map<number, number>();
-  for (const [id] of catalog.problems) position.set(id, position.size);
-  for (const [id] of extra.catalog.problems) position.set(id, position.size);
+  const contestByProblem = new Map<number, number>();
+  for (const source of [catalog, extra.catalog]) {
+    for (const [id, contest] of source.problems) {
+      position.set(id, position.size);
+      contestByProblem.set(id, contest);
+    }
+  }
+  const simulatedIds = simulations.map(r => r.id);
+  const practice = practiceSignals(contestByProblem, new Set(simulatedIds));
   const attempted = Buffer.alloc(Math.ceil(position.size / 8));
   const solved = Buffer.alloc(attempted.length);
   const friendCounts = Array<number>(position.size).fill(0);
@@ -144,16 +153,18 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
     if (i !== undefined) bits[i >> 3] = bits[i >> 3]! | (1 << (i & 7));
   };
   const decoded = handles.map(({ id, role, progress }) => ({
-    role, id, pages: progress && decodeProgress(progress)
+    role, id, attempts: progress && decodeProgress(progress)
   }));
-  const repaired = await rebuildProblemProgress(database, decoded.filter(r => !r.pages).map(r => r.id));
+  const repaired = await rebuildProblemProgress(database, decoded.filter(r => !r.attempts).map(r => r.id));
   for (const handle of decoded) {
-    const pages = handle.pages ?? repaired.get(handle.id)!;
+    const attempts = handle.attempts ?? repaired.get(handle.id)!;
     if (handle.role === USER_TYPES.Profile) {
-      forEachProblem(pages, false, mark(attempted));
-      forEachProblem(pages, true, mark(solved));
+      practice.include(attempts, true);
+      forEachProblem(attempts, false, mark(attempted));
+      forEachProblem(attempts, true, mark(solved));
     } else if (handle.role === USER_TYPES.Friend) {
-      forEachProblem(pages, true, id => {
+      practice.include(attempts, false);
+      forEachProblem(attempts, true, id => {
         const i = position.get(id);
         if (i !== undefined) friendCounts[i] = friendCounts[i]! + 1;
       });
@@ -162,7 +173,7 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
   const personal: PersonalProblems = {
     attempted: attempted.toString("base64"), solved: solved.toString("base64"), friendCounts,
     manual: Object.fromEntries(overrides.filter(r => position.has(r.id)).map(r => [r.id, r.status])),
-    simulated: simulations.map(r => r.id), extra: extra.catalog, extraStatistics: extra.statistics
+    simulated: simulatedIds, practice: practice.result(), extra: extra.catalog, extraStatistics: extra.statistics
   };
   // Repairs read after the batch, so only those need another version check.
   const after = repaired.size ? await revisions(database, appUserId) : fingerprint(appUserId, tokens, members);

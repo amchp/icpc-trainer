@@ -1,4 +1,22 @@
 export const training = {
+  practice: {
+    label: "Puntaje",
+    explain: "Explicar el puntaje de {{score}} para {{problem}}",
+    title: "Puntaje de práctica · {{problem}}",
+    total: "{{score}} puntos ≈ {{fit}} por dificultad + {{bonus}} por amigos",
+    target: "Tu nivel estimado es {{level}}. El objetivo está 100 puntos por encima ({{target}}). Este problema tiene un rating de {{rating}}.",
+    fit: "Ajuste = 100 × exp(−0.5 × ({{gap}} / {{width}})²). La diferencia es el rating menos el objetivo. Se divide por 140 por debajo del objetivo o por 240 por encima para favorecer retos.",
+    bonus: "{{solved}} de {{participants}} amigos que califican lo resolvieron. Bono = 60 × {{solved}} / ({{participants}} + 4) × min(1; {{fit}} / 40).",
+    noBonus: "Sin bono. Menos de tres amigos calificaron en este concurso.",
+    window: "Los amigos califican si intentan dos problemas distintos en las cinco horas desde su primer envío. Solo cuentan para el bono los problemas resueltos en ese plazo. La columna Amigos incluye todas las soluciones.",
+    method: "¿Cómo se estimó mi nivel?",
+    contests: "Se incluyen los concursos válidos ({{contests}}). El nivel inicial de {{seed}} es la mediana del mayor rating resuelto en cada uno de los tres primeros concursos válidos. Para este cálculo omitimos los concursos sin soluciones con rating. Si no queda ninguno, usamos 1200.",
+    update: "Procesamos los concursos en orden. La probabilidad de resolver cada problema con rating es 1 / (1 + 10^((rating − nivel) / 400)). Sumamos 32 × (problemas resueltos con rating − suma de probabilidades), redondeado y limitado a ±100 por concurso.",
+    solves: "Hasta que haya un concurso válido, tu nivel inicial es la mediana del rating de los problemas que resolviste ({{seed}}).",
+    starter: "Aún no hay problemas resueltos con rating ni concursos válidos. Usamos un nivel inicial provisional de {{seed}}.",
+    scope: "Para cada concurso simulado con al menos dos problemas con rating, usamos la primera participación válida entre tus perfiles. Aplicamos la misma regla de cinco horas una vez finalizado el plazo. Esta estimación puede mezclar práctica individual y en equipo. Solo cambian tus recomendaciones.",
+    close: "Cerrar",
+  },
   problemsTitle: "Problemas",
   problemsSubtitle:
     "Encuentra tu próximo problema o continúa donde lo dejaste.",
