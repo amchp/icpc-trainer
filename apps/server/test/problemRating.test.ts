@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { estimateProblemRating, estimateSolvePercentage } from "../judges/sync/problemRating.js";
+import { estimateProblemRating, estimateSolvePercentage, estimateTrainingRating, trainingRatingSource } from "../judges/sync/problemRating.js";
 
 describe("estimateProblemRating", () => {
   it("uses the contest star base when half of participants solve the problem", () => {
@@ -107,5 +107,47 @@ describe("estimateSolvePercentage", () => {
       solves: 12,
       maxSolvesInContest: 10
     })).toBe(100);
+  });
+});
+
+describe("Wider training ratings", () => {
+  const score = (source: "gym" | "qoj" | undefined, stars: number, participants: number, solves: number,
+    maxSolvesInContest = solves) =>
+    estimateTrainingRating({ stars, participants, solves, maxSolvesInContest }, source);
+
+  it("retains the calibrated QOJ examples without stacking boosts", () => {
+    expect(score("qoj", 4, 242, 161)).toBe(2100);
+    expect(score("qoj", 4, 182, 78)).toBe(2200);
+    expect(score("qoj", 4, 279, 131)).toBe(2200);
+    expect(score("qoj", 4, 77, 77)).toBe(1800);
+  });
+
+  it("separates hard problems and limits the increase", () => {
+    expect(score("gym", 3, 3442, 281)).toBe(2100);
+    expect(score("gym", 3, 1000, 20)).toBe(2400);
+    expect(score("gym", 3, 1000, 1)).toBe(2600);
+    expect(score("gym", 3, 10000, 0)).toBe(2700);
+    expect(score("qoj", 4, 10000, 0)).toBe(3100);
+  });
+
+  it("keeps legacy estimates for invalid or small samples and other contest groups", () => {
+    expect(score("qoj", 4, 3, 235, 235)).toBe(1500);
+    expect(score("qoj", 4, 120, 100, 121)).toBe(1700);
+    expect(score("qoj", 4, 19, 19)).toBe(1500);
+    expect(score("gym", 3, 49, 0)).toBe(2300);
+    expect(score("gym", 5, 1000, 0)).toBe(3100);
+    expect(score(undefined, 4, 1000, 0)).toBe(2700);
+    expect(trainingRatingSource("codeforces", "https://codeforces.com/contest/77")).toBeUndefined();
+    expect(trainingRatingSource("codeforces", "https://codeforces.com/gym/100123")).toBe("gym");
+    expect(trainingRatingSource("qoj", "https://qoj.ac/contest/1")).toBe("qoj");
+  });
+
+  it("never makes a problem harder when more teams solve it", () => {
+    for (const source of ["gym", "qoj"] as const) {
+      for (const stars of [3, 4]) {
+        const values = Array.from({ length: 1001 }, (_, solves) => score(source, stars, 1000, solves));
+        expect(values).toEqual(values.toSorted((a, b) => b - a));
+      }
+    }
   });
 });

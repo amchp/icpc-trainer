@@ -10,7 +10,7 @@ import { Effect } from "effect";
 
 import type { JudgeContest, JudgeSubmission } from "../judges.js";
 import { writeContestStates } from "./contestState.js";
-import { estimateProblemRating, estimateSolvePercentage } from "./problemRating.js";
+import { estimateSolvePercentage, estimateTrainingRating, trainingRatingSource } from "./problemRating.js";
 import {
   syncEffect,
   SyncOperationError,
@@ -333,14 +333,15 @@ export const upsertContestProblems = (
   context: SyncOperationContext
 ): Effect.Effect<number, SyncOperationError> => syncEffect(context, async () => {
   const timestamp = now();
+  const source = trainingRatingSource(judge, contest.link);
   const maxSolvesInContest = Math.max(0, ...contest.problems.map((problem) => problem.solves));
   const problemRows = contest.problems.map((problem) => {
-    const rating = estimateProblemRating({
+    const rating = problem.rating ?? estimateTrainingRating({
       stars: contest.stars,
       participants: contest.participants,
       solves: problem.solves,
       maxSolvesInContest
-    });
+    }, source);
     const solvePercentage = estimateSolvePercentage({
       participants: contest.participants,
       solves: problem.solves,
@@ -377,7 +378,7 @@ export const upsertContestProblems = (
           contestId: excludedColumn("contest_id"),
           solves: excludedColumn("solves"),
           solvePercentage: excludedColumn("solve_percentage"),
-          rating: excludedColumn("rating"),
+          rating: source ? excludedColumn("rating") : problems.rating,
           updatedAt: excludedColumn("updated_at")
         }
       })

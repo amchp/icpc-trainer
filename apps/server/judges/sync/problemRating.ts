@@ -82,3 +82,39 @@ export const estimateContestStarsFromName = (name: string): number => {
 
   return 0;
 };
+
+// Regular Codeforces rounds keep their catalog ratings, even on a contest refetch.
+export const trainingRatingSource = (judge: string, contestLink: string | undefined) => {
+  if (judge === "qoj") return "qoj";
+  if (judge === "codeforces" && contestLink?.startsWith("https://codeforces.com/gym/")) return "gym";
+  return undefined;
+};
+
+// Frozen fit over 110 matched four-star problems in nine Gym/QOJ contests.
+// Recompute from counts, never from a previously adjusted database rating.
+export const estimateTrainingRating = (
+  input: EstimateProblemRatingInput,
+  source: ReturnType<typeof trainingRatingSource>
+): number => {
+  const legacy = estimateProblemRating(input);
+  const { stars, solves, participants, maxSolvesInContest } = input;
+  if (!source || (stars !== 3 && stars !== 4) || !Number.isSafeInteger(participants) ||
+      participants < 20 || !Number.isSafeInteger(solves) || solves < 0 ||
+      solves > participants || maxSolvesInContest > participants) return legacy;
+
+  const base = CONTEST_STAR_BASE_RATINGS[stars];
+  const offset = 400 * Math.log10((participants - solves + 2) / (solves + 2));
+  let baseline = legacy;
+  if (source === "qoj" && stars === 4 && legacy < 2400) {
+    const smoothed = roundToNearestHundred(base + clamp(offset, -500, 700));
+    const calibrated = 2174.231512607722 + 0.7002851329025516 * (smoothed - base);
+    baseline = roundToNearestHundred(clamp(calibrated, 1500, 2400));
+  }
+  if (participants < 50) return baseline;
+
+  // Wider trial: ease in the bonus, then retain 75% of the signal past the old cap.
+  const lift = 100 * clamp((offset - 150) / 250, 0, 1);
+  const extension = clamp((offset - 700) * 0.75, 0, 300);
+  const wider = base + Math.min(offset, 700) + lift + extension;
+  return Math.max(baseline, roundToNearestHundred(wider));
+};

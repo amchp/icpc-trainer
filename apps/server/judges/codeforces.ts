@@ -392,6 +392,7 @@ const toProblem = (
 ): Problem => ({
   judgeId: `${problem.contestId ?? ""}${problem.index}`,
   name: `${problem.index}. ${problem.name}`,
+  rating: problem.rating,
   solves: rows.reduce((total, row) => {
     const result = row.problemResults[problemIndex];
     return total + (result?.points !== undefined && result.points > 0 ? 1 : 0);

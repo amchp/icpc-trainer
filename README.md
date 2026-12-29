@@ -190,3 +190,18 @@ The default e2e email uses the `+clerk_test` subaddress. The global setup create
 The Codeforces sync e2e test is skipped unless `E2E_CODEFORCES_API_KEY` and `E2E_CODEFORCES_API_SECRET` are set. When enabled, it computes the expected live Codeforces totals for `E2E_CODEFORCES_HANDLE`, syncs that user, and checks that the Contests and Upsolving table counts match.
 
 CI must provide the same Clerk and credential encryption secrets as protected secrets. The Playwright config starts the API on `127.0.0.1:43773` with an in-memory libSQL database and the web app on `127.0.0.1:5173`.
+
+### Updating Gym and QOJ estimates
+
+Contest sync computes the Wider estimate from raw solves, participants and stars. Four-star QOJ
+uses the fixed calibration from nine matched contests. Three- and four-star training sets with
+at least 50 participants can exceed the previous ceilings by up to 400 points. These are
+estimates. Regular Codeforces catalog ratings and raw solve percentages remain independent.
+
+For a one-time backfill, build the server and use the target database environment. Run
+`node apps/server/scripts/trainingRatings.mjs preview` first. Replace `preview` with
+`prepare .local/ratings.json` to save a new private before/after plan, then
+`apply .local/ratings.json` to validate and write it in one transaction. Keep that file
+outside version control. To undo this release, revert the estimator and use
+`rollback .local/ratings.json` with the same script and original file. Stale plans fail
+closed. A later import may require a fresh review. No scheduled task is required.

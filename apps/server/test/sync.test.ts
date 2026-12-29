@@ -22,6 +22,7 @@ import {
   type SyncFriendSubmissionsResult
 } from "../judges/judges.js";
 import type { QojPlaygroundClient } from "../judges/qoj.js";
+import { upsertFetchedContest } from "../judges/sync/persistence.js";
 import { syncCodeforcesFriendSubmissions } from "../judges/sync/codeforcesFriendSubmissions.js";
 import { createCodeforcesJudgeSync, type CodeforcesSyncOperations } from "../judges/sync/sync_codeforces.js";
 import { createQojJudgeSync } from "../judges/sync/sync_qoj.js";
@@ -209,6 +210,30 @@ describe("createJudgeSyncService", () => {
     } else {
       process.env.ICPC_TRAINER_CREDENTIAL_KEY = originalCredentialKey;
     }
+  });
+
+  it("recomputes training ratings without compounding them or replacing regular CF ratings", async () => {
+    await withDatabase(async (database) => {
+      const refresh = (judge: JUDGES, judgeId: string, link: string, rating?: number) =>
+        Effect.runPromise(upsertFetchedContest(database, judge, judge, {
+          judgeId, link, name: "Round", participants: 242, stars: 4,
+          problems: [{ judgeId: judgeId + "A", link: link + "/problem/A", name: "A", solves: 161, rating }]
+        }));
+      await refresh(JUDGES.Codeforces, "566", "https://codeforces.com/contest/566", 1350);
+      for (let pass = 0; pass < 2; pass++) {
+        await refresh(JUDGES.Codeforces, "566", "https://codeforces.com/contest/566");
+        await refresh(JUDGES.Qoj, "3347", "https://qoj.ac/contest/3347");
+        await refresh(JUDGES.Codeforces, "100566", "https://codeforces.com/gym/100566");
+      }
+      const result = await database.db.select({
+        id: problems.judgeId, rating: problems.rating, percent: problems.solvePercentage
+      }).from(problems).orderBy(problems.id);
+      expect(result).toEqual([
+        { id: "566A", rating: 1350, percent: 67 },
+        { id: "3347A", rating: 2100, percent: 67 },
+        { id: "100566A", rating: 1900, percent: 67 }
+      ]);
+    });
   });
 
   it("skips unchanged participation writes and preserves real submissions over placeholders", async () => {
