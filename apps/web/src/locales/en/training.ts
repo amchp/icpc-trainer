@@ -17,6 +17,19 @@ export const training = {
     scope: "We use the earliest qualifying run across your Profiles per simulated contest with at least two rated problems. The same five-hour rule applies after the window ends. This approximation can mix solo and team practice. Only your recommendations change.",
     close: "Close",
   },
+  journal: {
+    title: "Journal", add: "Add journal entry for {{problem}}", edit: "Edit journal entry for {{problem}}",
+    date: "Solved", practice: "Practice", solo: "Solo", team: "Team", private: "Only you",
+    topics: "Topics (optional)", more: "More tags", solved: "How did the solve go?", multiple: "Select all that apply.",
+    note: "Add a note (optional)",
+    confirm: "Delete this entry?", delete: "Delete entry",
+    loadError: "Couldn’t load your journal entry.", saveError: "Couldn’t save changes. Try again.",
+    all: "All problems", missing: "To classify", filter: "Filter by journal",
+    reasons: {
+      smooth: "Smooth solve", missedCase: "Missed case", misread: "Misread", approach: "Wrong approach",
+      bug: "Coding bug", time: "Out of time", handoff: "Handoff", unsure: "Not sure yet"
+    }
+  },
   problemsTitle: "Problems",
   problemsSubtitle:
     "Find your next problem or pick up where you left off.",

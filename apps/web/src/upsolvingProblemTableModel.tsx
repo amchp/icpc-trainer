@@ -73,7 +73,7 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
   locale: AppLocale,
   onStatusChange?: (row: UpsolvingProblemRow, status: UpsolvingManualProblemStatus | null) => void,
   saving = false,
-  canChangeStatus: (row: TRow) => boolean = () => true
+  journalAction?: (row: TRow) => React.ReactNode
 ): Array<ColumnDef<TRow>> => [
   {
     accessorKey: "displayProblemName",
@@ -169,9 +169,12 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
   {
     id: "actions",
     header: t("columns.actions"),
-    cell: ({ row }) => onStatusChange && canChangeStatus(row.original) ? (
-      <UpsolvingProblemActions problem={row.original} saving={saving} onChange={onStatusChange} />
-    ) : null
+    cell: ({ row }) => {
+      if (row.original.status === "solved" && journalAction) return journalAction(row.original);
+      return onStatusChange ? (
+        <UpsolvingProblemActions problem={row.original} saving={saving} onChange={onStatusChange} />
+      ) : null;
+    }
   }
 ];
 

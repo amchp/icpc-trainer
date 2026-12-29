@@ -11,8 +11,8 @@ import {
   type OnChangeFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { Shuffle } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { NotebookPen, Shuffle } from "lucide-react";
+import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
 import { matchesPrivate, PrivateDialog, usePrivateProblemCells, type PrivateProblem } from "./PrivateProblems.js";
@@ -30,19 +30,27 @@ import {
   problemJudgeSourceFilters,
 } from "./JudgeSourceFilter.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
-import { compareText } from "./i18n/format.js";
+import { compareText, formatDateTime, formatSolveAge } from "./i18n/format.js";
 import { FilterSelectMenu } from "./FilterSelectMenu.js";
 import { TableFilterBar, FilterField } from "./TableFilterBar.js";
 import {
   defaultProblemFilters,
   type ProblemFilters,
 } from "./trainingFilters.js";
+import type { JournalProblem } from "./ProblemJournalDialog.js";
 import { PracticeScoreDialog } from "./PracticeScoreDialog.js";
 import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
+const ProblemJournalDialog = lazy(() => import("./ProblemJournalDialog.js"));
+const newestFirst: SortingState = [{ id: "solvedAt", desc: true }];
+const byRating: SortingState = [{ id: "rating", desc: false }];
+type JournalFilter = "all" | "missing";
+
 export function ProblemsTable({
+  journal,
+  firstSolves,
   catalog,
   snapshotRows,
   privateRows = [],
@@ -53,6 +61,8 @@ export function ProblemsTable({
   onStatusChange,
   saving = false,
 }: {
+  readonly journal?: ReadonlySet<number>;
+  readonly firstSolves?: Record<number, number>;
   readonly catalog?: FindProblemsOverview;
   readonly privateRows?: PrivateProblem[];
   readonly snapshotRows?: CombinedProblemRow[];
@@ -75,9 +85,14 @@ export function ProblemsTable({
   const setFilters = onFiltersChange ?? setLocalFilters;
   const patch = (next: Partial<ProblemFilters>) =>
     setFilters((current) => ({ ...current, ...next }));
-  const [sorting, setSorting] = useState<SortingState>([
-    { id: "rating", desc: false },
-  ]);
+  const [journalProblem, setJournalProblem] = useState<JournalProblem | null>(null);
+  const [journalFilter, setJournalFilter] = useState<JournalFilter>("all");
+  const showDates = filters.statusFilters.includes("solved");
+  const recent = showDates && filters.statusFilters.length === 1;
+  const [sort, setSort] = useState<SortingState>();
+  const sorting = !showDates && sort?.[0]?.id === "solvedAt"
+    ? byRating
+    : sort ?? (recent ? newestFirst : byRating);
   const rows = useMemo(
     () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),
     [snapshotRows, catalog, upsolving],
@@ -105,6 +120,8 @@ export function ProblemsTable({
     () =>
       rows.filter(
         (row) =>
+          (journalFilter === "all" || !journal ||
+            (row.status === "solved" && row.id !== undefined && !journal.has(row.id))) &&
           (participation === "all" ||
             row.inUpsolving === (participation === "participated")) &&
           judgeSourceFilters.includes(
@@ -121,15 +138,27 @@ export function ProblemsTable({
           (selectedTags.length === 0 ||
             row.tags.some((tag) => selectedTags.includes(tag))),
       ),
-    [rows, participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags, search],
+    [rows, journal, journalFilter, participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags, search],
   );
   const [selected, setSelected] = useState<CombinedProblemRow>();
+  const solvedAt = useCallback((row: CombinedProblemRow) =>
+    row.status === "solved" && row.id !== undefined ? firstSolves?.[row.id] : undefined, [firstSolves]);
+  const journalAction = useCallback((problem: JournalProblem) => {
+    if (!journal) return null;
+    const missing = !journal.has(problem.id);
+    const label = t(missing ? "journal.add" : "journal.edit", { problem: problem.displayProblemName });
+    return (
+      <Button variant="ghost" type="button" aria-label={label} title={label} aria-haspopup="dialog"
+        className={`size-8 shrink-0 p-0 ${missing ? "text-blue-400" : "text-zinc-500"}`}
+        onClick={() => setJournalProblem(problem)}>
+        <NotebookPen aria-hidden="true" className="size-4" />
+      </Button>
+    );
+  }, [journal, t]);
   const columns = useMemo(() => {
     const result = createUpsolvingProblemColumns<CombinedProblemRow>(
-      upsolvingT,
-      locale,
-      onStatusChange,
-      saving,
+      upsolvingT, locale, onStatusChange, saving,
+      problem => problem.id === undefined ? null : journalAction({ ...problem, id: problem.id })
     );
     result.splice(4, 0, {
       id: "score",
@@ -153,13 +182,29 @@ export function ProblemsTable({
         </button>
       ) : <span className="text-zinc-500">—</span>,
     });
+    if (showDates) {
+      result.splice(3, 0, {
+        id: "solvedAt",
+        header: ({ column }) => (
+          <SortableHeader label={t("journal.date")} direction={column.getIsSorted()}
+            onClick={() => column.toggleSorting(column.getIsSorted() !== "desc")} />
+        ),
+        cell: ({ row }) => {
+          const time = solvedAt(row.original);
+          if (time === undefined) return <span className="text-zinc-600">—</span>;
+          const date = new Date(time);
+          return <time dateTime={date.toISOString()} title={formatDateTime(date, locale)}
+            className="text-xs tabular-nums text-zinc-400">{formatSolveAge(date, locale)}</time>;
+        }
+      });
+    }
     return result;
-  }, [upsolvingT, t, locale, onStatusChange, saving]);
+  }, [upsolvingT, t, locale, onStatusChange, saving, journalAction, showDates, solvedAt]);
   const table = useReactTable({
     data: filteredRows,
     columns,
     state: { sorting },
-    onSortingChange: setSorting,
+    onSortingChange: next => setSort(typeof next === "function" ? next(sorting) : next),
     getRowId: problemKey,
     getCoreRowModel: getCoreRowModel(),
     manualSorting: true,
@@ -176,20 +221,35 @@ export function ProblemsTable({
         return (desc ? -1 : 1) * (a.score - b.score || a.fit - b.fit);
       });
     }
+    if (id === "solvedAt") {
+      return filteredRows.toSorted((a, b) => {
+        const left = solvedAt(a);
+        const right = solvedAt(b);
+        if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined);
+        return desc ? right - left : left - right;
+      });
+    }
     if (id !== "rating" && id !== "solvePercentage" && id !== "friendSolvedCount") return filteredRows;
     return filteredRows.toSorted((a, b) => desc ? b[id] - a[id] : a[id] - b[id]);
-  }, [filteredRows, sorting]);
+  }, [filteredRows, sorting, solvedAt]);
   const visibleRows = useMemo(() => interleaveProblems(
-    sortedCatalog, privateRows.filter(row => matchesPrivate(row, filters, search)), sorting[0]
-  ), [sortedCatalog, privateRows, filters, search, sorting]);
+    sortedCatalog,
+    privateRows.filter(row => matchesPrivate(row, filters, search) &&
+      (journalFilter === "all" || !journal || (row.completed && !journal.has(row.id)))),
+    sorting[0]
+  ), [sortedCatalog, privateRows, filters, search, sorting, journal, journalFilter]);
   const count = visibleRows.length;
   const [privateId, setPrivateId] = useState<number>();
-  const privateCells = usePrivateProblemCells(setPrivateId);
+  const privateCells = usePrivateProblemCells(setPrivateId, showDates, row => journalAction({
+    id: row.id, displayProblemName: row.title, contestName: row.contestName, tags: row.tags ?? []
+  }));
   const current = privateId === undefined ? undefined : privateRows.find(row => row.id === privateId);
   // Bumped on reset so rating drafts clear even when the applied bound is unchanged.
   const [resetRevision, setResetRevision] = useState(0);
   const resetFilters = () => {
     setResetRevision((revision) => revision + 1);
+    setSort(undefined);
+    setJournalFilter("all");
     setFilters(defaultProblemFilters);
   };
   return (
@@ -205,20 +265,31 @@ export function ProblemsTable({
         pluralItemName={problemsT("problemCount", { count: 2 })}
         onReset={resetFilters}
         actions={
-          <Button
-            type="button"
-            variant="secondary"
-            className="h-10"
-            disabled={partial || count === 0}
-            onClick={() => {
-              const index = Math.floor(Math.random() * count);
-              const row = visibleRows.at(index);
-              if (!partial && row) window.open("link" in row ? row.link : row.problemLink, "_blank", "noreferrer");
-            }}
-          >
-            <Shuffle className="size-3.5" aria-hidden="true" />
-            {problemsT("random")}
-          </Button>
+          <>
+            {journal && <FilterField label={t("journal.title")} className="w-48">
+              <FilterSelectMenu<JournalFilter> value={journalFilter}
+                triggerLabel={t("journal.filter")} menuLabel={t("journal.filter")}
+                options={[
+                  { value: "all", label: t("journal.all") },
+                  { value: "missing", label: t("journal.missing") }
+                ]}
+                onChange={setJournalFilter} />
+            </FilterField>}
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10"
+              disabled={partial || count === 0}
+              onClick={() => {
+                const index = Math.floor(Math.random() * count);
+                const row = visibleRows.at(index);
+                if (!partial && row) window.open("link" in row ? row.link : row.problemLink, "_blank", "noreferrer");
+              }}
+            >
+              <Shuffle className="size-3.5" aria-hidden="true" />
+              {problemsT("random")}
+            </Button>
+          </>
         }
       >
         <FilterField label={t("contestScope")} className="w-[13.5rem]">
@@ -244,7 +315,11 @@ export function ProblemsTable({
         <FilterField label={t("status")} className="w-40">
           <StatusFilterDropdown
             values={filters.statusFilters}
-            onChange={(statusFilters) => patch({ statusFilters })}
+            onChange={(statusFilters) => {
+              setSort(undefined);
+              if (!statusFilters.includes("solved")) setJournalFilter("all");
+              patch({ statusFilters });
+            }}
           />
         </FilterField>
         <FilterField label={t("tags")} className="w-36">
@@ -268,7 +343,7 @@ export function ProblemsTable({
           rows={visibleRows}
           estimateSize={62}
           getRowKey={row => "link" in row ? "private:" + row.id : problemKey(row)}
-          gridTemplateColumns="2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 5rem 6.5rem 5.5rem 5.5rem"
+          gridTemplateColumns={`2.75rem minmax(16rem, 1fr) 4rem ${showDates ? "7.25rem 6.25rem" : "8rem"} 5rem 5rem 6.5rem 5.5rem 5.5rem`}
           minWidthClassName="min-w-[1120px]"
           headerGroups={table
             .getHeaderGroups()
@@ -293,6 +368,9 @@ export function ProblemsTable({
           {partial ? t("loading") : problemsT("noMatch")}
         </p>
       )}
+      {journalProblem && <Suspense fallback={null}>
+        <ProblemJournalDialog problem={journalProblem} topics={tags.map(tag => tag.name)} onClose={() => setJournalProblem(null)} />
+      </Suspense>}
     </Card>
   );
 }

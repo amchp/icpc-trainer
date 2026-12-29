@@ -30,9 +30,13 @@ function useChange() {
   return useMutation({
     mutationFn: async (write: () => Promise<PrivateProblem | { id: number }>) => {
       const cache = client.getQueryCache();
-      const active = cache.find({ queryKey, exact: true });
+      const active = cache.find<PrivateProblem[]>({ queryKey, exact: true });
       const result = await write();
       if (!active || active !== cache.find({ queryKey, exact: true })) return;
+      const previous = active.state.data?.find(row => row.id === result.id);
+      if (previous && "completed" in result && previous.completed !== result.completed) {
+        void client.invalidateQueries({ queryKey: queryKeys.journal });
+      }
       if (!active.state.data || active.state.fetchStatus !== "idle") {
         await client.cancelQueries({ queryKey });
         await client.invalidateQueries({ queryKey });
@@ -243,7 +247,11 @@ export function UserProblemJudge() {
   );
 }
 
-export function usePrivateProblemCells(onManage: (id: number) => void) {
+export function usePrivateProblemCells(
+  onManage: (id: number) => void,
+  showDates: boolean,
+  journalAction: (row: PrivateProblem) => React.ReactNode
+) {
   const { t } = useTranslation("training");
   const { locale } = useLocale();
   return (p: PrivateProblem) => {
@@ -256,14 +264,19 @@ export function usePrivateProblemCells(onManage: (id: number) => void) {
             <CircleCheck className="size-4" />{t("private.personal")}
           </span>
         : <span key="status" className="text-xs font-medium text-blue-300">{t("private.new")}</span>,
+      // Manual completion has no judge submission timestamp.
+      ...(showDates ? [<span key="solvedAt" className="text-zinc-600">—</span>] : []),
       <span key="rating" className={`font-medium tabular-nums ${ratingClassName(p.rating)}`}>
         <span className="sr-only">{t("private.rating")} </span>{formatNumber(p.rating, locale)}
       </span>,
       <span key="score" className="text-zinc-600">—</span>,
       <span key="solves" className="text-zinc-600">—</span>,
       <span key="friends" className="text-zinc-600">—</span>,
-      <Button key="actions" type="button" variant="ghost" className="size-8 p-0" aria-label={manage}
-        title={manage} onClick={() => onManage(p.id)}><Ellipsis className="size-4" /></Button>
+      <div key="actions" className="flex items-center">
+        {p.completed && journalAction(p)}
+        <Button type="button" variant="ghost" className="size-8 p-0" aria-label={manage}
+          title={manage} onClick={() => onManage(p.id)}><Ellipsis className="size-4" /></Button>
+      </div>
     ];
   };
 }

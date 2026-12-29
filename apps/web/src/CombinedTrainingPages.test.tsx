@@ -11,13 +11,18 @@ import { IDBFactory } from "fake-indexeddb";
 import type { ReactNode } from "react";
 import { saveCatalog } from "./problemCatalogStorage.js";
 import type { CompleteSnapshot } from "./problemSnapshot.js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { invalidateAfterJudgeSync, queryKeys } from "./queryKeys.js";
+import { defaultProblemFilters } from "./trainingFilters.js";
 import { ProblemsPage } from "./ProblemsPage.js";
 import { HomePage } from "./HomePage.js";
 import { TrainingContestsPage } from "./TrainingContestsPage.js";
 
 const api = vi.hoisted(() => ({
+  journal: vi.fn(),
+  readEntry: vi.fn(),
+  saveEntry: vi.fn(),
+  firstSolves: vi.fn(),
   snapshot: vi.fn(),
   privateList: vi.fn(),
   add: vi.fn(),
@@ -33,6 +38,10 @@ const api = vi.hoisted(() => ({
 vi.mock("./trpc.js", () => ({
   trpc: {
     privateProblems: { list: { query: api.privateList }, add: { mutate: api.add }, edit: { mutate: api.edit } },
+    problemJournal: {
+      index: { query: api.journal }, read: { query: api.readEntry },
+      save: { mutate: api.saveEntry }, firstSolves: { query: api.firstSolves }
+    },
     findProblems: { snapshot: { query: api.snapshot }, overview: { query: api.catalog } },
     upsolving: {
       overview: { query: api.upsolving },
@@ -97,6 +106,7 @@ const mount = (children: ReactNode) => {
 beforeEach(() => {
   vi.resetAllMocks();
   api.privateList.mockResolvedValue([]);
+  api.journal.mockResolvedValue([]);
   api.snapshot.mockResolvedValue(snapshot);
   api.preview.mockResolvedValue({ rows: [] });
 });
@@ -529,4 +539,92 @@ it("requires a title and personal rating before saving and leaves the catalog ca
   expect(api.snapshot).toHaveBeenCalledTimes(1);
   expect(client.getQueryData(queryKeys.problemSnapshot)).toBe(original);
   expect(api.privateList).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the journal off unfinished rows, including when completed rows are also visible", async () => {
+  api.snapshot.mockResolvedValue(snapshot);
+  api.firstSolves.mockResolvedValue({});
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["attempted", "solved"] }} />);
+  await screen.findByRole("link", { name: "A. Shared problem" });
+  await screen.findByRole("button", { name: "Filter by journal" });
+  expect(screen.queryByRole("button", { name: /journal entry/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+});
+
+it("keeps private management and journal actions aligned for undated personal completions", async () => {
+  api.privateList.mockResolvedValue([
+    { id: 52, title: "Personal task", link: "#", rating: 950, tags: [], completed: true },
+    { id: 53, title: "Unfinished", link: "#", rating: 1000, tags: [], completed: false }
+  ]);
+  api.firstSolves.mockResolvedValue({});
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["upsolved", "solved"] }} />);
+  const manage = await screen.findByRole("button", { name: "Manage Personal task" });
+  const row = manage.closest('[role="row"]')!;
+  expect(row).toContainElement(await screen.findByRole("button", { name: "Add journal entry for Personal task" }));
+  expect(row.querySelectorAll('[role="cell"]')).toHaveLength(screen.getAllByRole("columnheader").length);
+  expect(screen.queryByRole("button", { name: "Add journal entry for Unfinished" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
+  expect(screen.getByRole("link")).toHaveTextContent("Personal task");
+});
+
+it("logs a solve in place and returns to the same sorted, filtered problems", async () => {
+  onTestFinished(() => {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  });
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  api.snapshot.mockResolvedValue({
+    ...snapshot,
+    catalog: { ...snapshot.catalog, problems: [
+      ...snapshot.catalog.problems, [8, 1, "100B", "Second problem", "#", []]
+    ] },
+    statistics: [[1200, 50], [1400, 30]],
+    personal: { ...snapshot.personal, simulated: [], attempted: "Aw==", solved: "Aw==", friendCounts: [0, 0] }
+  });
+  api.firstSolves.mockResolvedValue({ 7: 2000, 8: 3000 });
+  api.readEntry.mockResolvedValue(null);
+  api.journal.mockResolvedValueOnce([8]).mockResolvedValue([7, 8]);
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved"] }} />);
+  await screen.findByRole("button", { name: "Add journal entry for A. Shared problem" });
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Second problem");
+  fireEvent.click(screen.getByRole("button", { name: /Solved, sorted descending/ }));
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
+  fireEvent.click(screen.getByRole("button", { name: /Add journal entry/ }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Team" }));
+  fireEvent.click(screen.getByRole("button", { name: "dp" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Coding bug" }));
+  fireEvent.click(screen.getByRole("button", { name: "Solo" }));
+  expect(screen.getByRole("checkbox", { name: "Coding bug" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Team" }));
+  expect(screen.getByRole("checkbox", { name: "Handoff" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Smooth solve" }));
+  expect(screen.getByRole("checkbox", { name: "Coding bug" })).not.toBeChecked();
+  fireEvent.click(screen.getByText("Add a note (optional)"));
+  const note = screen.getByRole("textbox", { name: "Add a note (optional)" });
+  expect(note).toHaveValue("");
+  fireEvent.change(note, { target: { value: "Read the sample twice." } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Misread" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
+  api.saveEntry.mockRejectedValueOnce(new Error("temporary")).mockResolvedValueOnce(undefined);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText(/Couldn’t save changes/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("button", { name: "Edit journal entry for A. Shared problem" });
+  expect(api.saveEntry).toHaveBeenCalledWith({
+    problemId: 7,
+    entry: { context: "team", reasons: ["misread", "handoff"], tags: ["dp"], note: "Read the sample twice." }
+  });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
+  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
 });

@@ -1,4 +1,4 @@
-import { APP_LOCALE_VALUES, JUDGES, LEARNING_PROGRESS_STATUSES, SUBMISSION_STATUSES, USER_TYPES, UPSOLVING_MANUAL_PROBLEM_STATUSES, UPSOLVING_PROBLEM_STATUSES } from "@icpc-trainer/shared";
+import { type JournalReason, APP_LOCALE_VALUES, JUDGES, LEARNING_PROGRESS_STATUSES, SUBMISSION_STATUSES, USER_TYPES, UPSOLVING_MANUAL_PROBLEM_STATUSES, UPSOLVING_PROBLEM_STATUSES } from "@icpc-trainer/shared";
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -146,6 +146,18 @@ export const appUserProblemReviews = sqliteTable("app_user_problem_reviews", {
   primaryKey({ columns: [table.appUserId, table.problemId] })
 ]);
 
+export const problemJournal = sqliteTable("problem_journal", {
+  appUserId: integer("app_user_id").references(() => appUsers.id, { onDelete: "cascade" }).notNull(),
+  problemId: integer("problem_id").references(() => problems.id, { onDelete: "cascade" }).notNull(),
+  context: text("context", { enum: ["solo", "team"] }).notNull(),
+  reasons: text("reasons", { mode: "json" }).$type<JournalReason[]>().notNull(),
+  tags: text("tags", { mode: "json" }).$type<string[]>().notNull(),
+  note: text("note").notNull(),
+  ...timestamps
+}, (table) => [
+  primaryKey({ columns: [table.appUserId, table.problemId] })
+]);
+
 export const submissions = sqliteTable("submissions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   judgeId: text("judge_id").notNull(),
@@ -232,6 +244,7 @@ export const schema = {
   problems,
   problemTags,
   appUserProblemReviews,
+  problemJournal,
   submissions,
   userContestStates,
   providerCredentials

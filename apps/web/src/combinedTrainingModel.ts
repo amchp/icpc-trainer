@@ -15,6 +15,8 @@ export interface CombinedProblemRow extends SearchableUpsolvingProblemRow {
   readonly practice?: ReturnType<typeof practiceScore>;
   readonly tags: readonly string[];
   readonly inUpsolving: boolean;
+  // Only the full snapshot has a stable database ID.
+  readonly id?: number;
   readonly inCatalog: boolean;
 }
 export const problemKey = (

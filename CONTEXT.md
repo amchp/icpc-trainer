@@ -118,6 +118,12 @@ _Avoid_: Scoreboard, App User ranking
 The single application-wide set of **Judge Users** curated for **Leaderboard** filtering. Class membership is independent of an **App User**'s Profiles and Friends.
 _Avoid_: Current Class, personal class, custom list, team
 
+**Recently solved**:
+A Home shortcut to **Problems** filtered to **Completed**, newest first. The sortable Solved column appears when the filter includes **Completed**. It uses the earliest stored accepted **Submission** across the user's **Profiles** for that problem. Friends and subsequent solves do not affect it. Completed Codeforces catalog problems are included even outside **Simulated Contests**.
+
+**Problem Journal**:
+One private entry per **App User** and **Completed** problem, opened from the row's Actions in a modal. The user chooses one or more mistakes and solo or team context, with optional topic tags and a note. Each selected mistake is stored by its identifier. Only the user writes the note. Smooth solve and Not sure yet are standalone choices. Team context keeps the entry private. The journal never infers a reason from a verdict or changes the problem's status. A completed **Private Problem** supports the same journal for its owner. It has no solve date and appears after dated solves when sorted by date. Blue notebook icons indicate missing entries. Gray icons open existing entries.
+
 **Find Problems**:
 The preset in the combined **Problems** view where a user browses saved Codeforces **Problems** by difficulty and tags, then selects a random visible **Problem** for practice. It restores the 800–2400 rating range, all tags, and unsolved problems. The **Upsolving** preset restores unsolved **Problems** from **Simulated Contests** across all judges and ratings.
 _Avoid_: Problem finder, Codeforces catalog, practice picker
@@ -164,7 +170,7 @@ _Avoid_: Class, problem
 An **App User**'s saved status for a **Learning Guide**.
 _Avoid_: Quiz score, reading position
 
-The authenticated home page (`/`) is an activity menu. Without a connected **Judge**, it offers **Connect a judge** and **Learn**. With at least one connected **Judge**, it offers **Find problems**, **Upsolving**, **Find contest**, **Learn**, **Add profiles**, **Add friends**, and **Connect a judge**. The shared judge-connection state controls the menu, independently of registered **Profiles** or synchronized **Submissions**. The question-mark link at the far right of the authenticated header opens this home menu directly. Skipping judge setup or successfully connecting Codeforces or QOJ returns to this dashboard.
+The authenticated home page (`/`) is an activity menu. Without a connected **Judge**, it offers **Connect a judge** and **Learn**. With at least one connected **Judge**, it offers **Find problems**, **Upsolving**, **Recently solved**, **Find contest**, **Learn**, **Add profiles**, **Add friends**, and **Connect a judge**. The shared judge-connection state controls the menu, independently of registered **Profiles** or synchronized **Submissions**. The question-mark link at the far right of the authenticated header opens this home menu directly. Skipping judge setup or successfully connecting Codeforces or QOJ returns to this dashboard.
 
 ## Example Dialogue
 

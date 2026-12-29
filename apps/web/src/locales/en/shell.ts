@@ -13,6 +13,7 @@ export const shell = {
     activities: {
       findProblems: { title: "Find problems", description: "Find your next problem by difficulty, judge, or topic." },
       upsolving: { title: "Upsolving", description: "Finish unsolved problems from contests your profiles have simulated." },
+      recentlySolved: { title: "Recently solved", description: "Review your latest solves and record what you learned." },
       findContest: { title: "Find contest", description: "Discover contests you haven’t done, using your friends’ participation." },
       learn: { title: "Learn", description: "Follow a learning guide or explore an algorithm visualization." },
       addProfiles: { title: "Add profiles", description: "Add your own judge handles to track solved problems and upsolving progress." },

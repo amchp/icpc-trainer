@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Gavel, ListRestart, Search, Trophy, UserPlus, Users } from "lucide-react";
+import { ArrowRight, BookOpen, History, Gavel, ListRestart, Search, Trophy, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,14 +9,17 @@ import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { useProblemIntent } from "./useProblemIntent.js";
 import { cn } from "./lib.js";
 
+const learn = { id: "learn", to: appPaths.resources, search: {}, icon: BookOpen } as const;
+const connectJudge = { id: "connectJudge", to: appPaths.connectJudges, search: {}, icon: Gavel } as const;
 const activities = [
   { id: "findProblems", to: appPaths.findProblems, search: {}, icon: Search },
   { id: "upsolving", to: appPaths.findProblems, search: { participation: "participated" }, icon: ListRestart },
+  { id: "recentlySolved", to: appPaths.findProblems, search: { status: "solved" }, icon: History },
   { id: "findContest", to: appPaths.contests, search: { participation: "not-participated" }, icon: Trophy },
-  { id: "learn", to: appPaths.resources, search: {}, icon: BookOpen },
+  learn,
   { id: "addProfiles", to: appPaths.profiles, search: {}, icon: UserPlus },
   { id: "addFriends", to: appPaths.friends, search: {}, icon: Users },
-  { id: "connectJudge", to: appPaths.connectJudges, search: {}, icon: Gavel }
+  connectJudge
 ] as const;
 
 export function HomePage(): React.JSX.Element {
@@ -27,7 +30,7 @@ export function HomePage(): React.JSX.Element {
   const problemIntent = useProblemIntent();
   const visibleActivities = hasConnectedJudge
     ? activities
-    : [activities[6], activities[3]];
+    : [connectJudge, learn];
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
