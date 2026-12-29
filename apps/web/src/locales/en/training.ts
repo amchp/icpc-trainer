@@ -1,4 +1,22 @@
 export const training = {
+  practice: {
+    label: "Score",
+    explain: "Explain score {{score}} for {{problem}}",
+    title: "Practice score · {{problem}}",
+    total: "{{score}} points ≈ {{fit}} difficulty fit + {{bonus}} Friends bonus",
+    target: "Your estimated level is {{level}}. The target is 100 higher ({{target}}). This problem is rated {{rating}}.",
+    fit: "Fit = 100 × exp(−0.5 × ({{gap}} / {{width}})²). The gap is rating minus target. Divide by 140 below the target or 240 above it to favor a stretch.",
+    bonus: "{{solved}} of {{participants}} qualifying Friends solved this. Bonus = 60 × {{solved}} / ({{participants}} + 4) × min(1, {{fit}} / 40).",
+    noBonus: "No bonus. Fewer than three Friends qualified for this contest.",
+    window: "Friends qualify by trying two different problems within five hours of their first submission. Only solves in that window earn a bonus. The Friends column counts all solves.",
+    method: "How was my level estimated?",
+    contests: "Qualifying contests ({{contests}}) are processed in order. Start at {{seed}}, the median of the hardest rated solves in the first three qualifying contests. Skip empty results when choosing the starting value, or use 1200 if all are empty.",
+    update: "For every rated problem, the solve probability is 1 / (1 + 10^((rating − level) / 400)). Add 32 × (rated solves − sum of probabilities), rounded and limited to ±100 per contest.",
+    solves: "Until a contest qualifies, your starting level is the median rating of your solved problems ({{seed}}).",
+    starter: "There are no rated solves or qualifying contests yet. We use a provisional starting level of {{seed}}.",
+    scope: "We use the earliest qualifying run across your Profiles per simulated contest with at least two rated problems. The same five-hour rule applies after the window ends. This approximation can mix solo and team practice. Only your recommendations change.",
+    close: "Close",
+  },
   problemsTitle: "Problems",
   problemsSubtitle:
     "Find your next problem or pick up where you left off.",

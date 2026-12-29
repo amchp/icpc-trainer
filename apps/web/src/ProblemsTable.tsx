@@ -34,7 +34,8 @@ import {
   defaultProblemFilters,
   type ProblemFilters,
 } from "./trainingFilters.js";
-import { createUpsolvingProblemColumns } from "./upsolvingProblemTableModel.js";
+import { PracticeScoreDialog } from "./PracticeScoreDialog.js";
+import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
@@ -111,14 +112,38 @@ export function ProblemsTable({
       ),
     [rows, participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags, search],
   );
+  const [selected, setSelected] = useState<CombinedProblemRow>();
   const columns = useMemo(() => {
-    return createUpsolvingProblemColumns<CombinedProblemRow>(
+    const result = createUpsolvingProblemColumns<CombinedProblemRow>(
       upsolvingT,
       locale,
       onStatusChange,
       saving,
     );
-  }, [upsolvingT, problemsT, locale, onStatusChange, saving]);
+    result.splice(4, 0, {
+      id: "score",
+      accessorFn: row => row.practice?.score,
+      header: ({ column }) => (
+        <SortableHeader
+          label={t("practice.label")}
+          direction={column.getIsSorted()}
+          onClick={() => column.toggleSorting(column.getIsSorted() !== "desc")}
+        />
+      ),
+      cell: ({ row: { original: problem } }) => problem.practice ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={t("practice.explain", { score: Math.round(problem.practice.score), problem: problem.displayProblemName })}
+          className="rounded-sm font-medium tabular-nums text-blue-300 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-blue-400"
+          onClick={() => setSelected(problem)}
+        >
+          {Math.round(problem.practice.score)}
+        </button>
+      ) : <span className="text-zinc-500">—</span>,
+    });
+    return result;
+  }, [upsolvingT, t, locale, onStatusChange, saving]);
   const table = useReactTable({
     data: filteredRows,
     columns,
@@ -134,6 +159,12 @@ export function ProblemsTable({
     const sort = sorting[0];
     if (!sort) return filteredRows;
     const { id, desc } = sort;
+    if (id === "score") {
+      return filteredRows.toSorted(({ practice: a }, { practice: b }) => {
+        if (!a || !b) return Number(!!b) - Number(!!a);
+        return (desc ? -1 : 1) * (a.score - b.score || a.fit - b.fit);
+      });
+    }
     if (id !== "rating" && id !== "solvePercentage" && id !== "friendSolvedCount") return filteredRows;
     return filteredRows.toSorted((a, b) => desc ? b[id] - a[id] : a[id] - b[id]);
   }, [filteredRows, sorting]);
@@ -145,6 +176,7 @@ export function ProblemsTable({
   };
   return (
     <Card className="overflow-hidden">
+      {selected && <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />}
       <TableFilterBar
         searchQuery={filters.searchQuery}
         onSearchChange={(searchQuery) => patch({ searchQuery })}
@@ -216,8 +248,8 @@ export function ProblemsTable({
           rows={visibleRows}
           estimateSize={62}
           getRowKey={problemKey}
-          gridTemplateColumns="2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 6.5rem 5.5rem 5.5rem"
-          minWidthClassName="min-w-[1040px]"
+          gridTemplateColumns="2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 5rem 6.5rem 5.5rem 5.5rem"
+          minWidthClassName="min-w-[1120px]"
           headerGroups={table
             .getHeaderGroups()
             .map((group) =>

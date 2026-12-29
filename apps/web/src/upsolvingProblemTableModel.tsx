@@ -175,7 +175,7 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
   }
 ];
 
-function SortableHeader({
+export function SortableHeader({
   label,
   direction,
   onClick

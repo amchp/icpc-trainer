@@ -4,6 +4,7 @@ import type {
   UpsolvingContestRow,
   UpsolvingProblemRow,
 } from "@icpc-trainer/api";
+import type { practiceScore } from "./practiceScore.js";
 import { judgeSearchText } from "./JudgeDisplay.js";
 import {
   toSearchableUpsolvingProblemRow,
@@ -11,6 +12,7 @@ import {
 } from "./upsolvingProblemTableModel.js";
 
 export interface CombinedProblemRow extends SearchableUpsolvingProblemRow {
+  readonly practice?: ReturnType<typeof practiceScore>;
   readonly tags: readonly string[];
   readonly inUpsolving: boolean;
   readonly inCatalog: boolean;

@@ -5,7 +5,7 @@ import {
 } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, SYNC_OPERATION_PHASES, USER_TYPES } from "@icpc-trainer/shared";
-import { and, count, countDistinct, eq, inArray, max, sum } from "drizzle-orm";
+import { and, count, countDistinct, eq, inArray, max, sql, sum } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { JudgeContest, JudgeSubmission } from "../judges.js";
@@ -182,7 +182,7 @@ const upsertSubmissionRows = async (
   }
 
   for (const writeChunk of chunks(writes, SQLITE_BINDING_CHUNK_SIZE)) {
-    await database.db
+    const upsert = database.db
       .insert(submissions)
       .values(writeChunk.map(({ user, submission, problem }) => ({
         judgeId: submission.judgeId,
@@ -202,8 +202,18 @@ const upsertSubmissionRows = async (
           submittedAt: excludedColumn("submitted_at"),
           updatedAt: excludedColumn("updated_at")
         }
-      })
-      .run();
+      });
+    // The existing triggers cover inserts, remaps and verdicts, but a corrected
+    // timestamp alone can move an acceptance outside the practice window.
+    const retimed = writeChunk.filter(({ existing, submission, problem }) =>
+      existing && existing.problemId === problem.id && existing.status === submission.verdict &&
+      existing.submittedAt.getTime() !== submission.submittedAt.getTime()
+    ).map(({ user }) => user.id);
+    if (retimed.length) {
+      const progress = schema.problemProgress;
+      await database.db.batch([upsert, database.db.update(progress)
+        .set({ revision: sql`${progress.revision} + 1` }).where(inArray(progress.userId, retimed))]);
+    } else await upsert.run();
   }
 
   return {

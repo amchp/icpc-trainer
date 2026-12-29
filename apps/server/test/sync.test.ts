@@ -22,7 +22,7 @@ import {
   type SyncFriendSubmissionsResult
 } from "../judges/judges.js";
 import type { QojPlaygroundClient } from "../judges/qoj.js";
-import { upsertFetchedContest } from "../judges/sync/persistence.js";
+import { syncUserSubmissions, upsertFetchedContest } from "../judges/sync/persistence.js";
 import { syncCodeforcesFriendSubmissions } from "../judges/sync/codeforcesFriendSubmissions.js";
 import { createCodeforcesJudgeSync, type CodeforcesSyncOperations } from "../judges/sync/sync_codeforces.js";
 import { createQojJudgeSync } from "../judges/sync/sync_qoj.js";
@@ -399,6 +399,30 @@ describe("createJudgeSyncService", () => {
       expect(getContests).not.toHaveBeenCalled();
       expect(getContest).not.toHaveBeenCalled();
       expect(events.at(-1)).toMatchObject({ type: "completed", summary: { usersProcessed: 1, contestsSynced: 0, errors: 0 } });
+    }, { saveCredentials: false });
+  });
+
+  it("refreshes the practice window when only a submission time changes", async () => {
+    await withDatabase(async database => {
+      const { db } = database;
+      const date = new Date("2026-01-01T00:00:00Z");
+      const base = { judge: JUDGES.Codeforces, createdAt: date, updatedAt: date };
+      const [user] = await db.insert(users).values({ ...base, username: "profile" }).returning();
+      const [contest] = await db.insert(contests).values({ ...base, judgeId: "1", name: "Round", link: "/1" }).returning();
+      await db.insert(problems).values({ ...base, contestId: contest!.id, judgeId: "1A", name: "A",
+        link: "/1A", solves: 0, rating: 900 });
+      const sync = (submittedAt: Date) => Effect.runPromise(syncUserSubmissions(database, "codeforces", base.judge, user!, {
+        queueMissingSubmissions: false,
+        userSubmissions: [{ judgeId: "1", judgeProblemId: "1A", judgeContestId: "1", problemName: "A",
+          verdict: SUBMISSION_STATUSES.AC, submittedAt }]
+      }));
+      await sync(date);
+      const before = await db.select().from(schema.problemProgress).get();
+      await sync(new Date(+date + 6 * 3600_000));
+      const after = await db.select().from(schema.problemProgress).get();
+      expect(after?.revision).toBe(before!.revision + 1);
+      expect(after?.builtRevision).toBe(after?.revision);
+      expect(after?.bits).not.toEqual(before?.bits);
     }, { saveCredentials: false });
   });
 

@@ -139,3 +139,51 @@ it("keeps the newer progress when a verdict changes during a rebuild", async () 
     });
   }).pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
 });
+
+it("keeps timed practice evidence private and separate from lifetime Friends counts", async () => {
+  await Effect.runPromise(Effect.gen(function* () {
+    const database = yield* DatabaseServiceTag;
+    yield* database.migrate;
+    yield* Effect.promise(async () => {
+      const { db } = database;
+      const owner = await createTestAppUser(database);
+      const other = await createTestAppUser(database, "other");
+      const start = new Date("2026-01-01T01:00:00Z");
+      const base = { createdAt: start, updatedAt: start, judge: JUDGES.Codeforces };
+      const handles = await db.insert(users).values(["me", "alt", "one", "two", "late", "visitor"].map(
+        username => ({ ...base, username })
+      )).returning();
+      const [round] = await db.insert(contests).values({ ...base, judgeId: "10", name: "Gym", link: "/10" }).returning();
+      const tasks = await db.insert(problems).values(["A", "B", "C"].map(judgeId => ({
+        ...base, judgeId, name: judgeId, contestId: round!.id, link: "/" + judgeId, rating: 1600, solves: 2
+      }))).returning();
+      for (const [i, handle] of handles.entries()) {
+        await attachJudgeUser(database, owner.id, handle.id, i < 2 ? USER_TYPES.Profile : USER_TYPES.Friend);
+        if (i < 2) await db.insert(userContestStates).values({ userId: handle.id, contestId: round!.id,
+          simulated: true, distinctProblemCount: 2, submissionCount: 2, acceptedCount: 1, updatedAt: start });
+        const submit = (task: number, minutes: number, ac = true) => db.insert(submissions).values({
+          ...base, userId: handle.id, problemId: tasks[task]!.id, judgeId: handle.id + "-" + minutes,
+          submittedAt: new Date(+start + (minutes + i * 600) * 60_000),
+          status: ac ? SUBMISSION_STATUSES.AC : SUBMISSION_STATUSES.WA
+        });
+        await submit(0, 0, false);
+        await submit(1, i === 5 ? 301 : 10, false);
+        await submit(i === 1 ? 2 : 1, i === 4 || i === 5 ? 300 : 20);
+        await submit(1, 400);
+      }
+      const snapshot = appRouter.createCaller({ database, appUser: owner }).findProblems.snapshot;
+      const cold = await snapshot();
+      expect(cold.personal?.friendCounts).toEqual([0, 4, 0]);
+      expect(cold.personal?.practice).toEqual({
+        runs: [[round!.id, +start, tasks[1]!.id]],
+        participants: { [round!.id]: 3 }, solves: { [tasks[1]!.id]: 2 }
+      });
+      await db.update(problemProgress).set({ bits: "[1]" });
+      expect((await snapshot()).personal).toEqual(cold.personal);
+      const isolated = await appRouter.createCaller({ database, appUser: other }).findProblems.snapshot(cold.versions);
+      expect(isolated.personal?.practice).toEqual({ runs: [], participants: {}, solves: {} });
+      await db.delete(schema.appUserJudgeUsers).where(eq(schema.appUserJudgeUsers.userId, handles[2]!.id));
+      expect((await snapshot(cold.versions)).personal?.practice).toMatchObject({ participants: {}, solves: {} });
+    });
+  }).pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
+});

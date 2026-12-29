@@ -1,5 +1,6 @@
 import type { ProblemCatalog, ProblemSnapshot, ProblemVersions } from "@icpc-trainer/api";
 import type { UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
+import { practiceLevel, practiceScore } from "./practiceScore.js";
 import { problemKey, type CombinedProblemRow } from "./combinedTrainingModel.js";
 import { toSearchableUpsolvingProblemRow } from "./upsolvingProblemTableModel.js";
 
@@ -37,9 +38,21 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
   const simulated = new Map(personal.simulated.map((id, index) => [id, index]));
   const submitted = new Set<number>();
   const entries = [...catalog.problems, ...personal.extra.problems];
-  entries.forEach(([, contest], i) => {
+  const signals = personal.practice;
+  const ratings = new Map<number, Map<number, number>>();
+  const solvedRatings: number[] = [];
+  entries.forEach(([id, contest], i) => {
     if (has(attempted, i)) submitted.add(contest);
+    if (!signals) return;
+    const [rating] = (i < statistics.length ? statistics[i] : personal.extraStatistics[i - statistics.length])!;
+    if (rating <= 0) return;
+    if (has(solved, i)) solvedRatings.push(rating);
+    if (!simulated.has(contest)) return;
+    const tasks = ratings.get(contest) ?? new Map<number, number>();
+    tasks.set(id, rating);
+    ratings.set(contest, tasks);
   });
+  const level = signals && practiceLevel(signals, ratings, solvedRatings, Date.now());
   const rows: IndexedProblem[] = [];
   const contestOrder = new Map<number, number>();
   function append(source: ProblemCatalog, metrics: CompleteSnapshot["statistics"], offset: number, judge: "codeforces" | "qoj") {
@@ -55,7 +68,11 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
         judge, problemJudgeId, problemName, problemLink, rating, solvePercentage, status,
         contestName: source.contests[contest]!, friendSolvedCount: personal.friendCounts[i]!
       });
+      const practice = level && signals && rating > 0
+        ? practiceScore(rating, level, signals.participants[contest], signals.solves[id])
+        : undefined;
       rows.push({ ...row, id, inCatalog, inUpsolving, simulated: simulated.has(contest),
+        ...(practice && { practice }),
         tags: tags.map(tag => source.tags[tag]!) });
       if (!inCatalog) contestOrder.set(id, simulated.get(contest)!);
     });
