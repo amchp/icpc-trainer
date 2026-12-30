@@ -570,13 +570,17 @@ it("keeps private management and journal actions aligned for undated personal co
   expect(screen.getByRole("link")).toHaveTextContent("Personal task");
 });
 
-it("logs a solve in place and returns to the same sorted, filtered problems", async () => {
+function mockJournalDialog() {
   onTestFinished(() => {
     Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   });
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
+}
+
+it("logs a solve in place and returns to the same sorted, filtered problems", async () => {
+  mockJournalDialog();
   api.snapshot.mockResolvedValue({
     ...snapshot,
     catalog: { ...snapshot.catalog, problems: [
@@ -633,4 +637,42 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   expect(api.save).not.toHaveBeenCalled();
   expect(api.snapshot).toHaveBeenCalledTimes(1);
+});
+
+it("reviews missing entries in filtered table order, keeping skipped solves for later", async () => {
+  mockJournalDialog();
+  api.snapshot.mockResolvedValue({ ...snapshot, personal: { ...snapshot.personal, solved: "AQ==" } });
+  api.firstSolves.mockResolvedValue({ 7: 2000 });
+  api.privateList.mockResolvedValue([
+    { id: 50, title: "Last", rating: 1400, completed: true },
+    { id: 51, title: "First", rating: 950, completed: true },
+    { id: 52, title: "Logged", rating: 1000, completed: true },
+    { id: 53, title: "Outside filter", rating: 1700, completed: true },
+    { id: 54, title: "Unfinished", rating: 1050, completed: false }
+  ].map(row => ({ ...row, link: "#", tags: [] })));
+  const logged = [52];
+  api.journal.mockImplementation(async () => [...logged]);
+  api.readEntry.mockResolvedValue(null);
+  api.saveEntry.mockRejectedValueOnce(new Error("temporary"))
+    .mockImplementation(async ({ problemId }) => { logged.push(problemId); });
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved", "upsolved"], maxRating: 1500 }} />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  fireEvent.click(await screen.findByRole("button", { name: "Review solves (3)" }));
+  await screen.findByRole("dialog", { name: "First" });
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Misread" }));
+  fireEvent.click(button("Save & next"));
+  await screen.findByText(/Couldn’t save changes/);
+  expect(screen.getByText("1 of 3")).toBeInTheDocument();
+  fireEvent.click(button("Save & next"));
+  await screen.findByRole("dialog", { name: "A. Shared problem" });
+  expect(await screen.findByRole("checkbox", { name: "Misread" })).not.toBeChecked();
+  expect(button("Save & next")).toBeDisabled();
+  fireEvent.click(button("Skip"));
+  await screen.findByRole("dialog", { name: "Last" });
+  fireEvent.click(await screen.findByRole("button", { name: "Smooth solve" }));
+  fireEvent.click(button("Save & finish"));
+  await screen.findByRole("button", { name: "Review solves (1)" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(logged).toEqual([52, 51, 50]);
+  expect(button("Add journal entry for A. Shared problem")).toBeInTheDocument();
 });

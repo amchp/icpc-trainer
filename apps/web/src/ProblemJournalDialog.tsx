@@ -17,11 +17,20 @@ export interface JournalProblem {
 }
 
 interface Props {
-  problem: JournalProblem;
+  problems: readonly JournalProblem[];
   onClose: () => void;
 }
 
-export default function ProblemJournalDialog({ problem, onClose }: Props) {
+export default function ProblemJournalDialog({ problems, onClose }: Props) {
+  // Keep the original table order even as saved entries leave the filtered results.
+  const [index, setIndex] = useState(0);
+  const problem = problems[index]!;
+  const reviewing = problems.length > 1;
+  const last = index === problems.length - 1;
+  const advance = () => {
+    if (last) onClose();
+    else setIndex(index + 1);
+  };
   const { t } = useTranslation("training");
   const { t: common } = useTranslation("common");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,7 +46,7 @@ export default function ProblemJournalDialog({ problem, onClose }: Props) {
       trpc.problemJournal.save.mutate({ problemId: problem.id, entry: value }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.journal, exact: true });
-      onClose();
+      advance();
     },
     gcTime: 0
   });
@@ -48,29 +57,48 @@ export default function ProblemJournalDialog({ problem, onClose }: Props) {
     return () => element.close();
   }, []);
 
+  useLayoutEffect(() => {
+    if (index > 0) {
+      dialog.current!.scrollTop = 0;
+      dialog.current!.focus();
+    }
+  }, [index]);
+
   return (
     <dialog ref={dialog} aria-labelledby="journal-heading" className="ph-no-capture ph-mask m-auto max-h-[90dvh] w-[min(34rem,94vw)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-700 bg-zinc-900 text-sm text-zinc-100 shadow-xl backdrop:bg-black/65"
       onCancel={event => { event.preventDefault(); if (!save.isPending) onClose(); }}>
       <header className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1" aria-live="polite">
           <h2 className="break-words text-lg font-semibold" id="journal-heading">{problem.displayProblemName}</h2>
           <p className="mt-0.5 truncate text-xs text-zinc-400">{problem.contestName}</p>
         </div>
+        {reviewing && <span className="shrink-0 text-xs tabular-nums text-zinc-400" role="status">
+          {t("journal.progress", { position: index + 1, total: problems.length })}
+        </span>}
         <Button variant="ghost" aria-label={common("close")} disabled={save.isPending} onClick={onClose} className="size-8 p-0"><X className="size-4" /></Button>
       </header>
       {entry.isPending ? <p className="p-5" role="status">{common("loading")}</p> :
         entry.isError && !entry.data ? (
-          <div role="alert" className="p-5">{t("journal.loadError")} <Button variant="ghost" onClick={() => void entry.refetch()}>{common("retry")}</Button></div>
+          <div role="alert" className="flex flex-wrap items-center gap-2 p-5">
+            <span className="mr-auto">{t("journal.loadError")}</span>
+            {reviewing && <Button variant="ghost" onClick={advance}>{t("journal.skip")}</Button>}
+            <Button variant="secondary" onClick={() => void entry.refetch()}>{common("retry")}</Button>
+          </div>
         ) : (
-          <JournalForm onClose={onClose} initial={entry.data ?? null}
+          <JournalForm key={problem.id} initial={entry.data ?? null}
+            dismiss={reviewing ? () => { save.reset(); advance(); } : onClose}
+            dismissLabel={reviewing ? t("journal.skip") : common("cancel")}
+            saveLabel={!last ? t("journal.saveNext") : reviewing ? t("journal.finish") : common("save")}
             pending={save.isPending} failed={save.isError} onSave={save.mutate} />
         )}
     </dialog>
   );
 }
 
-function JournalForm({ onClose, initial, pending, failed, onSave }: {
-  onClose: () => void;
+function JournalForm({ dismiss, dismissLabel, saveLabel, initial, pending, failed, onSave }: {
+  dismiss: () => void;
+  dismissLabel: string;
+  saveLabel: string;
   initial: JournalEntry | null;
   pending: boolean;
   failed: boolean;
@@ -145,8 +173,8 @@ function JournalForm({ onClose, initial, pending, failed, onSave }: {
           </> : <>
             <span className="mr-auto flex items-center gap-1 text-xs text-zinc-400"><Lock className="size-3" />{t("journal.private")}</span>
             {initial && <Button type="button" variant="ghost" className="text-red-300" onClick={() => setDeleting(true)}>{common("remove")}</Button>}
-            <Button type="button" variant="ghost" onClick={onClose}>{common("cancel")}</Button>
-            <Button type="submit" disabled={!reasons.length}>{common("save")}</Button>
+            <Button type="button" variant="ghost" onClick={dismiss}>{dismissLabel}</Button>
+            <Button type="submit" disabled={!reasons.length}>{saveLabel}</Button>
           </>}
         </div>
       </fieldset>

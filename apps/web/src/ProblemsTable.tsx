@@ -47,6 +47,15 @@ const newestFirst: SortingState = [{ id: "solvedAt", desc: true }];
 const byRating: SortingState = [{ id: "rating", desc: false }];
 type JournalFilter = "all" | "missing";
 
+function journalProblem(row: CombinedProblemRow | PrivateProblem): JournalProblem | undefined {
+  if ("link" in row) {
+    if (!row.completed) return;
+    return { id: row.id, displayProblemName: row.title, contestName: row.contestName };
+  }
+  if (row.status !== "solved" || row.id === undefined) return;
+  return { id: row.id, displayProblemName: row.displayProblemName, contestName: row.contestName };
+}
+
 export function ProblemsTable({
   journal,
   firstSolves,
@@ -84,7 +93,7 @@ export function ProblemsTable({
   const setFilters = onFiltersChange ?? setLocalFilters;
   const patch = (next: Partial<ProblemFilters>) =>
     setFilters((current) => ({ ...current, ...next }));
-  const [journalProblem, setJournalProblem] = useState<JournalProblem | null>(null);
+  const [journalQueue, setJournalQueue] = useState<JournalProblem[]>([]);
   const [journalFilter, setJournalFilter] = useState<JournalFilter>("all");
   const showDates = filters.statusFilters.includes("solved");
   const recent = showDates && filters.statusFilters.length === 1;
@@ -142,22 +151,22 @@ export function ProblemsTable({
   const [selected, setSelected] = useState<CombinedProblemRow>();
   const solvedAt = useCallback((row: CombinedProblemRow) =>
     row.status === "solved" && row.id !== undefined ? firstSolves?.[row.id] : undefined, [firstSolves]);
-  const journalAction = useCallback((problem: JournalProblem) => {
-    if (!journal) return null;
+  const journalAction = useCallback((row: CombinedProblemRow | PrivateProblem) => {
+    const problem = journalProblem(row);
+    if (!journal || !problem) return null;
     const missing = !journal.has(problem.id);
     const label = t(missing ? "journal.add" : "journal.edit", { problem: problem.displayProblemName });
     return (
       <Button variant="ghost" type="button" aria-label={label} title={label} aria-haspopup="dialog"
         className={`size-8 shrink-0 p-0 ${missing ? "text-blue-400" : "text-zinc-500"}`}
-        onClick={() => setJournalProblem(problem)}>
+        onClick={() => setJournalQueue([problem])}>
         <NotebookPen aria-hidden="true" className="size-4" />
       </Button>
     );
   }, [journal, t]);
   const columns = useMemo(() => {
     const result = createUpsolvingProblemColumns<CombinedProblemRow>(
-      upsolvingT, locale, onStatusChange, saving,
-      problem => problem.id === undefined ? null : journalAction({ ...problem, id: problem.id })
+      upsolvingT, locale, onStatusChange, saving, journalAction
     );
     result.splice(4, 0, {
       id: "score",
@@ -239,9 +248,18 @@ export function ProblemsTable({
   ), [sortedCatalog, privateRows, filters, search, sorting, journal, journalFilter]);
   const count = visibleRows.length;
   const [privateId, setPrivateId] = useState<number>();
-  const privateCells = usePrivateProblemCells(setPrivateId, showDates, row => journalAction({
-    id: row.id, displayProblemName: row.title, contestName: row.contestName
-  }));
+  const privateCells = usePrivateProblemCells(setPrivateId, showDates, journalAction);
+  const unlogged = useMemo(() => {
+    const problems: JournalProblem[] = [];
+    if (!journal || partial) return problems;
+    for (let i = 0; i < visibleRows.length; i++) {
+      const row = visibleRows.at(i)!;
+      if (row.id === undefined || journal.has(row.id)) continue;
+      const problem = journalProblem(row);
+      if (problem) problems.push(problem);
+    }
+    return problems;
+  }, [visibleRows, journal, partial]);
   const current = privateId === undefined ? undefined : privateRows.find(row => row.id === privateId);
   // Bumped on reset so rating drafts clear even when the applied bound is unchanged.
   const [resetRevision, setResetRevision] = useState(0);
@@ -288,6 +306,13 @@ export function ProblemsTable({
               <Shuffle className="size-3.5" aria-hidden="true" />
               {problemsT("random")}
             </Button>
+            {unlogged.length > 0 && (
+              <Button type="button" className="h-10 max-sm:w-full" aria-haspopup="dialog"
+                onClick={() => setJournalQueue(unlogged)}>
+                <NotebookPen aria-hidden="true" className="size-4" />
+                {t("journal.review", { count: unlogged.length })}
+              </Button>
+            )}
           </>
         }
       >
@@ -367,7 +392,7 @@ export function ProblemsTable({
           {partial ? t("loading") : problemsT("noMatch")}
         </p>
       )}
-      {journalProblem && <ProblemJournalDialog problem={journalProblem} onClose={() => setJournalProblem(null)} />}
+      {journalQueue.length > 0 && <ProblemJournalDialog problems={journalQueue} onClose={() => setJournalQueue([])} />}
     </Card>
   );
 }

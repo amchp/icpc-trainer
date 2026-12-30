@@ -18,6 +18,8 @@ export const training = {
     close: "Close",
   },
   journal: {
+    review: "Review solves ({{count}})", progress: "{{position}} of {{total}}",
+    skip: "Skip", saveNext: "Save & next", finish: "Save & finish",
     title: "Journal", add: "Add journal entry for {{problem}}", edit: "Edit journal entry for {{problem}}",
     date: "Solved", practice: "Practice", solo: "Solo", team: "Team", private: "Only you",
     solved: "How did the solve go?", multiple: "Select all that apply.",
