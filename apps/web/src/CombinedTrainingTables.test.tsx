@@ -15,6 +15,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import * as judgeSources from "./JudgeSourceFilter.js";
 import { useUrlTableFilters } from "./urlTableFilters.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { compareTopics } from "./weakTopics.js";
 import { practiceScore } from "./practiceScore.js";
 import { ProblemsTable } from "./ProblemsTable.js";
 import { defaultContestFilters, TrainingContestsTable } from "./TrainingContestsTable.js";
@@ -289,16 +290,20 @@ describe("combined Problems", () => {
     expect(order()).toEqual([initial[3], initial[1], initial[2], initial[0]]);
   });
 
-  it("includes both ends of the practice range and shows the best Score first", () => {
+  it("opens Participated topic practice up to the cap, including easier problems and retries", () => {
     const level = { rating: 1500, seed: 1500, contests: 0, source: "solves" } as const;
-    const rows = combineProblems(catalog.rows, upsolving);
-    const practice = [1300, 1400, 1600, 1700].map(rating => ({
-      ...rows.find(row => row.rating === 1400)!, problemJudgeId: String(rating), rating,
-      displayProblemName: "Pick " + rating, status: "new" as const, practice: practiceScore(rating, level)
+    const base = combineProblems(catalog.rows, upsolving).find(row => row.rating === 1400)!;
+    const rows = [800, 1400, 1600, 1700, 1200].map((rating, id) => ({
+      ...base, id, contestId: rating === 1700 ? 0 : id, problemJudgeId: String(id), rating, displayProblemName: "Pick " + rating,
+      inUpsolving: rating !== 1200, hasSubmission: rating === 1400,
+      status: rating === 1400 ? "attempted" as const : "upsolved" as const, practice: practiceScore(rating, level)
     }));
-    const filters = problemFilterUrlConfig.fromSearch({ tags: "dp", minRating: 1400, maxRating: 1600, status: "upsolved" });
-    render(<ProblemsTable snapshotRows={[...rows, ...practice]} filters={filters} upsolving={[]} />);
-    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Pick 1600", "Pick 1400"]);
+    const search = compareTopics(rows).results[0]!.search;
+    const filters = problemFilterUrlConfig.fromSearch({ ...validateProblemSearch(search) });
+    expect(filters.minRating).toBeUndefined();
+    expect(filters.maxRating).toBe(1600);
+    render(<ProblemsTable snapshotRows={rows} filters={filters} upsolving={[]} />);
+    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Pick 1600", "Pick 1400", "Pick 800"]);
   });
 
   it("defaults Participated to highest Score, honors manual sorting and explains timed solves", () => {

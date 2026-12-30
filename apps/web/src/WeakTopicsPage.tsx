@@ -34,7 +34,7 @@ function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
       className="inline-flex min-h-9 items-center justify-center gap-1.5 justify-self-end rounded-md border border-blue-500/35 bg-blue-500/10 px-2.5 text-xs font-medium whitespace-nowrap text-blue-300 hover:border-blue-400 hover:bg-blue-500/20 focus-visible:ring-2 focus-visible:ring-blue-400 sm:text-[13px]">
       <span className="flex flex-col items-center sm:flex-row sm:gap-1">
         {t("weak.practice")}
-        <span className="tabular-nums">{topic.search.minRating}–{topic.search.maxRating}</span>
+        <span className="tabular-nums">≤ {topic.search.maxRating}</span>
       </span>
       <span className="sr-only"> · {name}</span>
       <ArrowRight className="size-3.5" aria-hidden="true" />
