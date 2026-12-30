@@ -10,6 +10,7 @@ export const queryKeys = {
   contestFinderOverview: ["contestFinder", "overview"] as const,
   privateProblems: ["privateProblems", "list"] as const,
   journal: ["findProblems", "journalIndex"] as const,
+  revisits: ["findProblems", "journalIndex", "revisits"] as const,
   journalEntry: (id: number) => ["findProblems", "journalEntry", id] as const,
   firstSolves: ["findProblems", "firstSolves"] as const,
   problemSnapshot: ["findProblems", "snapshot"] as const,

@@ -22,6 +22,7 @@ export const shell = {
     }
   },
   nav: {
+    revisits: "Problemas para repasar",
     findProblems: "Problemas",
     upsolving: "Upsolving",
     contests: "Contests",
@@ -34,6 +35,7 @@ export const shell = {
     leaderboard: "Clasificación"
   },
   navDescriptions: {
+    revisits: "Recuerda soluciones difíciles de tu diario",
     findProblems: "Descubre problemas y continúa con el upsolving",
     upsolving: "Termina problemas de concursos que ya hiciste",
     contestFinder: "Encuentra concursos que no has hecho",
