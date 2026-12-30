@@ -125,7 +125,7 @@ export function AddProblem({ rows, filters }: { rows: PrivateProblem[]; filters?
 
   return (
     <>
-      <Button type="button" className="col-start-2 row-start-1 sm:row-span-2" aria-haspopup="dialog"
+      <Button type="button" className="max-sm:px-2 max-sm:text-xs" aria-haspopup="dialog"
         disabled={mutation.isPending} onClick={() => { setSavedLink(""); mutation.reset(); setOpen(true); }}>
         <Plus className="size-4" />{t("private.add")}
       </Button>

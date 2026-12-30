@@ -657,7 +657,9 @@ it("reviews missing entries in filtered table order, keeping skipped solves for 
     .mockImplementation(async ({ problemId }) => { logged.push(problemId); });
   mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved", "upsolved"], maxRating: 1500 }} />);
   const button = (name: string) => screen.getByRole("button", { name });
-  fireEvent.click(await screen.findByRole("button", { name: "Review solves (3)" }));
+  const review = await screen.findByRole("button", { name: "Review solves (3)" });
+  expect(button("Add problem").nextElementSibling).toBe(review);
+  fireEvent.click(review);
   await screen.findByRole("dialog", { name: "First" });
   fireEvent.click(await screen.findByRole("checkbox", { name: "Misread" }));
   fireEvent.click(button("Save & next"));

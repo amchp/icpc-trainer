@@ -1,6 +1,6 @@
 import { judgeFromProvider } from "@icpc-trainer/shared";
 import type { OnChangeFn } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys, trainingStaleTime } from "./queryKeys.js";
@@ -27,6 +27,7 @@ export function ProblemsPage({
   const { t } = useTranslation("training");
   const { hasConnectedJudge, status } = useConnectedJudges();
   const personal = usePrivateProblems();
+  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const { query, rows, catalog, upsolving, mutation } = useProblemSnapshot();
   const showCompleted = filters?.statusFilters.includes("solved") ?? false;
   const journal = useQuery({
@@ -60,7 +61,10 @@ export function ProblemsPage({
           <p className="col-span-2 row-start-2 mt-1 text-sm text-zinc-500 sm:col-span-1">
             {t("problemsSubtitle")}
           </p>
-          <AddProblem rows={personal.rows} filters={filters} />
+          <div ref={setHeaderActions}
+            className="col-start-2 row-start-1 flex items-center gap-2 sm:row-span-2 max-sm:has-[>button+button]:col-span-full max-sm:has-[>button+button]:row-start-3 max-sm:has-[>button+button]:mt-3">
+            <AddProblem rows={personal.rows} filters={filters} />
+          </div>
         </section>
         <TrainingQueryNotice query={{ ...personal.query, isPartial: false }} label={t("private.mine")} />
         {status === "ready" &&
@@ -77,6 +81,7 @@ export function ProblemsPage({
           </Card>
         ) : (
           <ProblemsTable
+            headerActions={headerActions}
             journal={showCompleted ? journal.data : undefined}
             firstSolves={dates.data}
             privateRows={personal.rows}

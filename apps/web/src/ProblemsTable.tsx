@@ -13,6 +13,7 @@ import {
 } from "@tanstack/react-table";
 import { NotebookPen, Shuffle } from "lucide-react";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
 import { matchesPrivate, PrivateDialog, usePrivateProblemCells, type PrivateProblem } from "./PrivateProblems.js";
@@ -57,6 +58,7 @@ function journalProblem(row: CombinedProblemRow | PrivateProblem): JournalProble
 }
 
 export function ProblemsTable({
+  headerActions,
   journal,
   firstSolves,
   catalog,
@@ -69,6 +71,7 @@ export function ProblemsTable({
   onStatusChange,
   saving = false,
 }: {
+  readonly headerActions?: HTMLDivElement | null;
   readonly journal?: ReadonlySet<number>;
   readonly firstSolves?: Record<number, number>;
   readonly catalog?: FindProblemsOverview;
@@ -271,6 +274,14 @@ export function ProblemsTable({
   };
   return (
     <Card className="overflow-hidden">
+      {headerActions && unlogged.length > 0 && createPortal(
+        <Button type="button" className="max-sm:px-2 max-sm:text-xs" aria-haspopup="dialog"
+          onClick={() => setJournalQueue(unlogged)}>
+          <NotebookPen aria-hidden="true" className="size-4" />
+          {t("journal.review", { count: unlogged.length })}
+        </Button>,
+        headerActions
+      )}
       {selected && <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />}
       <TableFilterBar
         searchQuery={filters.searchQuery}
@@ -306,13 +317,6 @@ export function ProblemsTable({
               <Shuffle className="size-3.5" aria-hidden="true" />
               {problemsT("random")}
             </Button>
-            {unlogged.length > 0 && (
-              <Button type="button" className="h-10 max-sm:w-full" aria-haspopup="dialog"
-                onClick={() => setJournalQueue(unlogged)}>
-                <NotebookPen aria-hidden="true" className="size-4" />
-                {t("journal.review", { count: unlogged.length })}
-              </Button>
-            )}
           </>
         }
       >
