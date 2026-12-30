@@ -1,7 +1,7 @@
 import { nextRevisit, REVISIT_OUTCOMES, utcDay, type RevisitOutcome } from "@icpc-trainer/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleHelp, ExternalLink, NotebookPen, X } from "lucide-react";
+import { CircleHelp, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -246,44 +246,25 @@ function Review({ row, date, pending, record }: {
   record: (action: RevisitOutcome | "defer") => void;
 }) {
   const { t } = useTranslation("training");
-  const [show, setShow] = useState(false);
   const [outcome, setOutcome] = useState<RevisitOutcome>();
-  const entry = useQuery({
-    queryKey: queryKeys.journalEntry(row.id),
-    queryFn: ({ signal }) => trpc.problemJournal.read.query(row.id, { signal }),
-    enabled: show, gcTime: 0, retry: false
-  });
   return <>
     <p className="text-xs text-zinc-400">{row.problem.contestName} · {t("journal.date")} {date(row.solvedAt)} · {t("revisit.reviews")} {row.reviews}/2</p>
     {row.score === null && row.due !== null && <p>{t("revisit.available", { date: date(row.due) })}</p>}
     {row.state?.reviews.map((outcome, i) => <p key={i} className="text-xs text-zinc-400">
       {t("revisit.reviewNumber", { number: i + 1 })} · {t(`revisit.${outcome}`)}
     </p>)}
-    {row.score !== null && <>
-      <div className="flex flex-wrap items-center gap-2">
-        <a href={row.problem.problemLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-300 hover:underline">
-          {t("revisit.open")} <ExternalLink aria-hidden className="size-4" />
-        </a>
-        <Button variant="ghost" aria-expanded={show} onClick={() => setShow(!show)}>
-          <NotebookPen aria-hidden className="size-4" />{show ? t("revisit.hide") : t("revisit.reveal")}
-        </Button>
+    {row.score !== null && <fieldset disabled={pending} className="min-w-0 space-y-3">
+      <legend className="font-medium text-zinc-100">{t("revisit.question")}</legend>
+      <div className="grid gap-2 sm:grid-cols-3">{REVISIT_OUTCOMES.map(value =>
+        <Button key={value} variant="secondary" aria-pressed={outcome === value}
+          className="px-2 aria-pressed:border-blue-400 aria-pressed:bg-blue-400/10 aria-pressed:text-blue-200"
+          onClick={() => setOutcome(value)}>{t(`revisit.${value}`)}</Button>)}</div>
+      {outcome && <p role="status">{row.reviews || outcome === "unaided" ? t("revisit.done")
+        : t("revisit.next", { date: date(nextRevisit(Date.now())) })}</p>}
+      <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3 sm:flex-row sm:justify-between">
+        <Button variant="ghost" onClick={() => record("defer")}>{t("revisit.defer")}</Button>
+        <Button disabled={!outcome} onClick={() => outcome && record(outcome)}>{t("revisit.save")}</Button>
       </div>
-      {show && <p className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-zinc-800 p-3 [overflow-wrap:anywhere]">
-        {entry.isLoading ? t("loading") : entry.isError ? t("journal.loadError") : entry.data?.note || t("revisit.noNote")}
-      </p>}
-      <fieldset disabled={pending} className="min-w-0 space-y-3">
-        <legend className="font-medium text-zinc-100">{t("revisit.question")}</legend>
-        <div className="grid gap-2 sm:grid-cols-3">{REVISIT_OUTCOMES.map(value =>
-          <Button key={value} variant="secondary" aria-pressed={outcome === value}
-            className="px-2 aria-pressed:border-blue-400 aria-pressed:bg-blue-400/10 aria-pressed:text-blue-200"
-            onClick={() => setOutcome(value)}>{t(`revisit.${value}`)}</Button>)}</div>
-        {outcome && <p role="status">{row.reviews || outcome === "unaided" ? t("revisit.done")
-          : t("revisit.next", { date: date(nextRevisit(Date.now())) })}</p>}
-        <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3 sm:flex-row sm:justify-between">
-          <Button variant="ghost" onClick={() => record("defer")}>{t("revisit.defer")}</Button>
-          <Button disabled={!outcome} onClick={() => outcome && record(outcome)}>{t("revisit.save")}</Button>
-        </div>
-      </fieldset>
-    </>}
+    </fieldset>}
   </>;
 }

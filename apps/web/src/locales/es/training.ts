@@ -35,7 +35,6 @@ export const training = {
     breakdown: "{{score}} / 100 · {{elapsed}} por tiempo + {{fit}} por dificultad + {{history}} por historial",
     gap: "Rating {{gap}} puntos por encima de tu nivel. Disponible desde el {{date}}.",
     start: "Repasar de memoria", available: "Disponible el {{date}}", reviewNumber: "Repaso {{number}}",
-    open: "Abrir enunciado", reveal: "Mostrar nota del diario", hide: "Ocultar nota del diario", noNote: "No hay ninguna nota.",
     question: "¿Cómo recordaste la solución?", unaided: "Sin ayuda", hint: "Con una pista", solution: "Con la solución",
     defer: "¿Aún la recuerdas? Esperar un mes", next: "Último repaso el {{date}}", done: "Este es el último repaso.",
     save: "Guardar repaso", undo: "Deshacer", deferred: "Aplazado hasta el {{date}}",

@@ -692,7 +692,7 @@ it("reviews missing entries in filtered table order, keeping skipped solves for 
   expect(button("Add journal entry for A. Shared problem")).toBeInTheDocument();
 });
 
-it("ranks hard journal solves using the practice estimate and keeps notes hidden until requested", async () => {
+it("ranks hard solves and records reviews without loading private notes", async () => {
   mockJournalDialog();
   const now = Date.now();
   const problems = [1000, 1200, 1300, 1600, 1900].map((rating, i) =>
@@ -707,7 +707,6 @@ it("ranks hard journal solves using the practice estimate and keeps notes hidden
   api.revisits.mockResolvedValueOnce(entries).mockResolvedValue(entries.map(entry => entry.id === 3
     ? { ...entry, state: { at: now, reviews: ["hint"] } } : entry));
   api.recordRevisit.mockResolvedValue({ at: now, reviews: ["hint"] });
-  api.readEntry.mockResolvedValue({ note: "Check the last edge." });
   mount(<RevisitPage />);
   const score = await screen.findByRole("button", { name: /Explain revisit score 95 for A. Rated 1600/ });
   expect(screen.queryByText("A. Rated 1300")).not.toBeInTheDocument();
@@ -722,10 +721,8 @@ it("ranks hard journal solves using the practice estimate and keeps notes hidden
   fireEvent.click(score);
   expect(screen.getByRole("dialog")).toHaveTextContent("95 / 100");
   fireEvent.click(screen.getByRole("button", { name: "Review from memory" }));
-  expect(screen.getByRole("link", { name: "Open statement" })).toHaveAttribute("href", problem.problemLink);
+  expect(screen.getByRole("link", { name: "A. Rated 1600" })).toHaveAttribute("href", problem.problemLink);
   expect(api.readEntry).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Reveal journal note" }));
-  await screen.findByText("Check the last edge.");
   fireEvent.click(screen.getByRole("button", { name: "With a hint" }));
   fireEvent.click(screen.getByRole("button", { name: "Save review" }));
   await screen.findByRole("button", { name: "Undo" });

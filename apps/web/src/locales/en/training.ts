@@ -35,7 +35,6 @@ export const training = {
     breakdown: "{{score}} / 100 · {{elapsed}} time + {{fit}} difficulty fit + {{history}} past difficulty",
     gap: "Rated {{gap}} above your practice level. Ready since {{date}}.",
     start: "Review from memory", available: "Available on {{date}}", reviewNumber: "Review {{number}}",
-    open: "Open statement", reveal: "Reveal journal note", hide: "Hide journal note", noNote: "No note recorded.",
     question: "How did you recall the solution?", unaided: "On our own", hint: "With a hint", solution: "Needed solution",
     defer: "Still fresh? Wait a month", next: "Final review on {{date}}", done: "No more reviews after this.",
     save: "Save review", undo: "Undo", deferred: "Postponed until {{date}}",
