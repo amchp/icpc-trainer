@@ -57,6 +57,7 @@ export function compareTopics(rows: readonly Problem[]) {
       tags: tag,
       judges: [JUDGE_SOURCE_FILTERS.CodeforcesContest, JUDGE_SOURCE_FILTERS.CodeforcesGym].join(","),
       participation: "participated" as const,
+      defaultSort: "rating-asc" as const,
       maxRating: level + practiceMargin
     };
     return { tag, total: topic.total, contests: topic.contests.size, frequency, misses, level, search };

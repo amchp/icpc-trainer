@@ -102,7 +102,8 @@ export function ProblemsTable({
   const showDates = filters.statusFilters.includes("solved");
   const recent = showDates && filters.statusFilters.length === 1;
   const [sort, setSort] = useState<SortingState>();
-  const defaultSort = recent ? newestFirst : filters.participation === "participated" ? byScore : byRating;
+  const useScore = filters.participation === "participated" && filters.defaultSort !== "rating-asc";
+  const defaultSort = recent ? newestFirst : useScore ? byScore : byRating;
   const sorting = !showDates && sort?.[0]?.id === "solvedAt" ? defaultSort : sort ?? defaultSort;
   const rows = useMemo(
     () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),

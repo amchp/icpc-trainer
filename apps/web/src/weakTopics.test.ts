@@ -74,7 +74,8 @@ it("uses only Participated problems even when participation differs within the s
   expect(report).toMatchObject({ total: 1, missed: 1, untagged: 0, unrated: 0 });
   expect(report.results[0]).toMatchObject({ level: 1400 });
   expect(report.results[0]!.search).toEqual({
-    tags: "dp", judges: "codeforces-contest,codeforces-gym", participation: "participated", maxRating: 1600
+    tags: "dp", judges: "codeforces-contest,codeforces-gym", participation: "participated",
+    defaultSort: "rating-asc", maxRating: 1600
   });
 });
 
