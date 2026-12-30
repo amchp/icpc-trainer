@@ -5,7 +5,7 @@ import {
 } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, SYNC_OPERATION_PHASES, USER_TYPES } from "@icpc-trainer/shared";
-import { and, count, countDistinct, eq, inArray, max, sql, sum } from "drizzle-orm";
+import { and, count, countDistinct, eq, inArray, isNull, max, sql, sum } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { JudgeContest, JudgeSubmission } from "../judges.js";
@@ -20,7 +20,7 @@ import {
 const { appUserJudgeUsers, contests, problems, submissions, users } = schema;
 
 export type SyncUser = typeof users.$inferSelect;
-type ProblemRow = typeof problems.$inferSelect;
+type ProblemRow = typeof problems.$inferSelect & { contestId: number };
 
 export interface PendingSubmission {
   readonly user: SyncUser;
@@ -101,11 +101,11 @@ export const findProblemsByJudgeId = (
       const rows = await database.db
         .select()
         .from(problems)
-        .where(and(eq(problems.judge, judge), inArray(problems.judgeId, problemIdChunk)))
+        .where(and(isNull(problems.appUserId), eq(problems.judge, judge), inArray(problems.judgeId, problemIdChunk)))
         .all();
 
       for (const row of rows) {
-        rowsByJudgeId.set(row.judgeId, row);
+        if (row.contestId !== null) rowsByJudgeId.set(row.judgeId, { ...row, contestId: row.contestId });
       }
     }
 
@@ -138,13 +138,13 @@ export const existingSubmissionsByJudgeId = (
       .select({
         judgeId: submissions.judgeId,
         problemId: submissions.problemId,
-        contestId: problems.contestId,
+        contestId: sql<number>`${problems.contestId}`,
         userId: submissions.userId,
         status: submissions.status,
         submittedAt: submissions.submittedAt
       })
       .from(submissions)
-      .innerJoin(problems, eq(problems.id, submissions.problemId))
+      .innerJoin(problems, and(isNull(problems.appUserId), eq(problems.id, submissions.problemId)))
       .where(and(eq(submissions.judge, judge), eq(submissions.userId, user.id),
         ids.length <= SQLITE_BINDING_CHUNK_SIZE ? inArray(submissions.judgeId, [...ids]) : undefined))
       .all();
@@ -247,7 +247,7 @@ export const refreshUserContestStatesFromSubmissions = (
   for (const contestIdChunk of chunks(uniqueContestIds, SQLITE_BINDING_CHUNK_SIZE)) {
     const rows = await database.db
       .select({
-        contestId: problems.contestId,
+        contestId: sql<number>`${problems.contestId}`,
         submissionCount: count(submissions.id),
         acceptedCount: sum(eq(submissions.status, SUBMISSION_STATUSES.AC)).mapWith(Number),
         distinctProblemCount: countDistinct(submissions.problemId),
@@ -255,7 +255,7 @@ export const refreshUserContestStatesFromSubmissions = (
         lastMappingAt: max(submissions.updatedAt)
       })
       .from(submissions)
-      .innerJoin(problems, eq(problems.id, submissions.problemId))
+      .innerJoin(problems, and(isNull(problems.appUserId), eq(problems.id, submissions.problemId)))
       .where(and(eq(submissions.userId, user.id), inArray(problems.contestId, contestIdChunk)))
       .groupBy(problems.contestId)
       .all();

@@ -8,12 +8,12 @@ import type {
 } from "./urlTableFilters.js";
 import {
   judgeFilterUrlConfig,
-  upsolvingFilterUrlConfig,
+  upsolvingFilters,
   validateJudgeFilterSearch,
   validateUpsolvingFilterSearch,
   validateFindProblemsFilterSearch,
 } from "./urlTableFilters.js";
-import { defaultJudgeSourceFilters } from "./JudgeSourceFilter.js";
+import { problemJudgeSourceFilters } from "./JudgeSourceFilter.js";
 import { defaultUpsolvingStatusFilters } from "./upsolvingProblemTableModel.js";
 
 export type ProblemParticipation = "all" | "participated" | "not-participated";
@@ -31,7 +31,7 @@ export interface ContestFilters extends JudgeFilterState {
 export const defaultProblemFilters: ProblemFilters = {
   participation: "all",
   searchQuery: "",
-  judgeSourceFilters: defaultJudgeSourceFilters,
+  judgeSourceFilters: problemJudgeSourceFilters,
   statusFilters: defaultUpsolvingStatusFilters,
   selectedTags: [],
 };
@@ -81,9 +81,10 @@ export const validateContestSearch = (
   participation:
     contestParticipation(search) === "all" ? undefined : contestParticipation(search),
 });
+const problemSources = upsolvingFilters(problemJudgeSourceFilters);
 export const problemFilterUrlConfig: UrlFilterConfig<ProblemFilters> = {
   fromSearch: (search) => ({
-    ...upsolvingFilterUrlConfig.fromSearch(search),
+    ...problemSources.fromSearch(search),
     participation: problemParticipation(search),
     minRating: rating(search.minRating),
     maxRating: rating(search.maxRating),
@@ -93,7 +94,7 @@ export const problemFilterUrlConfig: UrlFilterConfig<ProblemFilters> = {
         : [],
   }),
   toSearch: (filters) => ({
-    ...upsolvingFilterUrlConfig.toSearch(filters),
+    ...problemSources.toSearch(filters),
     participation: filters.participation === "all" ? undefined : filters.participation,
     // Remove the legacy parameter when editing or resetting an old shared link.
     view: undefined,

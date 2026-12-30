@@ -19,6 +19,9 @@ import { TrainingContestsPage } from "./TrainingContestsPage.js";
 
 const api = vi.hoisted(() => ({
   snapshot: vi.fn(),
+  privateList: vi.fn(),
+  add: vi.fn(),
+  edit: vi.fn(),
   catalog: vi.fn(),
   upsolving: vi.fn(),
   preview: vi.fn(),
@@ -29,6 +32,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./trpc.js", () => ({
   trpc: {
+    privateProblems: { list: { query: api.privateList }, add: { mutate: api.add }, edit: { mutate: api.edit } },
     findProblems: { snapshot: { query: api.snapshot }, overview: { query: api.catalog } },
     upsolving: {
       overview: { query: api.upsolving },
@@ -92,6 +96,7 @@ const mount = (children: ReactNode) => {
 };
 beforeEach(() => {
   vi.resetAllMocks();
+  api.privateList.mockResolvedValue([]);
   api.snapshot.mockResolvedValue(snapshot);
   api.preview.mockResolvedValue({ rows: [] });
 });
@@ -395,4 +400,133 @@ it("does not warm large lists when data saving is enabled or the link unmounts",
     vi.unstubAllGlobals();
     vi.useRealTimers();
   }
+});
+
+it("requires a title and personal rating before saving and leaves the catalog cached", async () => {
+  // jsdom lacks native dialog controls.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+  const link = "https://leetcode.com/problems/two-sum/description/";
+  const details = { title: "Two Sum", rating: 1200, link, tags: ["binary search", "dp"], contestName: "Weekly Contest 10", contest: "https://leetcode.com/contest/weekly-contest-10/" };
+  api.snapshot.mockResolvedValue({ ...snapshot, catalog: { ...snapshot.catalog, tags: ["dp", "binary search", "hashing"] } });
+  api.catalog.mockResolvedValue(catalog);
+  const row = { ...details, id: 52, completed: false, difficulty: null };
+  api.add.mockResolvedValue(row);
+  api.edit.mockResolvedValue({ ...row, rating: 1450, tags: ["arrays"], contest: null });
+  const client = mount(<ProblemsPage />);
+  await screen.findByText("Attempted");
+  const original = client.getQueryData(queryKeys.problemSnapshot);
+  const open = screen.getByRole("button", { name: "Add problem" });
+  expect(screen.queryByRole("dialog", { hidden: true })).not.toBeInTheDocument();
+  fireEvent.click(open);
+  const url = screen.getByRole("textbox", { name: "Problem link" });
+  const title = screen.getByRole("textbox", { name: "Title" });
+  const rating = screen.getByRole("textbox", { name: "My rating" });
+  const submit = screen.getByRole("button", { name: "Save problem" });
+  expect(url).toHaveFocus();
+  for (const field of [url, title, rating]) {
+    expect(field).toBeRequired();
+    expect(field.closest("label")).toHaveTextContent("*");
+  }
+  for (const name of ["Contest name", "Contest link", "My tags"]) {
+    expect(screen.getByLabelText(name)).toBeVisible();
+    expect(screen.getByLabelText(name)).not.toBeRequired();
+  }
+  expect(submit).not.toHaveClass("bg-blue-500");
+  fireEvent.change(url, { target: { value: "javascript:alert(1)" } });
+  expect(submit).toBeDisabled();
+  fireEvent.change(url, { target: { value: link } });
+  expect(title).toHaveValue("");
+  fireEvent.change(title, { target: { value: details.title } });
+  expect(submit).toBeDisabled();
+  for (const value of ["0", "-1", "1200.5", "high"]) {
+    fireEvent.change(rating, { target: { value } });
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("whole number");
+  }
+  fireEvent.change(rating, { target: { value: "1200" } });
+  fireEvent.change(title, { target: { value: "  " } });
+  expect(submit).toBeDisabled();
+  fireEvent.change(title, { target: { value: details.title } });
+  expect(submit).toBeEnabled();
+  expect(submit).toHaveClass("bg-blue-500");
+  fireEvent.change(screen.getByLabelText("Contest name"), { target: { value: details.contestName } });
+  expect(submit).toBeEnabled();
+  const contest = screen.getByLabelText("Contest link");
+  expect(contest).toHaveAttribute("type", "url");
+  fireEvent.change(contest, { target: { value: "javascript:alert(1)" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("link to a contest");
+  expect(submit).toBeDisabled();
+  fireEvent.change(contest, { target: { value: details.contest } });
+  expect(submit).toBeEnabled();
+  const tags = screen.getByRole("combobox", { name: "My tags" });
+  fireEvent.click(tags);
+  expect(screen.getByRole("listbox")).toHaveAttribute("aria-multiselectable", "true");
+  fireEvent.change(tags, { target: { value: "Bin" } });
+  expect(screen.queryByRole("option", { name: "dp" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("option", { name: "binary search" }));
+  expect(screen.getByRole("option", { name: "binary search" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.change(tags, { target: { value: "DP" } });
+  fireEvent.keyDown(tags, { key: "Enter" });
+  expect(api.add).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Remove dp" })).toBeVisible();
+  fireEvent.click(screen.getByRole("option", { name: "hashing" }));
+  fireEvent.keyDown(tags, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove hashing" }));
+  fireEvent.click(submit);
+  expect(await screen.findByRole("link", { name: "Two Sum" })).toHaveAttribute("href", link);
+  expect(screen.queryByRole("dialog", { hidden: true })).not.toBeInTheDocument();
+  expect(api.add).toHaveBeenCalledWith(details);
+  expect(screen.getByRole("link", { name: details.contestName })).toHaveAttribute("href", details.contest);
+  fireEvent.click(open);
+  expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("");
+  expect(screen.getByRole("textbox", { name: "My rating" })).toHaveValue("");
+  fireEvent.change(screen.getByRole("textbox", { name: "Problem link" }), { target: { value: "https://leetcode.com/problems/two-sum/" } });
+  expect(screen.queryByLabelText("Source judge")).not.toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("already in your list");
+  expect(screen.getByRole("button", { name: "Save problem" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { hidden: true })).not.toBeInTheDocument();
+  fireEvent.click(open);
+  expect(screen.getByRole("textbox", { name: "Problem link" })).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Remove dp" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog", { hidden: true })).not.toBeInTheDocument();
+  fireEvent.click(open);
+  // Native Escape dismissal fires a close event.
+  fireEvent(screen.getByRole("dialog"), new Event("close"));
+  expect(api.add).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("dialog", { hidden: true })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Manage Two Sum" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+  expect(screen.queryByLabelText("Source judge")).not.toBeInTheDocument();
+  const editRating = screen.getByRole("textbox", { name: "My rating" });
+  expect(editRating).toHaveValue("1200");
+  const editContest = screen.getByLabelText("Contest link");
+  expect(editContest).toHaveValue(details.contest);
+  expect(screen.getByLabelText("Contest name")).toHaveValue(details.contestName);
+  fireEvent.change(editContest, { target: { value: "Practice" } });
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  fireEvent.change(editContest, { target: { value: "" } });
+  fireEvent.change(editRating, { target: { value: "1450" } });
+  fireEvent.click(screen.getByRole("button", { name: "Remove dp" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove binary search" }));
+  const editTags = screen.getByRole("combobox", { name: "My tags" });
+  fireEvent.change(editTags, { target: { value: "arrays" } });
+  fireEvent.click(screen.getByRole("option", { name: "Add “arrays”" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByRole("button", { name: "Edit details" });
+  expect(api.edit).toHaveBeenCalledWith({
+    id: 52, title: "Two Sum", rating: 1450, tags: ["arrays"], contestName: details.contestName, contest: ""
+  });
+  expect(screen.getByRole("link", { name: "Two Sum" }).closest('[role="row"]')).toHaveTextContent("1,450");
+  expect(screen.queryByRole("link", { name: details.contestName })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Two Sum" }).closest('[role="row"]')).toHaveTextContent(details.contestName);
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
+  expect(client.getQueryData(queryKeys.problemSnapshot)).toBe(original);
+  expect(api.privateList).toHaveBeenCalledTimes(1);
 });

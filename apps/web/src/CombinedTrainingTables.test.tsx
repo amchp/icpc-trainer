@@ -143,6 +143,98 @@ const selectContestScope = (name: string): void => {
 };
 
 describe("combined Problems", () => {
+  it("keeps the catalog filter result when a private row is added", () => {
+    const classify = vi.spyOn(judgeSources, "judgeSourceForLink");
+    const snapshotRows = combineProblems(catalog.rows, upsolving);
+    const props = { snapshotRows, upsolving };
+    const { rerender } = render(<ProblemsTable {...props} />);
+    expect(classify).toHaveBeenCalled();
+    classify.mockClear();
+    rerender(<ProblemsTable {...props} privateRows={[{
+      id: 10, title: "Two Sum", link: "https://leetcode.com/problems/two-sum/",
+      contest: null, contestName: null, rating: 1200, tags: ["arrays"], completed: false, difficulty: null
+    }]} />);
+    expect(screen.getByRole("link", { name: "Two Sum" })).toBeInTheDocument();
+    expect(classify).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "arrays" } });
+    expect(screen.getByRole("link", { name: "Two Sum" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "A. Warmup" })).not.toBeInTheDocument();
+    applyRatingRange("1200", "1200");
+    expect(screen.getByRole("link", { name: "Two Sum" })).toBeInTheDocument();
+    applyRatingRange("1201", "");
+    expect(screen.queryByRole("link", { name: "Two Sum" })).not.toBeInTheDocument();
+    applyRatingRange("", "1199");
+    expect(screen.queryByRole("link", { name: "Two Sum" })).not.toBeInTheDocument();
+  });
+
+  it("interleaves private and catalog problems in one grid and keeps unknown statistics last", () => {
+    const privateRows = [1600, 900].map((rating, id) => ({
+      id: id + 1, title: "Task " + rating, link: "https://cses.fi/problemset/task/" + id,
+      rating, tags: [], contest: null, contestName: null, completed: false, difficulty: null
+    }));
+    render(<ProblemsTable catalog={catalog} upsolving={upsolving} privateRows={privateRows} />);
+    const table = within(screen.getByRole("table"));
+    const order = () => table.getAllByRole("link").map(link => link.textContent);
+    const qoj = table.getByRole("link", { name: /Unrated QOJ/ }).textContent;
+    const ascending = [qoj, "A. Warmup", "Task 900", "B. Shared problem", "Task 1600", "C. Hard problem"];
+    expect(order()).toEqual(ascending);
+    expect(table.getAllByRole("img", { name: "User Problems" })).toHaveLength(2);
+    const userRow = within(table.getByRole("row", { name: /Task 900/ }));
+    const cells = userRow.getAllByRole("cell");
+    expect(cells).toHaveLength(table.getAllByRole("columnheader").length);
+    expect(within(cells.at(-1)!).getByRole("button", { name: "Manage Task 900" })).toBeVisible();
+    fireEvent.click(table.getByRole("button", { name: /Rating,/ }));
+    expect(order()).toEqual(ascending.toReversed());
+    fireEvent.click(table.getByRole("button", { name: /Solve %,/ }));
+    expect(order().slice(-2)).toEqual(["Task 1600", "Task 900"]);
+    fireEvent.click(table.getByRole("button", { name: /Friends,/ }));
+    expect(order().slice(-2)).toEqual(["Task 1600", "Task 900"]);
+    expect(privateRows[0]!.rating).toBe(1600);
+  });
+
+  it("filters private rows by judge regardless of the original site, including from the URL", () => {
+    const privateRows = [{
+      id: 25, title: "Custom task", link: "https://codeforces.com/gym/123456/problem/A",
+      rating: 1100, tags: [], contest: null, contestName: "Legacy round", completed: false, difficulty: null
+    }];
+    const filters = problemFilterUrlConfig.fromSearch({ judges: "private" });
+    expect(filters.judgeSourceFilters).toEqual(["private"]);
+    expect(problemFilterUrlConfig.toSearch(filters).judges).toBe("private");
+    expect(contestFilterUrlConfig.fromSearch({ judges: "private" }).judgeSourceFilters).not.toContain("private");
+    const props = { catalog, upsolving, privateRows };
+    const { rerender } = render(<ProblemsTable {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Filter by judge" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "User Problems" }));
+    expect(screen.queryByRole("link", { name: "Custom task" })).toBeNull();
+    expect(screen.getByRole("link", { name: "A. Warmup" })).toBeVisible();
+    rerender(<ProblemsTable {...props} filters={filters} />);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Custom task" })).toBeVisible();
+    expect(screen.getByText(/Legacy round/)).toBeVisible();
+    rerender(<ProblemsTable {...props} filters={{ ...filters, searchQuery: "legacy" }} />);
+    expect(screen.getByRole("link", { name: "Custom task" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
+    expect(screen.getByRole("link", { name: "Custom task" })).toBeVisible();
+  });
+
+  it("positions private problems at the edges and on ties without scanning the catalog", () => {
+    const [sample] = combineProblems(catalog.rows, []);
+    let reads = 0;
+    const shared = Array.from({ length: 8000 }, (_, i) => ({
+      ...sample!, get rating() { reads++; return i + 800; }
+    }));
+    const privateRows = [9000, 950, 950, 500].map((rating, id) => ({ id, rating }));
+    const mixed = trainingModel.interleaveProblems(shared, privateRows, { id: "rating", desc: false });
+    expect(mixed.length).toBe(8004);
+    expect(mixed.at(0)).toBe(privateRows[3]);
+    expect(mixed.at(150)).toBe(shared[149]);
+    expect(mixed.at(151)).toBe(privateRows[1]);
+    expect(mixed.at(152)).toBe(privateRows[2]);
+    expect(mixed.at(153)).toBe(shared[150]);
+    expect(mixed.at(8003)).toBe(privateRows[0]);
+    expect(reads).toBeLessThan(100);
+  });
+
   it("builds interactive rows only for the grid window, including after sorting", () => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Chrome");

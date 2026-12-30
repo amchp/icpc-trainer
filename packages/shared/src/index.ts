@@ -9,3 +9,4 @@ export interface HealthStatus {
   readonly database: "ok";
   readonly timestamp: string;
 }
+export * from "./problemLink.js";

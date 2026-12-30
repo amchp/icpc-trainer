@@ -1,7 +1,7 @@
 import { AppUserIdTag, JudgeSyncStep } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, type DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { JUDGES, SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { GetSubmissionsOptions, JudgeSubmission } from "../judges.js";
@@ -34,7 +34,7 @@ export const fetchCodeforcesSubmissionHistory = (
   }).from(h)
     .leftJoin(submissions, and(eq(submissions.userId, h.userId), eq(submissions.judge, JUDGES.Codeforces),
       eq(submissions.judgeId, h.judgeId)))
-    .leftJoin(problems, eq(problems.id, submissions.problemId))
+    .leftJoin(problems, and(isNull(problems.appUserId), eq(problems.id, submissions.problemId)))
     .leftJoin(userContestStates, and(eq(userContestStates.userId, h.userId),
       eq(userContestStates.contestId, problems.contestId)))
     .where(eq(h.userId, user.id)).all());

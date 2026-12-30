@@ -5,7 +5,6 @@ import { useCallback, useMemo } from "react";
 
 import {
   defaultJudgeSourceFilters,
-  judgeSourceFilterOptions,
   type JudgeSourceFilterId
 } from "./JudgeSourceFilter.js";
 import { isValidLocalDate } from "./leaderboardDates.js";
@@ -76,8 +75,6 @@ export interface UrlFilterConfig<TFilterState> {
 
 const defaultMinRating = 800;
 const defaultMaxRating = 2400;
-const judgeSourceIds = judgeSourceFilterOptions.map((option) => option.value);
-const judgeSourceIdSet = new Set<string>(judgeSourceIds);
 const upsolvingStatusSet = new Set<string>(upsolvingStatusFilterOptions);
 const leaderboardScopes = new Set<LeaderboardScopeFilter>([
   "all",
@@ -111,27 +108,17 @@ const uniqueCsvValues = (value: unknown): readonly string[] => {
   return [...new Set(value.split(",").filter((item) => item !== ""))];
 };
 
-const judgeSourcesFromSearch = (value: unknown): readonly JudgeSourceFilterId[] => {
-  if (value === undefined) {
-    return defaultJudgeSourceFilters;
-  }
-  if (value === "none") {
-    return [];
-  }
-
-  const selected = new Set(uniqueCsvValues(value).filter((item) => judgeSourceIdSet.has(item)));
-  const validSources = judgeSourceIds.filter((source): source is JudgeSourceFilterId => selected.has(source));
-  return validSources.length === 0 ? defaultJudgeSourceFilters : validSources;
+const judgeSourcesFromSearch = (value: unknown, sources: readonly JudgeSourceFilterId[]) => {
+  if (value === undefined) return sources;
+  if (value === "none") return [];
+  const selected = uniqueCsvValues(value);
+  const valid = sources.filter(source => selected.includes(source));
+  return valid.length === 0 ? sources : valid;
 };
 
-const judgeSourcesToSearch = (sources: readonly JudgeSourceFilterId[]): string | undefined => {
-  if (
-    sources.length === defaultJudgeSourceFilters.length &&
-    defaultJudgeSourceFilters.every((source) => sources.includes(source))
-  ) {
-    return undefined;
-  }
-  return sources.length === 0 ? "none" : sources.join(",");
+const judgeSourcesToSearch = (selected: readonly JudgeSourceFilterId[], sources: readonly JudgeSourceFilterId[]) => {
+  if (selected.length === sources.length && sources.every(source => selected.includes(source))) return undefined;
+  return selected.length === 0 ? "none" : selected.join(",");
 };
 
 const upsolvingStatusesFromSearch = (value: unknown): readonly UpsolvingStatusFilter[] => {
@@ -184,27 +171,36 @@ export const validateLeaderboardFilterSearch = (search: SearchRecord): Leaderboa
   through: optionalDate(search.through)
 });
 
-export const judgeFilterUrlConfig: UrlFilterConfig<JudgeFilterState> = {
-  fromSearch: (search) => ({
-    searchQuery: optionalString(search.q) ?? "",
-    judgeSourceFilters: judgeSourcesFromSearch(search.judges)
-  }),
-  toSearch: (filters) => ({
-    q: filters.searchQuery === "" ? undefined : filters.searchQuery,
-    judges: judgeSourcesToSearch(filters.judgeSourceFilters)
-  })
-};
+function judgeFilters(sources: readonly JudgeSourceFilterId[]): UrlFilterConfig<JudgeFilterState> {
+  return {
+    fromSearch: (search) => ({
+      searchQuery: optionalString(search.q) ?? "",
+      judgeSourceFilters: judgeSourcesFromSearch(search.judges, sources)
+    }),
+    toSearch: (filters) => ({
+      q: filters.searchQuery === "" ? undefined : filters.searchQuery,
+      judges: judgeSourcesToSearch(filters.judgeSourceFilters, sources)
+    })
+  };
+}
 
-export const upsolvingFilterUrlConfig: UrlFilterConfig<UpsolvingFilterState> = {
-  fromSearch: (search) => ({
-    ...judgeFilterUrlConfig.fromSearch(search),
-    statusFilters: upsolvingStatusesFromSearch(search.status)
-  }),
-  toSearch: (filters) => ({
-    ...judgeFilterUrlConfig.toSearch(filters),
-    status: upsolvingStatusesToSearch(filters.statusFilters)
-  })
-};
+export const judgeFilterUrlConfig = judgeFilters(defaultJudgeSourceFilters);
+
+export function upsolvingFilters(sources: readonly JudgeSourceFilterId[]): UrlFilterConfig<UpsolvingFilterState> {
+  const judges = judgeFilters(sources);
+  return {
+    fromSearch: (search) => ({
+      ...judges.fromSearch(search),
+      statusFilters: upsolvingStatusesFromSearch(search.status)
+    }),
+    toSearch: (filters) => ({
+      ...judges.toSearch(filters),
+      status: upsolvingStatusesToSearch(filters.statusFilters)
+    })
+  };
+}
+
+export const upsolvingFilterUrlConfig = upsolvingFilters(defaultJudgeSourceFilters);
 
 export const findProblemsFilterUrlConfig: UrlFilterConfig<FindProblemsFilterState> = {
   fromSearch: (search) => ({

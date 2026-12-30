@@ -6,7 +6,7 @@ import {
   type JudgeProvider,
   type UpsolvingProblemStatus
 } from "@icpc-trainer/shared";
-import { and, asc, avg, count, countDistinct, desc, eq, exists, inArray, sql, sum } from "drizzle-orm";
+import { and, isNull, asc, avg, count, countDistinct, desc, eq, exists, inArray, sql, sum } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { problemMetadata, rosterIds } from "./problemMetadata.js";
@@ -67,7 +67,7 @@ function simulatedContests(database: DatabaseService, appUserId: number, limit?:
       ).as("average_solve_percentage")
     })
     .from(contests)
-    .leftJoin(problems, eq(problems.contestId, contests.id))
+    .leftJoin(problems, and(isNull(problems.appUserId), eq(problems.contestId, contests.id)))
     .innerJoin(userContestStates, eq(userContestStates.contestId, contests.id))
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, userContestStates.userId),
@@ -106,7 +106,7 @@ export const getUpsolvingContests = async (
     solvedCount: countDistinct(sql`case when ${submissions.status} = ${SUBMISSION_STATUSES.AC} then ${submissions.problemId} end`)
   })
     .from(simulated)
-    .innerJoin(problems, eq(problems.contestId, simulated.id))
+    .innerJoin(problems, and(isNull(problems.appUserId), eq(problems.contestId, simulated.id)))
     .innerJoin(submissions, eq(submissions.problemId, problems.id))
     .innerJoin(appUserJudgeUsers, and(
       eq(appUserJudgeUsers.userId, submissions.userId),
@@ -171,7 +171,7 @@ export async function getUpsolvingProblemPreview(database: DatabaseService, appU
   const candidates = database.db.select({ id: problems.id })
     .from(problems)
     .innerJoin(contests, eq(contests.id, problems.contestId))
-    .where(inArray(problems.contestId, simulated))
+    .where(and(isNull(problems.appUserId), inArray(problems.contestId, simulated)))
     .orderBy(...problemOrder())
     .limit(limit);
 
@@ -184,7 +184,7 @@ export async function getUpsolvingProblemPreview(database: DatabaseService, appU
   const submittedInContest = database.db.select({ id: sibling.id })
     .from(sibling)
     .innerJoin(submissions, eq(submissions.problemId, sibling.id))
-    .where(and(eq(sibling.contestId, contests.id), inArray(submissions.userId, profiles)));
+    .where(and(isNull(sibling.appUserId), eq(sibling.contestId, contests.id), inArray(submissions.userId, profiles)));
 
   const rows = await database.db.select({
     ...problemFields(database, appUserId),
@@ -221,7 +221,7 @@ export const getUpsolvingOverview = async (
       eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
     .innerJoin(contests, eq(contests.id, userContestStates.contestId))
-    .innerJoin(problems, eq(contests.id, problems.contestId))
+    .innerJoin(problems, and(isNull(problems.appUserId), eq(contests.id, problems.contestId)))
     .leftJoin(appUserProblemReviews, and(
       eq(appUserProblemReviews.appUserId, appUserId),
       eq(appUserProblemReviews.problemId, problems.id)
@@ -233,7 +233,7 @@ export const getUpsolvingOverview = async (
 
   const submissionQuery = database.db
     .select({
-      contestId: problems.contestId,
+      contestId: sql<number>`${problems.contestId}`,
       problemId: submissions.problemId,
       acceptedCount: sum(eq(submissions.status, SUBMISSION_STATUSES.AC)).mapWith(Number)
     })
@@ -243,7 +243,7 @@ export const getUpsolvingOverview = async (
       eq(appUserJudgeUsers.appUserId, appUserId),
       eq(appUserJudgeUsers.role, USER_TYPES.Profile)
     ))
-    .innerJoin(problems, eq(problems.id, submissions.problemId))
+    .innerJoin(problems, and(isNull(problems.appUserId), eq(problems.id, submissions.problemId)))
     .groupBy(submissions.problemId);
 
   const [problemRows, submissionRows, contestRows] = await database.db.batch([

@@ -145,6 +145,7 @@ export type ContestFinderTabId = `${CONTEST_FINDER_TABS}`;
 export enum JUDGE_SOURCE_FILTERS {
   CodeforcesContest = "codeforces-contest",
   CodeforcesGym = "codeforces-gym",
+  Private = "private",
   Qoj = "qoj",
 }
 
