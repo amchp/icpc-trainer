@@ -131,3 +131,37 @@ it("times regular rounds from synced ACs and includes only participating friend 
   expect(result.runs[0]?.problems[0]).toMatchObject({ median: 90, elapsed: 120, timed: 1 });
   expect(JSON.stringify(result)).not.toContain('"friend"');
 });
+
+it("pools official and completed virtual friends once, using each run's own clock", () => {
+  const round = {
+    ...standings, contest: { ...standings.contest, type: "CF", startTimeSeconds: 100 },
+    rows: [entry(["official"], 60, "CONTESTANT")]
+  };
+  const attempt = (handle: string, at: number, virtualStartSeconds?: number, virtualTeamId?: number) => ({
+    handle, id: String(at), submittedAt: new Date(at * 1000), verdict: "AC" as const, problemId: "1A",
+    virtualStartSeconds, virtualTeamId
+  });
+  const result = analyzeStandings(round, ["me"], {
+    now: 2000,
+    submissions: [attempt("me", 620, 500), attempt("me", 505), { ...attempt("me", 550, 500), verdict: "WA" }],
+    friendSubmissions: [
+      attempt("official", 160), attempt("official", 510, 500),
+      attempt("friend", 1020, 1000, 7), attempt("teammate", 1020, 1000, 7),
+      attempt("friend", 1505, 1500), attempt("practice", 1200),
+      attempt("unfinished", 1890, 1800), attempt("late", 1300, 1000),
+      { ...attempt("zero", 805, 800), verdict: "WA" }
+    ]
+  });
+  if (result.state !== "ready") throw Error(result.state);
+  const [run] = result.runs;
+  expect(run).toMatchObject({ comparison: "friends", virtual: true, peers: 3 });
+  expect(run!.problems[0]).toMatchObject({
+    known: 3, solves: 2, median: 40, elapsed: 120,
+    attempts: [{ elapsed: 50, verdict: "WA" }, { elapsed: 120, verdict: "AC" }]
+  });
+  expect(run!.bySolved.map(g => [g.total, g.peers])).toEqual([[0, 1], [1, 2]]);
+  const official = analyzeStandings(round, ["official"], {
+    submissions: [attempt("official", 160)], friendSubmissions: [attempt("friend", 1020, 1000)]
+  });
+  expect(official).toMatchObject({ state: "ready", runs: [{ virtual: false, peers: 1 }] });
+});

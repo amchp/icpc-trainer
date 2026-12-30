@@ -78,6 +78,13 @@
       "when": 1798589492949,
       "tag": "0010_problem_journal",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798648572801,
+      "tag": "0011_codeforces_virtual_runs",
+      "breakpoints": true
     }
   ]
 }

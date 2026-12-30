@@ -23,6 +23,8 @@ export interface PeerStats {
 }
 
 export interface TimelineSubmission {
+  virtualStartSeconds?: number | null;
+  virtualTeamId?: number | null;
   handle: string;
   id: string;
   problemId: string;
@@ -88,6 +90,7 @@ export const getContestDetail = async (ctx: ApiContext, input: z.infer<typeof co
   const regular = input.judge === JUDGES.Codeforces && Number(input.judgeId) < 100000;
   const rowsWithRole = await ctx.database.db.select({
     handle: users.username, id: submissions.judgeId, problemId: problems.judgeId, role: roster.role,
+    virtualStartSeconds: history.virtualStartSeconds, virtualTeamId: history.virtualTeamId,
     submittedAt: submissions.submittedAt, verdict: submissions.status
   }).from(submissions)
     .innerJoin(users, eq(users.id, submissions.userId))

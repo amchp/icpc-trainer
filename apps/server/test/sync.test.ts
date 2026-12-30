@@ -437,6 +437,7 @@ describe("createJudgeSyncService", () => {
       const sync = (first = false) => Effect.runPromise(syncCodeforcesFriendSubmissions(database, friend!, () =>
         Effect.succeed(first ? [{
           judgeId: "100", judgeProblemId: "1A", judgeContestId: "1", problemName: "A",
+          virtualStartSeconds: 123, virtualTeamId: 7,
           verdict: SUBMISSION_STATUSES.AC, submittedAt: date
         }] : [])
       ).pipe(Effect.provideService(AppUserIdTag, appUserId)));
@@ -444,6 +445,8 @@ describe("createJudgeSyncService", () => {
       await db.insert(problems).values({ ...base, contestId: contest!.id, judgeId: "1A", name: "A",
         link: "/1A", solves: 0, rating: 900 });
       expect((await sync()).inserted).toBe(1);
+      expect(await db.select().from(schema.judgeSubmissionHistory).get())
+        .toMatchObject({ virtualStartSeconds: 123, virtualTeamId: 7 });
       const progress = await db.select().from(schema.problemProgress);
       expect(progress).toEqual([expect.objectContaining({ revision: 1, builtRevision: 1, bits: expect.any(String) })]);
       trips = 0;

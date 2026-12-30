@@ -44,6 +44,35 @@ function countSolved(row: TimelineEntry): number | null {
   return row.results.filter(r => r.solved).length;
 }
 
+// A virtual team may appear through several synced handles. Group the same run before
+// calculating results, and keep a retry or a practice submission out of its clock.
+function regularVirtualRuns(
+  submissions: TimelineSubmission[], profiles: Map<string, string>, tasks: Task[], duration: number, now: number
+): TimelineEntry[] {
+  const valid = submissions.filter(s => {
+    const start = s.virtualStartSeconds;
+    if (!start || !Number.isSafeInteger(start) || start <= 0 || start + duration > now) return false;
+    const elapsed = s.submittedAt.getTime() / 1000 - start;
+    return elapsed >= 0 && elapsed < duration && tasks.some(task => task.id === s.problemId);
+  });
+  const runs = Map.groupBy(valid, s =>
+    JSON.stringify([s.virtualStartSeconds, s.virtualTeamId ?? s.handle.toLowerCase()]));
+  return [...runs.values()].map(attempts => {
+    const start = attempts[0]!.virtualStartSeconds!;
+    const members = [...new Set(attempts.map(s => s.handle.toLowerCase()))];
+    const solves = new Map<string, number>();
+    for (const attempt of attempts) {
+      if (attempt.verdict !== "AC") continue;
+      const elapsed = attempt.submittedAt.getTime() / 1000 - start;
+      solves.set(attempt.problemId, Math.min(solves.get(attempt.problemId) ?? Infinity, elapsed));
+    }
+    return {
+      start, members, virtual: true, profile: members.map(m => profiles.get(m)).find(Boolean),
+      results: tasks.map(({ id }) => ({ solved: solves.has(id), elapsed: solves.get(id) ?? null }))
+    };
+  }).sort((a, b) => a.start - b.start);
+}
+
 export function analyzeStandings(
   standings: CodeforcesStandings, profiles: readonly string[],
   { now = Date.now() / 1000, submissions = [], friendSubmissions }: { now?: number; submissions?: readonly TimelineSubmission[]; friendSubmissions?: readonly TimelineSubmission[] } = {}
@@ -76,7 +105,8 @@ export function analyzeStandings(
 
   const tasks = problems.map(p => ({ ...p, id: `${contest.id}${p.index}` }));
   const field: TimelineEntry[] = [];
-  const byHandle = Map.groupBy([...submissions, ...friendSubmissions ?? []], s => s.handle.toLowerCase());
+  const all = [...submissions, ...friendSubmissions ?? []];
+  const byHandle = Map.groupBy(all, s => s.handle.toLowerCase());
   for (const entry of entries.values()) {
     const { start, row, ...party } = entry;
     if (!friendSubmissions) {
@@ -90,6 +120,7 @@ export function analyzeStandings(
     let participated = false;
     for (const member of party.members) {
       for (const attempt of byHandle.get(member) ?? []) {
+        if (attempt.virtualStartSeconds != null) continue;
         const time = attempt.submittedAt.getTime() / 1000 - start;
         if (!(time >= 0 && time < duration)) continue;
         participated = true;
@@ -103,6 +134,15 @@ export function analyzeStandings(
       return { solved: cell.points > 0, elapsed: cell.points > 0 ? times.get(id) ?? null : null };
     }) });
   }
+  if (friendSubmissions) {
+    const counted = new Set(field.flatMap(entry => entry.members));
+    for (const entry of regularVirtualRuns(all, mine, tasks, duration, now)) {
+      // An official appearance takes precedence over a later attempt by the same friend.
+      if (entry.profile ? counted.has(entry.profile.toLowerCase()) : entry.members.some(m => counted.has(m))) continue;
+      field.push(entry);
+      for (const member of entry.members) counted.add(member);
+    }
+  }
   if (!field.some(e => e.profile)) return { state: practice ? "practice" : "unmatched" };
   return buildTimeline(field, tasks, duration, submissions, friendSubmissions ? "friends" : undefined);
 }
@@ -115,7 +155,7 @@ export function buildTimeline(
   for (const own of field) {
     if (!own.profile) continue;
     const size = own.members.length;
-    const peers = field.filter(p => !p.profile && p.virtual === own.virtual
+    const peers = field.filter(p => !p.profile && (comparison === "friends" || p.virtual === own.virtual)
       && !p.members.some(handle => own.members.includes(handle)));
     // A missing result prevents an exact total, but known cells still count in All teams.
     const groups = Map.groupBy(peers, countSolved);
@@ -138,6 +178,7 @@ export function buildTimeline(
     if (own.start && Number.isSafeInteger(own.start) && own.start > 0) {
       for (const submission of submissions) {
         if (!own.members.includes(submission.handle.toLowerCase()) || seen.has(submission.id)) continue;
+        if (comparison === "friends" && (submission.virtualStartSeconds ?? null) !== (own.virtual ? own.start : null)) continue;
         const elapsed = submission.submittedAt.getTime() / 1000 - own.start;
         if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= duration) continue;
         seen.add(submission.id);

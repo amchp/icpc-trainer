@@ -115,6 +115,7 @@ interface CodeforcesProblemResult {
 }
 
 interface CodeforcesParty {
+  readonly teamId?: number;
   readonly members?: readonly { readonly handle: string }[];
   readonly ghost?: boolean;
   readonly startTimeSeconds?: number;
@@ -140,6 +141,7 @@ interface CodeforcesUser {
 }
 
 interface CodeforcesSubmission {
+  readonly author?: CodeforcesParty;
   readonly id: number;
   readonly contestId: number;
   readonly creationTimeSeconds: number;
@@ -440,7 +442,16 @@ const toSubmissionStatus = (verdict: string | undefined): SUBMISSION_STATUSES =>
   }
 };
 
+// Regular standings omit virtual entries. Keep the judge's clock, never infer it from practice dates.
+function virtualRun({ author, contestId, creationTimeSeconds }: CodeforcesSubmission) {
+  const start = author?.startTimeSeconds;
+  if (contestId >= CODEFORCES_GYM_CONTEST_ID_MIN || author?.participantType !== "VIRTUAL" || author.ghost ||
+      !start || !Number.isSafeInteger(start) || start <= 0 || start > creationTimeSeconds) return {};
+  return { virtualStartSeconds: start, virtualTeamId: author.teamId };
+}
+
 const toSubmission = (submission: CodeforcesSubmission): JudgeSubmission => ({
+  ...virtualRun(submission),
   judgeId: String(submission.id),
   judgeContestId: String(submission.contestId),
   judgeProblemId: `${submission.contestId}${submission.problem.index}`,

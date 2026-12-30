@@ -36,7 +36,7 @@ export const contests = {
   friendsSolved: "Amigos que resolvieron",
   entryCount_one: "{{count}} participación",
   entryCount_other: "{{count}} participaciones",
-  friendsNote: "Solo se incluyen los amigos cuyos envíos de la ronda oficial figuran en nuestra base de datos.",
+  friendsNote: "Solo se incluyen amigos con participaciones oficiales o virtuales finalizadas en nuestra base de datos. Se excluye la práctica.",
   qojNote: "Cada cuenta de la clasificación virtual de QOJ cuenta una vez. Se excluye la práctica posterior.",
   allTeams: "Todos los equipos ({{count}})",
   exactSolves_one: "{{count}} resuelto",
