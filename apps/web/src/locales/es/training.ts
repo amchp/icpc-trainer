@@ -17,6 +17,21 @@ export const training = {
     scope: "Para cada concurso simulado con al menos dos problemas con rating, usamos la primera participación válida entre tus perfiles. Aplicamos la misma regla de cinco horas una vez finalizado el plazo. Esta estimación puede mezclar práctica individual y en equipo. Solo cambian tus recomendaciones.",
     close: "Cerrar",
   },
+  journal: {
+    review: "Revisar resueltos ({{count}})", progress: "{{position}} de {{total}}",
+    skip: "Omitir", saveNext: "Guardar y seguir", finish: "Guardar y terminar",
+    title: "Diario", add: "Crear entrada del diario para {{problem}}", edit: "Editar entrada del diario para {{problem}}",
+    date: "Resuelto", practice: "Práctica", solo: "Individual", team: "En equipo", private: "Solo tú",
+    solved: "¿Cómo te fue al resolverlo?", multiple: "Elige todas las que correspondan.",
+    note: "Agregar una nota (opcional)",
+    confirm: "¿Eliminar esta entrada?", delete: "Eliminar entrada",
+    loadError: "No se pudo cargar la entrada.", saveError: "No se pudieron guardar los cambios. Inténtalo de nuevo.",
+    all: "Todos", missing: "Por clasificar", filter: "Filtrar por diario",
+    reasons: {
+      smooth: "Sin dificultad", missedCase: "Caso omitido", misread: "Leí mal", approach: "Enfoque incorrecto",
+      bug: "Error de código", time: "Faltó tiempo", handoff: "Cambio de turno"
+    }
+  },
   problemsTitle: "Problemas",
   problemsSubtitle:
     "Encuentra tu próximo problema o continúa donde lo dejaste.",

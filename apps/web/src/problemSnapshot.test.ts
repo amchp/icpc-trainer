@@ -9,7 +9,7 @@ const snapshot: CompleteSnapshot = {
     contests: { 1: "Round", 2: "Other", 3: "Simulated without mappings" }, tags: ["dp"],
     problems: [
       [10, 1, "A", "Attempt", "/a", [0]], [11, 1, "B", "Sibling", "/b", []],
-      [12, 1, "C", "Solved", "/c", []], [13, 2, "D", "Hidden", "/d", []],
+      [12, 1, "C", "Solved", "/c", []], [13, 2, "D", "Solo solve", "/d", []],
       [14, 3, "E", "Review", "/e", []]
     ]
   },
@@ -52,15 +52,17 @@ it("combines judge-specific progress and preserves underlying status across edit
   const index = indexProblems(snapshot);
   const original = applyReviews(index, {});
   expect(original.map(r => [r.judge, r.problemJudgeId, r.status, r.inUpsolving, r.friendSolvedCount])).toEqual([
+    ["codeforces", "D", "solved", false, 2],
     ["codeforces", "A", "attempted", true, 0], ["codeforces", "B", "upsolved", true, 1],
-    ["codeforces", "E", "new", false, 0], ["codeforces", "C", "solved", true, 5],
+    ["codeforces", "E", "new", false, 0],
+    ["codeforces", "C", "solved", true, 5],
     ["qoj", "A", "solved", true, 3]
   ]);
   const edited = applyReviews(index, { 10: "in_progress", 12: "review_later", 14: "review_later" });
-  expect(edited[0]).toMatchObject({ status: "in_progress", tags: ["dp"] });
-  expect(edited[1]).toBe(original[1]);
-  expect(edited[2]).toMatchObject({ status: "review_later", inUpsolving: true });
-  expect(edited[3]).toBe(original[3]);
+  expect(edited[1]).toMatchObject({ status: "in_progress", tags: ["dp"] });
+  expect(edited[2]).toBe(original[2]);
+  expect(edited[3]).toMatchObject({ status: "review_later", inUpsolving: true });
+  expect(edited[4]).toBe(original[4]);
   expect(applyReviews(index, {})).toEqual(original);
 });
 
@@ -70,10 +72,11 @@ it("scores using the full contest before filters and preserves scores across man
   } };
   const index = indexProblems({ ...snapshot, personal });
   const rows = applyReviews(index, { 10: "in_progress" });
-  const first = rows[0]!.practice!;
+  const scoreFor = (id: number) => rows.find(row => row.id === id)!.practice!;
+  const first = scoreFor(10);
   expect(first.level).toEqual({ rating: 884, seed: 900, contests: 1, source: "contests" });
   expect(first.bonus).toBe(22.5);
-  expect(rows[1]!.practice!.bonus).toBe(0);
-  expect(rows[3]!.practice!.score).toBe(first.fit);
-  expect(rows[4]!.practice!.score).toBeGreaterThan(first.fit);
+  expect(scoreFor(11).bonus).toBe(0);
+  expect(scoreFor(12).score).toBe(first.fit);
+  expect(scoreFor(19).score).toBeGreaterThan(first.fit);
 });

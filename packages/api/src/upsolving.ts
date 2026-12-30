@@ -1,7 +1,8 @@
+import { accessibleProblem } from "./problemMetadata.js";
 import { listInputSchema } from "./listInput.js";
 import { schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, UPSOLVING_MANUAL_PROBLEM_STATUSES, UPSOLVING_PROBLEM_STATUSES, type JudgeProvider, type UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
-import { and, isNull, eq, exists, or } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { initTRPC } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import type { ApiContext } from "./index.js";
 import { requireAppUser } from "./appUsers.js";
 import { getUpsolvingContests, getUpsolvingOverview, getUpsolvingProblemPreview } from "./upsolvingReadModel.js";
 
-const { contests, problems, submissions, appUserProblemReviews, appUserJudgeUsers, userContestStates } = schema;
+const { contests, problems, submissions, appUserProblemReviews, appUserJudgeUsers } = schema;
 
 const linkPath = (link: string): string => {
   try {
@@ -48,20 +49,7 @@ const setProblemStatus = async (ctx: ApiContext, input: {
       isNull(problems.appUserId),
       eq(problems.judge, input.judge),
       eq(problems.judgeId, input.problemJudgeId),
-      or(
-        eq(problems.judge, JUDGES.Codeforces),
-        exists(ctx.database.db.select({ contestId: userContestStates.contestId })
-          .from(userContestStates)
-          .innerJoin(appUserJudgeUsers, and(
-            eq(appUserJudgeUsers.userId, userContestStates.userId),
-            eq(appUserJudgeUsers.appUserId, appUser.id),
-            eq(appUserJudgeUsers.role, USER_TYPES.Profile)
-          ))
-          .where(and(
-            eq(userContestStates.contestId, problems.contestId),
-            eq(userContestStates.simulated, true)
-          )))
-      )
+      accessibleProblem(ctx.database, appUser.id)
     ))
     .get();
 

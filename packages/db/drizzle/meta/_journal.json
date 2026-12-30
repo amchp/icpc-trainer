@@ -71,6 +71,13 @@
       "when": 1798582357709,
       "tag": "0009_private_problems",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798589492949,
+      "tag": "0010_problem_journal",
+      "breakpoints": true
     }
   ]
 }

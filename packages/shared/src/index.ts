@@ -11,3 +11,7 @@ export interface HealthStatus {
 }
 export * from "./problemLink.js";
 export * from "./solveTimes.js";
+
+export const JOURNAL_MISTAKES = ["missedCase", "misread", "approach", "bug", "time", "handoff"] as const;
+export const JOURNAL_REASONS = [...JOURNAL_MISTAKES, "smooth"] as const;
+export type JournalReason = typeof JOURNAL_REASONS[number];

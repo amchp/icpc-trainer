@@ -59,7 +59,7 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
     source.problems.forEach(([id, contest, problemJudgeId, problemName, problemLink, tags], index) => {
       const i = index + offset;
       const accepted = has(solved, i);
-      const inCatalog = judge === "codeforces" && !accepted;
+      const inCatalog = judge === "codeforces" && (!accepted || !simulated.has(contest));
       const inUpsolving = simulated.has(contest) && submitted.has(contest);
       if (!inCatalog && !simulated.has(contest)) return;
       const [rating, solvePercentage] = metrics[index]!;

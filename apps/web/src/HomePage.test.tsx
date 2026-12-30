@@ -45,13 +45,13 @@ describe("HomePage", () => {
     expect(screen.queryByRole("link", { name: "Add profiles" })).not.toBeInTheDocument();
   });
 
-  it("offers all seven destinations with a connected judge without loading profiles or submissions", () => {
+  it("offers all eight destinations with a connected judge without loading profiles or submissions", () => {
     connection.hasConnectedJudge = true;
     render(<HomePage />);
 
-    const labels = ["Find problems", "Upsolving", "Find contest", "Learn", "Add profiles", "Add friends", "Connect a judge"];
-    const destinations = ["/find-problems", "/find-problems?participation=participated", "/contests?participation=not-participated", "/resources", "/profiles", "/friends", "/connect-judges"];
-    expect(activityLinks()).toHaveLength(7);
+    const labels = ["Find problems", "Upsolving", "Recently solved", "Find contest", "Learn", "Add profiles", "Add friends", "Connect a judge"];
+    const destinations = ["/find-problems", "/find-problems?participation=participated", "/find-problems?status=solved", "/contests?participation=not-participated", "/resources", "/profiles", "/friends", "/connect-judges"];
+    expect(activityLinks()).toHaveLength(8);
     for (const [index, name] of labels.entries()) {
       expect(activityLinks()[index]).toBe(screen.getByRole("link", { name }));
       expect(activityLinks()[index]).toHaveAttribute("href", destinations[index]);
@@ -64,7 +64,7 @@ describe("HomePage", () => {
 
     connection.hasConnectedJudge = true;
     rerender(<HomePage />);
-    expect(activityLinks()).toHaveLength(7);
+    expect(activityLinks()).toHaveLength(8);
 
     connection.hasConnectedJudge = false;
     rerender(<HomePage />);
@@ -110,6 +110,6 @@ describe("HomePage", () => {
     render(<HomePage />);
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(activityLinks()).toHaveLength(7);
+    expect(activityLinks()).toHaveLength(8);
   });
 });

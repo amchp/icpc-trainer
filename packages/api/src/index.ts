@@ -30,6 +30,8 @@ import {
   type UpsolvingProblemRow,
   type UpsolvingProblemStatus
 } from "./upsolving.js";
+export type { JournalEntry } from "./problemJournal.js";
+import { createProblemJournalRouter } from "./problemJournal.js";
 import { createProfilesRouter, type ProfilesRoster } from "./profiles.js";
 
 export interface JudgeCredentialValidationService {
@@ -94,6 +96,7 @@ export const appRouter = t.router({
   judges: createJudgesRouter(t),
   learningProgress: createLearningProgressRouter(t),
   leaderboard: createLeaderboardRouter(t),
+  problemJournal: createProblemJournalRouter(t),
   profiles: createProfilesRouter(t),
   upsolving: createUpsolvingRouter(t)
 });

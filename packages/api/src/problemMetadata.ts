@@ -1,6 +1,6 @@
 import { type DatabaseService, schema } from "@icpc-trainer/db";
-import { type JUDGES, SUBMISSION_STATUSES, USER_TYPES } from "@icpc-trainer/shared";
-import { and, countDistinct, eq, inArray, sql } from "drizzle-orm";
+import { JUDGES, SUBMISSION_STATUSES, USER_TYPES } from "@icpc-trainer/shared";
+import { and, countDistinct, eq, inArray, or, sql } from "drizzle-orm";
 
 const { appUserJudgeUsers, problems, problemTags, submissions } = schema;
 
@@ -8,6 +8,19 @@ export const rosterIds = (database: DatabaseService, appUserId: number, role: US
   database.db.select({ id: appUserJudgeUsers.userId })
     .from(appUserJudgeUsers)
     .where(and(eq(appUserJudgeUsers.appUserId, appUserId), eq(appUserJudgeUsers.role, role)));
+
+// Codeforces is shared. Other problems require a simulated contest on a profile.
+export const accessibleProblem = (database: DatabaseService, owner: number) => {
+  const { userContestStates } = schema;
+  return or(
+    eq(problems.judge, JUDGES.Codeforces),
+    inArray(problems.contestId, database.db.select({ id: userContestStates.contestId })
+      .from(userContestStates).where(and(
+        eq(userContestStates.simulated, true),
+        inArray(userContestStates.userId, rosterIds(database, owner, USER_TYPES.Profile))
+      )))
+  );
+};
 
 // Scalar subqueries keep one result per problem even when a preview ends on a multi-tag problem.
 export const problemMetadata = (database: DatabaseService, appUserId: number, judge?: JUDGES) => {

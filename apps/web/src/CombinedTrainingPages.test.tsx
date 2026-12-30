@@ -11,13 +11,18 @@ import { IDBFactory } from "fake-indexeddb";
 import type { ReactNode } from "react";
 import { saveCatalog } from "./problemCatalogStorage.js";
 import type { CompleteSnapshot } from "./problemSnapshot.js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { invalidateAfterJudgeSync, queryKeys } from "./queryKeys.js";
+import { defaultProblemFilters } from "./trainingFilters.js";
 import { ProblemsPage } from "./ProblemsPage.js";
 import { HomePage } from "./HomePage.js";
 import { TrainingContestsPage } from "./TrainingContestsPage.js";
 
 const api = vi.hoisted(() => ({
+  journal: vi.fn(),
+  readEntry: vi.fn(),
+  saveEntry: vi.fn(),
+  firstSolves: vi.fn(),
   snapshot: vi.fn(),
   privateList: vi.fn(),
   add: vi.fn(),
@@ -33,6 +38,10 @@ const api = vi.hoisted(() => ({
 vi.mock("./trpc.js", () => ({
   trpc: {
     privateProblems: { list: { query: api.privateList }, add: { mutate: api.add }, edit: { mutate: api.edit } },
+    problemJournal: {
+      index: { query: api.journal }, read: { query: api.readEntry },
+      save: { mutate: api.saveEntry }, firstSolves: { query: api.firstSolves }
+    },
     findProblems: { snapshot: { query: api.snapshot }, overview: { query: api.catalog } },
     upsolving: {
       overview: { query: api.upsolving },
@@ -97,6 +106,7 @@ const mount = (children: ReactNode) => {
 beforeEach(() => {
   vi.resetAllMocks();
   api.privateList.mockResolvedValue([]);
+  api.journal.mockResolvedValue([]);
   api.snapshot.mockResolvedValue(snapshot);
   api.preview.mockResolvedValue({ rows: [] });
 });
@@ -529,4 +539,147 @@ it("requires a title and personal rating before saving and leaves the catalog ca
   expect(api.snapshot).toHaveBeenCalledTimes(1);
   expect(client.getQueryData(queryKeys.problemSnapshot)).toBe(original);
   expect(api.privateList).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the journal off unfinished rows, including when completed rows are also visible", async () => {
+  api.snapshot.mockResolvedValue(snapshot);
+  api.firstSolves.mockResolvedValue({});
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["attempted", "solved"] }} />);
+  await screen.findByRole("link", { name: "A. Shared problem" });
+  await screen.findByRole("button", { name: "Filter by journal" });
+  expect(screen.queryByRole("button", { name: /journal entry/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+});
+
+it("keeps private management and journal actions aligned for undated personal completions", async () => {
+  api.privateList.mockResolvedValue([
+    { id: 52, title: "Personal task", link: "#", rating: 950, tags: [], completed: true },
+    { id: 53, title: "Unfinished", link: "#", rating: 1000, tags: [], completed: false }
+  ]);
+  api.firstSolves.mockResolvedValue({});
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["upsolved", "solved"] }} />);
+  const manage = await screen.findByRole("button", { name: "Manage Personal task" });
+  const row = manage.closest('[role="row"]')!;
+  expect(row).toContainElement(await screen.findByRole("button", { name: "Add journal entry for Personal task" }));
+  expect(row.querySelectorAll('[role="cell"]')).toHaveLength(screen.getAllByRole("columnheader").length);
+  expect(screen.queryByRole("button", { name: "Add journal entry for Unfinished" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
+  expect(screen.getByRole("link")).toHaveTextContent("Personal task");
+});
+
+function mockJournalDialog() {
+  onTestFinished(() => {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  });
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+}
+
+it("logs a solve in place and returns to the same sorted, filtered problems", async () => {
+  mockJournalDialog();
+  api.snapshot.mockResolvedValue({
+    ...snapshot,
+    catalog: { ...snapshot.catalog, problems: [
+      ...snapshot.catalog.problems, [8, 1, "100B", "Second problem", "#", []]
+    ] },
+    statistics: [[1200, 50], [1400, 30]],
+    personal: { ...snapshot.personal, simulated: [], attempted: "Aw==", solved: "Aw==", friendCounts: [0, 0] }
+  });
+  const noon = new Date(2026, 11, 15, 12).getTime();
+  api.firstSolves.mockResolvedValue({ 7: noon, 8: noon + 60_000 });
+  api.readEntry.mockResolvedValue(null);
+  api.journal.mockResolvedValueOnce([8]).mockResolvedValue([7, 8]);
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved"] }} />);
+  await screen.findByRole("button", { name: "Add journal entry for A. Shared problem" });
+  const headers = screen.getAllByRole("columnheader");
+  expect(headers.at(-2)).toHaveTextContent("Solved");
+  expect(headers.at(-1)).toHaveTextContent("Actions");
+  expect(screen.getAllByText("Dec 15, 2026")).toHaveLength(2);
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Second problem");
+  fireEvent.click(screen.getByRole("button", { name: /Solved, sorted descending/ }));
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
+  fireEvent.click(screen.getByRole("button", { name: /Add journal entry/ }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Team" }));
+  expect(screen.queryByText("Not sure yet")).not.toBeInTheDocument();
+  const tags = screen.getByRole("combobox", { name: "My tags" });
+  fireEvent.change(tags, { target: { value: "DP" } });
+  fireEvent.click(screen.getByRole("option", { name: "dp" }));
+  fireEvent.change(tags, { target: { value: "intervals" } });
+  fireEvent.keyDown(tags, { key: "Enter" });
+  fireEvent.blur(tags);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Coding bug" }));
+  fireEvent.click(screen.getByRole("button", { name: "Solo" }));
+  expect(screen.getByRole("checkbox", { name: "Coding bug" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Team" }));
+  expect(screen.getByRole("checkbox", { name: "Handoff" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Smooth solve" }));
+  expect(screen.getByRole("checkbox", { name: "Coding bug" })).not.toBeChecked();
+  fireEvent.click(screen.getByText("Add a note (optional)"));
+  const note = screen.getByRole("textbox", { name: "Add a note (optional)" });
+  expect(note).toHaveValue("");
+  fireEvent.change(note, { target: { value: "Read the sample twice." } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Misread" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
+  api.saveEntry.mockRejectedValueOnce(new Error("temporary")).mockResolvedValueOnce(undefined);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText(/Couldn’t save changes/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("button", { name: "Edit journal entry for A. Shared problem" });
+  expect(api.saveEntry).toHaveBeenCalledWith({
+    problemId: 7,
+    entry: { context: "team", reasons: ["misread", "handoff"], tags: ["dp", "intervals"], note: "Read the sample twice." }
+  });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
+  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.snapshot).toHaveBeenCalledTimes(1);
+});
+
+it("reviews missing entries in filtered table order, keeping skipped solves for later", async () => {
+  mockJournalDialog();
+  api.snapshot.mockResolvedValue({ ...snapshot, personal: { ...snapshot.personal, solved: "AQ==" } });
+  api.firstSolves.mockResolvedValue({ 7: 2000 });
+  api.privateList.mockResolvedValue([
+    { id: 50, title: "Last", rating: 1400, completed: true },
+    { id: 51, title: "First", rating: 950, completed: true },
+    { id: 52, title: "Logged", rating: 1000, completed: true },
+    { id: 53, title: "Outside filter", rating: 1700, completed: true },
+    { id: 54, title: "Unfinished", rating: 1050, completed: false }
+  ].map(row => ({ ...row, link: "#", tags: [] })));
+  const logged = [52];
+  api.journal.mockImplementation(async () => [...logged]);
+  api.readEntry.mockResolvedValue(null);
+  api.saveEntry.mockRejectedValueOnce(new Error("temporary"))
+    .mockImplementation(async ({ problemId }) => { logged.push(problemId); });
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved", "upsolved"], maxRating: 1500 }} />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  const review = await screen.findByRole("button", { name: "Review solves (3)" });
+  expect(button("Add problem").nextElementSibling).toBe(review);
+  fireEvent.click(review);
+  await screen.findByRole("dialog", { name: "First" });
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Misread" }));
+  fireEvent.click(button("Save & next"));
+  await screen.findByText(/Couldn’t save changes/);
+  expect(screen.getByText("1 of 3")).toBeInTheDocument();
+  fireEvent.click(button("Save & next"));
+  await screen.findByRole("dialog", { name: "A. Shared problem" });
+  expect(await screen.findByRole("checkbox", { name: "Misread" })).not.toBeChecked();
+  expect(button("Save & next")).toBeDisabled();
+  fireEvent.click(button("Skip"));
+  await screen.findByRole("dialog", { name: "Last" });
+  fireEvent.click(await screen.findByRole("button", { name: "Smooth solve" }));
+  fireEvent.click(button("Save & finish"));
+  await screen.findByRole("button", { name: "Review solves (1)" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(logged).toEqual([52, 51, 50]);
+  expect(button("Add journal entry for A. Shared problem")).toBeInTheDocument();
 });
