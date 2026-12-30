@@ -47,23 +47,22 @@ it("keeps the practice rating based on one minimum per contest independently of 
   ]);
   expect(report).toMatchObject({ total: 8, missed: 7, untagged: 1, unrated: 1, contests: 3 });
   expect(report.results).toMatchObject([
-    { tag: "dp", contests: 3, frequency: 2, lowestRating: 1600, level: 1700,
+    { tag: "dp", contests: 3, frequency: 2, level: 1700,
       search: { tags: "dp", participation: "participated", maxRating: 1900 } },
     { tag: "fft", contests: 1, frequency: 1, level: 2500 }
   ]);
 });
 
-it("sorts by lowest unsolved rating, then by misses at that rating, independently of contest counts", () => {
+it("orders topics by the maximum rating sent to Practice, even when the easiest miss is an outlier", () => {
   const { results } = compareTopics([
-    problem(1, 1, 1800, ["math"]), problem(2, 2, 1300, ["math"]), problem(3, 3, 1600, ["math"]),
-    problem(4, 4, 1200, ["graphs", "trees"]), problem(5, 4, 1200, ["trees"]),
-    problem(6, 5, 1200, ["dp"]), problem(7, 6, 2000, ["dp"]),
-    { ...problem(8, 5, 800, ["math"]), status: "solved", hasSubmission: true }
+    problem(1, 1, 2400, ["math"]), problem(2, 2, 800, ["math"]), problem(3, 3, 2200, ["math"]),
+    problem(4, 4, 1500, ["graphs", "trees"]), problem(5, 5, 1700, ["graphs", "trees"]),
+    problem(6, 6, 1400, ["dp"]), problem(7, 7, 2200, ["dp"])
   ]);
-  expect(results.map(t => [t.tag, t.lowestRating, t.atLowest])).toEqual([
-    ["trees", 1200, 2], ["dp", 1200, 1], ["graphs", 1200, 1], ["math", 1300, 1]
+  expect(results.map(t => [t.tag, t.search.maxRating])).toEqual([
+    ["graphs", 1800], ["trees", 1800], ["dp", 2000], ["math", 2400]
   ]);
-  expect(results[3]!.misses.map(p => p.rating)).toEqual([1300, 1600, 1800]);
+  expect(results[3]!.misses.map(p => p.rating)).toEqual([800, 2200, 2400]);
 });
 
 it("uses only Participated problems even when participation differs within the same contest", () => {
@@ -73,7 +72,7 @@ it("uses only Participated problems even when participation differs within the s
     { ...problem(3, 1, 0, []), inUpsolving: false, status: "new" }
   ]);
   expect(report).toMatchObject({ total: 1, missed: 1, untagged: 0, unrated: 0 });
-  expect(report.results[0]).toMatchObject({ lowestRating: 1400, level: 1400 });
+  expect(report.results[0]).toMatchObject({ level: 1400 });
   expect(report.results[0]!.search).toEqual({
     tags: "dp", judges: "codeforces-contest,codeforces-gym", participation: "participated", maxRating: 1600
   });

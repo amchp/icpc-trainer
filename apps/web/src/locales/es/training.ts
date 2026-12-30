@@ -2,7 +2,7 @@ export const training = {
   weak: {
     summary: "Quedan {{missed}} de {{total}} problemas con rating y etiquetas sin resolver en {{contests}} concursos de Codeforces.",
     topic: "Tema",
-    lowest: "Rating mínimo",
+    maximum: "Rating máximo",
     frequency: "Concursos con problemas sin resolver",
     ratio: "{{frequency}} de {{contests}} concursos",
     find: "Buscar problemas",
@@ -16,7 +16,7 @@ export const training = {
     empty: "Resolviste todos los problemas con rating y etiquetas en estos concursos.",
     method: "Cómo se calculan los temas y los ratings",
     compare: "Usamos los mismos problemas de Codeforces que el filtro de participación en Problemas. Si resuelves un problema en cualquier perfil, incluso después del concurso, deja de contar como pendiente.",
-    explain: "Primero se muestran los temas con problemas sin resolver de menor rating. En caso de empate, se prioriza el tema con más problemas pendientes de ese rating (×). Se incluyen los problemas sin envíos. El recuento de concursos indica en cuántos de los concursos con ese tema quedaron problemas sin resolver.",
+    explain: "Los temas se ordenan de menor a mayor según el rating máximo del botón Practicar. Se incluyen los problemas sin envíos. El recuento indica en cuántos concursos con ese tema quedaron problemas sin resolver.",
     estimate: "Tomamos el rating más bajo sin resolver en este tema por concurso y redondeamos la mediana a la centena más cercana. Practicar abre los problemas pendientes del filtro de participación, sin mínimo y con un máximo de 200 puntos por encima de ese rating.",
     excluded: "Excluidos · {{untagged}} sin etiquetas · {{unrated}} sin rating",
     level: "Rating de práctica · {{level}}",

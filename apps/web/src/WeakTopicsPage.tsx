@@ -24,7 +24,7 @@ const guides = new Map<string, { page: GuideLabelKey & keyof typeof appPaths; ic
   ["brute force", { page: "bruteForce", icon: Boxes, color: "text-orange-300" }]
 ]);
 
-const columns = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,1.25fr)_7rem_minmax(0,1fr)_11rem] sm:px-5";
+const columns = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem] sm:px-5";
 const link = "inline-flex items-center gap-1.5 rounded text-blue-300 hover:underline focus-visible:ring-2 focus-visible:ring-blue-400";
 
 function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
@@ -113,9 +113,10 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
         </div>}
         {shown.length > 0 && <div className={cn(columns, "hidden bg-zinc-900 py-3 text-xs text-zinc-400 sm:grid")}>
           <span>{t("weak.topic")}</span>
-          <span className="flex items-center gap-1">{t("weak.lowest")}<ArrowUp className="size-3.5 shrink-0" aria-hidden="true" /></span>
           <span>{t("weak.frequency")}</span>
-          <span className="text-right">{t("weak.find")}</span>
+          <span className="flex items-center justify-end gap-1">
+            {t("weak.maximum")}<ArrowUp className="size-3.5" aria-hidden="true" />
+          </span>
         </div>}
         {shown.map(topic => {
           const { tag, frequency, contests } = topic;
@@ -136,13 +137,8 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
                   <span className="mt-1 block text-xs font-normal text-zinc-400">{t("weak.missed", { missed: topic.misses.length, total: topic.total })}</span>
                 </span>
               </button>
-              <div className="flex items-center gap-1.5 text-xs tabular-nums max-sm:row-start-2">
-                <span className="text-zinc-400 sm:sr-only">{t("weak.lowest")}</span>
-                <span className="font-semibold">{topic.lowestRating}</span>
-                <span className="text-zinc-400">× {topic.atLowest}</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs tabular-nums max-sm:col-start-2 max-sm:row-start-2 max-sm:justify-end">
-                <div className="hidden h-2 flex-1 rounded-sm bg-zinc-800 md:block" aria-hidden="true">
+              <div className="flex items-center gap-3 text-xs tabular-nums max-sm:col-span-2 max-sm:row-start-2">
+                <div className="h-2 flex-1 rounded-sm bg-zinc-800" aria-hidden="true">
                   <div className="h-full rounded-sm bg-blue-400" style={{ width: 100 * frequency / contests + "%" }} />
                 </div>
                 <span className="text-right text-zinc-300">

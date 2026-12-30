@@ -2,7 +2,7 @@ export const training = {
   weak: {
     summary: "{{missed}} of {{total}} rated, tagged problems remain unsolved across {{contests}} Codeforces contests.",
     topic: "Topic",
-    lowest: "Lowest rating",
+    maximum: "Max rating",
     frequency: "Contests with unsolved problems",
     ratio: "{{frequency}} of {{contests}} contests",
     find: "Find Problems",
@@ -16,7 +16,7 @@ export const training = {
     empty: "You solved every rated, tagged problem in these contests.",
     method: "How topics and ratings are calculated",
     compare: "We use the same Codeforces problems as the Participated filter in Problems. A solve on any profile, even after the contest, clears that problem.",
-    explain: "Topics with the lowest-rated unsolved problems appear first. Ties go to the topic with more unsolved problems at that rating (×). We include problems without submissions. The contest count shows how often you left a problem unsolved in contests featuring that topic.",
+    explain: "Topics are sorted by the maximum rating on the Practice button, lowest first. We include problems without submissions. The contest count shows how often you left a problem unsolved in contests featuring that topic.",
     estimate: "We take the lowest unsolved rating for this topic in each contest and round the median to the nearest 100. Practice opens unsolved problems marked Participated, with a maximum of 200 points above that rating and no minimum.",
     excluded: "Excluded · {{untagged}} untagged · {{unrated}} unrated",
     level: "Practice rating · {{level}}",

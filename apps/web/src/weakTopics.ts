@@ -51,8 +51,6 @@ export function compareTopics(rows: readonly Problem[]) {
   const results = [...topics.values()].filter(topic => topic.misses.length).map(topic => {
     const { tag, misses, lowestMiss } = topic;
     misses.sort((a, b) => a.rating - b.rating || a.id - b.id);
-    const lowestRating = misses[0]!.rating;
-    const atLowest = misses.filter(problem => problem.rating === lowestRating).length;
     const frequency = lowestMiss.size;
     const level = Math.round(median([...lowestMiss.values()]) / 100) * 100;
     const search = {
@@ -61,9 +59,9 @@ export function compareTopics(rows: readonly Problem[]) {
       participation: "participated" as const,
       maxRating: level + practiceMargin
     };
-    return { tag, total: topic.total, contests: topic.contests.size, frequency, misses, lowestRating, atLowest, level, search };
+    return { tag, total: topic.total, contests: topic.contests.size, frequency, misses, level, search };
   });
-  results.sort((a, b) => a.lowestRating - b.lowestRating || b.atLowest - a.atLowest || a.tag.localeCompare(b.tag));
+  results.sort((a, b) => a.search.maxRating - b.search.maxRating || a.tag.localeCompare(b.tag));
   return { total, missed, contests: contests.size, untagged, unrated, results };
 }
 
