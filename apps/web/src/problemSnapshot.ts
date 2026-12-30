@@ -65,11 +65,13 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
       const i = index + offset;
       const accepted = has(solved, i);
       const inCatalog = judge === "codeforces" && (!accepted || !simulated.has(contest));
-      const inUpsolving = simulated.has(contest) && submitted.has(contest);
       if (!inCatalog && !simulated.has(contest)) return;
       const [rating, solvePercentage] = metrics[index]!;
-      const hasSubmission = has(attempted, i);
-      const status = accepted ? "solved" : hasSubmission ? "attempted" : inUpsolving ? "upsolved" : "new";
+      const tried = has(attempted, i);
+      const cutoff = personal.practiceCutoffs?.[contest] ?? 0;
+      const inUpsolving = simulated.has(contest) && submitted.has(contest) &&
+        (accepted || tried || rating <= 0 || rating > cutoff);
+      const status = accepted ? "solved" : tried ? "attempted" : inUpsolving ? "upsolved" : "new";
       const row = toSearchableUpsolvingProblemRow({
         judge, problemJudgeId, problemName, problemLink, rating, solvePercentage, status,
         contestName: source.contests[contest]!, friendSolvedCount: personal.friendCounts[i]!
@@ -78,7 +80,7 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
         ? practiceScore(rating, level, signals.participants[contest], signals.solves[id],
           inUpsolving && status === "attempted" ? signals.upsolving?.[id] : undefined)
         : undefined;
-      rows.push({ ...row, id, contestId: contest, hasSubmission, inCatalog, inUpsolving, simulated: simulated.has(contest),
+      rows.push({ ...row, id, contestId: contest, hasSubmission: tried, inCatalog, inUpsolving, simulated: simulated.has(contest),
         ...(practice && { practice }),
         tags: tags.map(tag => source.tags[tag]!) });
       if (!inCatalog) contestOrder.set(id, simulated.get(contest)!);

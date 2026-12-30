@@ -1,6 +1,5 @@
-import { JUDGE_SOURCE_FILTERS } from "@icpc-trainer/shared";
+import { JUDGE_SOURCE_FILTERS, median } from "@icpc-trainer/shared";
 import type { IndexedProblem } from "./problemSnapshot.js";
-import { median } from "./practiceScore.js";
 
 const practiceMargin = 200;
 type Problem = Pick<IndexedProblem, "id" | "judge" | "contestId" | "contestName" | "inUpsolving" |

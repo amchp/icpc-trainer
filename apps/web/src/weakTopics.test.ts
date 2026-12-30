@@ -38,6 +38,34 @@ it("uses Participated contests and distinguishes skipped problems from attempts 
   ]);
 });
 
+it("excludes untouched easy practice problems but retains attempts and timed contest misses", () => {
+  const snapshot: CompleteSnapshot = {
+    versions: { catalog: "1", statistics: "1", personal: "1" },
+    catalog: {
+      contests: { 1: "Practice", 2: "Virtual" }, tags: ["dp"],
+      problems: [
+        [1, 1, "1A", "Easy", "/a", [0]], [2, 1, "1B", "Attempt", "/b", [0]],
+        [3, 1, "1C", "Above cutoff", "/c", [0]], [4, 1, "1D", "Solved", "/d", [0]],
+        [5, 2, "2A", "Timed miss", "/e", [0]], [6, 2, "2B", "Solved", "/f", [0]],
+        [7, 2, "2C", "Solved", "/g", [0]]
+      ]
+    },
+    statistics: [[800, 0], [1200, 0], [1900, 0], [1600, 0], [800, 0], [1200, 0], [1300, 0]],
+    personal: {
+      attempted: btoa(String.fromCharCode(0b1101010)), solved: btoa(String.fromCharCode(0b1101000)),
+      friendCounts: [0, 0, 0, 0, 0, 0, 0], simulated: [1, 2], practiceCutoffs: { 1: 1800 },
+      manual: {}, extraStatistics: [], extra: { contests: {}, tags: [], problems: [] }
+    }
+  };
+  const rows = applyReviews(indexProblems(snapshot), {});
+  const report = compareTopics(rows);
+  expect(report).toMatchObject({ total: 6, missed: 3, contests: 2 });
+  expect(report.results[0]).toMatchObject({
+    misses: [{ id: 5, hasSubmission: false }, { id: 2, hasSubmission: true }, { id: 3, hasSubmission: false }],
+    search: { maxRating: 1200, participation: "participated", defaultSort: "rating-asc" }
+  });
+});
+
 it("keeps the practice rating based on one minimum per contest independently of the lowest miss", () => {
   const report = compareTopics([
     problem(1, 1, 1600), problem(2, 1, 3300), problem(3, 2, 1800),

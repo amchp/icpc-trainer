@@ -70,7 +70,7 @@ export const fetchCodeforcesSubmissionHistory = (
     for (const row of saved) byId.set(row.judgeId, {
       judgeId: row.judgeId, judgeContestId: row.judgeContestId ?? undefined,
       judgeProblemId: row.judgeProblemId, problemName: row.problemName, verdict: row.status,
-      submittedAt: row.submittedAt, isPending: row.isPending
+      submittedAt: row.submittedAt, isPending: row.isPending, isPractice: row.isPractice
     });
   }
   for (const submission of fetched) byId.set(submission.judgeId, submission);
@@ -87,6 +87,7 @@ export async function saveSubmissionHistory(database: DatabaseService, user: Syn
       judgeProblemId: submission.judgeProblemId,
       problemName: submission.problemName,
       status: submission.verdict,
+      isPractice: submission.isPractice ?? false,
       virtualStartSeconds: submission.virtualStartSeconds,
       virtualTeamId: submission.virtualTeamId,
       submittedAt: submission.submittedAt,
@@ -96,6 +97,7 @@ export async function saveSubmissionHistory(database: DatabaseService, user: Syn
       set: {
         status: excludedColumn("status"), isPending: excludedColumn("is_pending"),
         judgeProblemId: excludedColumn("judge_problem_id"), judgeContestId: excludedColumn("judge_contest_id"),
+        isPractice: excludedColumn("is_practice"),
         virtualStartSeconds: excludedColumn("virtual_start_seconds"),
         virtualTeamId: excludedColumn("virtual_team_id"),
         submittedAt: excludedColumn("submitted_at")

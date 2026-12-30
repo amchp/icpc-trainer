@@ -235,7 +235,9 @@ export const refreshUserContestStatesFromSubmissions = (
   }
 
   const timestamp = now();
+  const history = schema.judgeSubmissionHistory;
   const rowsByContestId = new Map<number, {
+    readonly practiceOnly: boolean;
     readonly contestId: number;
     readonly submissionCount: number;
     readonly acceptedCount: number | null;
@@ -251,11 +253,19 @@ export const refreshUserContestStatesFromSubmissions = (
         submissionCount: count(submissions.id),
         acceptedCount: sum(eq(submissions.status, SUBMISSION_STATUSES.AC)).mapWith(Number),
         distinctProblemCount: countDistinct(submissions.problemId),
+        // Missing history, pending verdicts and any non-practice run protect the contest.
+        practiceOnly: sql`min(coalesce(${history.isPractice}, 0)) = 1 and not exists (
+          select 1 from judge_submission_history h
+          where h.user_id = ${user.id} and h.judge_contest_id = ${contests.judgeId}
+            and (h.is_practice = 0 or h.is_pending = 1)
+        )`.mapWith(Boolean),
         lastSubmissionAt: max(submissions.submittedAt),
         lastMappingAt: max(submissions.updatedAt)
       })
       .from(submissions)
       .innerJoin(problems, and(isNull(problems.appUserId), eq(problems.id, submissions.problemId)))
+      .innerJoin(contests, eq(contests.id, problems.contestId))
+      .leftJoin(history, and(eq(history.userId, submissions.userId), eq(history.judgeId, submissions.judgeId)))
       .where(and(eq(submissions.userId, user.id), inArray(problems.contestId, contestIdChunk)))
       .groupBy(problems.contestId)
       .all();
@@ -280,6 +290,7 @@ export const refreshUserContestStatesFromSubmissions = (
       submissionCount: row?.submissionCount ?? 0,
       acceptedCount: row?.acceptedCount ?? 0,
       distinctProblemCount,
+      practiceOnly: user.judge === JUDGES.Codeforces && !!row?.practiceOnly,
       simulated: distinctProblemCount >= 2,
       lastSubmissionAt,
       updatedAt: row?.lastMappingAt ?? timestamp
