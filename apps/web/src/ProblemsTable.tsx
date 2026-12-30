@@ -2,7 +2,8 @@ import type {
   FindProblemsOverview,
   UpsolvingProblemRow,
 } from "@icpc-trainer/api";
-import type { UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
+import { filterLeetcode, useLeetcodeCells, type LeetcodeRow } from "./LeetcodeCatalog.js";
+import { parseProblemLink, type UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
 import {
   createRow,
   flexRender,
@@ -65,6 +66,8 @@ export function ProblemsTable({
   catalog,
   snapshotRows,
   privateRows = [],
+  leetcode = [],
+  onLeetcodeStatusChange,
   upsolving,
   filters: controlledFilters,
   onFiltersChange,
@@ -76,6 +79,8 @@ export function ProblemsTable({
   readonly journal?: ReadonlySet<number>;
   readonly firstSolves?: Record<number, number>;
   readonly catalog?: FindProblemsOverview;
+  readonly leetcode?: LeetcodeRow[];
+  readonly onLeetcodeStatusChange?: (input: { clistId: number; status: UpsolvingManualProblemStatus | null }) => void;
   readonly privateRows?: PrivateProblem[];
   readonly snapshotRows?: CombinedProblemRow[];
   readonly upsolving: readonly UpsolvingProblemRow[];
@@ -244,21 +249,30 @@ export function ProblemsTable({
     if (id !== "rating" && id !== "solvePercentage" && id !== "friendSolvedCount") return filteredRows;
     return filteredRows.toSorted((a, b) => desc ? b[id] - a[id] : a[id] - b[id]);
   }, [filteredRows, sorting, solvedAt]);
+  const unmatched = useMemo(() => {
+    if (!privateRows.length || !judgeSourceFilters.includes("leetcode")) return privateRows;
+    const keys = new Set(leetcode.map(row => "leetcode/" + row.slug));
+    return privateRows.filter(row => !keys.has(parseProblemLink(row.link)?.key ?? ""));
+  }, [privateRows, leetcode, judgeSourceFilters]);
   const visibleRows = useMemo(() => interleaveProblems(
     sortedCatalog,
-    privateRows.filter(row => matchesPrivate(row, filters, search) &&
-      (journalFilter === "all" || !journal || (row.completed && !journal.has(row.id)))),
+    [
+      ...unmatched.filter(row => matchesPrivate(row, filters, search) &&
+        (journalFilter === "all" || !journal || (row.completed && !journal.has(row.id)))),
+      ...(journalFilter === "all" ? filterLeetcode(leetcode, filters, search) : [])
+    ],
     sorting[0]
-  ), [sortedCatalog, privateRows, filters, search, sorting, journal, journalFilter]);
+  ), [sortedCatalog, unmatched, leetcode, filters, search, sorting, journal, journalFilter]);
   const count = visibleRows.length;
   const [privateId, setPrivateId] = useState<number>();
   const privateCells = usePrivateProblemCells(setPrivateId, showDates, journalAction);
+  const leetcodeCells = useLeetcodeCells(onLeetcodeStatusChange, saving, showDates);
   const unlogged = useMemo(() => {
     const problems: JournalProblem[] = [];
     if (!journal || partial) return problems;
     for (let i = 0; i < visibleRows.length; i++) {
       const row = visibleRows.at(i)!;
-      if (row.id === undefined || journal.has(row.id)) continue;
+      if ("slug" in row || row.id === undefined || journal.has(row.id)) continue;
       const problem = journalProblem(row);
       if (problem) problems.push(problem);
     }
@@ -374,7 +388,7 @@ export function ProblemsTable({
         <VirtualGridTable
           rows={visibleRows}
           estimateSize={62}
-          getRowKey={row => "link" in row ? "private:" + row.id : problemKey(row)}
+          getRowKey={row => "slug" in row ? "leetcode:" + row.slug : "link" in row ? "private:" + row.id : problemKey(row)}
           gridTemplateColumns={`2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 5rem 6.5rem 5.5rem ${showDates ? "7rem " : ""}5.5rem`}
           minWidthClassName="min-w-[1120px]"
           headerGroups={table
@@ -384,7 +398,7 @@ export function ProblemsTable({
                 flexRender(header.column.columnDef.header, header.getContext()),
               ),
             )}
-          renderCells={(row, index) => "link" in row ? privateCells(row) :
+          renderCells={(row, index) => "slug" in row ? leetcodeCells(row) : "link" in row ? privateCells(row) :
             createRow(table, problemKey(row), row, index, 0)
               .getVisibleCells()
               .map((cell) =>

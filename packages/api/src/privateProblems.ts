@@ -46,6 +46,12 @@ export const createPrivateProblemsRouter = (t: TrpcInstance) => t.router({
     const { db } = ctx.database;
     const parsed = parseProblemLink(input.link);
     if (!parsed) throw new TRPCError({ code: "BAD_REQUEST" });
+    if (parsed.key.startsWith("leetcode/")) {
+      const slug = parsed.key.slice("leetcode/".length);
+      const catalog = schema.leetcodeCatalog;
+      const snapshot = await db.select({ entries: catalog.entries }).from(catalog).where(eq(catalog.id, 1)).get();
+      if (snapshot?.entries.some(entry => entry.slug === slug)) throw new TRPCError({ code: "CONFLICT" });
+    }
     if (parsed.catalog) {
       const { judge, id } = parsed.catalog;
       // Only check QOJ rows this viewer is already entitled to see.

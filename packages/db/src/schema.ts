@@ -290,7 +290,56 @@ export const standingsRatings = sqliteTable("standings_ratings", {
   ended: integer("ended").notNull()
 }, table => [primaryKey({ columns: [table.source, table.model, table.duration, table.roster] })]);
 
+// Published as one snapshot. CLIST IDs and ratings have no judge submission semantics.
+export const leetcodeCatalog = sqliteTable("leetcode_catalog", {
+  id: integer("id").primaryKey(),
+  entries: text("entries", { mode: "json" }).$type<Array<{
+    id: number;
+    slug: string;
+    name: string;
+    rating: number | null;
+    // Older snapshots omit this field. Null means CLIST provides no usable contest counts.
+    contestStats?: { accepted: number; total: number } | null;
+  }>>().notNull(),
+  checkedAt: integer("checked_at").notNull(),
+  reconciledAt: integer("reconciled_at").notNull()
+});
+
+// Pasted solves survive a CLIST disconnect and never create user-authored problems.
+export const leetcodeImports = sqliteTable("leetcode_imports", {
+  appUserId: integer("app_user_id").notNull().references(() => appUsers.id, { onDelete: "cascade" }),
+  slug: text("slug").notNull(),
+  fallbackRating: integer("fallback_rating").notNull()
+}, table => [primaryKey({ columns: [table.appUserId, table.slug] })]);
+
+// CLIST IDs survive title/slug changes and snapshot replacements.
+export const leetcodeProblemReviews = sqliteTable("leetcode_problem_reviews", {
+  appUserId: integer("app_user_id").notNull().references(() => appUsers.id, { onDelete: "cascade" }),
+  clistId: integer("clist_id").notNull(),
+  status: text("status", { enum: [...UPSOLVING_MANUAL_PROBLEM_STATUSES] }).notNull()
+}, table => [primaryKey({ columns: [table.appUserId, table.clistId] })]);
+
+type ClistSolve = { id: number; slug: string };
+
+// Private CLIST evidence is scoped to the signed-in Trainer account.
+export const leetcodeProgress = sqliteTable("leetcode_progress", {
+  appUserId: integer("app_user_id").primaryKey().references(() => appUsers.id, { onDelete: "cascade" }),
+  username: text("username").notNull(),
+  encryptedKey: text("encrypted_key"),
+  solves: text("solves", { mode: "json" }).$type<ClistSolve[]>().notNull(),
+  reviewed: integer("reviewed", { mode: "boolean" }).notNull().default(false),
+  pending: text("pending", { mode: "json" }).$type<{ solves: ClistSolve[]; total: number }>(),
+  checkedAt: integer("checked_at").notNull(),
+  attemptedAt: integer("attempted_at").notNull(),
+  failed: integer("failed", { mode: "boolean" }).notNull()
+});
+
 export const schema = {
+  leetcodeProblemReviews,
+  leetcodeImports,
+  leetcodeProgress,
+  leetcodeCatalog,
+
   upsolvingComparisons,
   standingsRatings,
   contestFields,

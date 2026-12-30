@@ -71,28 +71,36 @@ function firstMatchingIndex(length: number, matches: (index: number) => boolean)
   return start;
 }
 
-// Only index the private rows. The grid reads the current window without
-// copying or sorting the entire shared catalog after each private edit.
-export function interleaveProblems<T extends { rating: number | null }>(
+// Merge LeetCode and private rows into the pre-sorted catalog without
+// copying the entire catalog when the viewer edits a saved problem.
+export function interleaveProblems<T extends { rating: number | null; solvePercentage?: number | null }>(
   catalog: readonly CombinedProblemRow[],
-  personal: T[],
+  additional: T[],
   sort?: { id: string; desc: boolean },
 ): Pick<readonly (CombinedProblemRow | T)[], "length" | "at"> {
-  if (!personal.length) return catalog;
-  if (sort?.id !== "rating") {
-    // Private problems have no solve or friend statistics. Keep missing values last.
+  if (!additional.length) return catalog;
+  const { id: key, desc } = sort ?? {};
+  if (key !== "rating" && key !== "solvePercentage") {
     return {
-      length: catalog.length + personal.length,
-      at: i => i < catalog.length ? catalog[i] : personal[i - catalog.length]
+      length: catalog.length + additional.length,
+      at: i => i < catalog.length ? catalog[i] : additional[i - catalog.length]
     };
   }
-  const direction = sort.desc ? -1 : 1;
-  const sorted = personal.toSorted((a, b) => a.rating === null || b.rating === null
-    ? Number(a.rating === null) - Number(b.rating === null)
-    : direction * (a.rating - b.rating));
-  const positions = sorted.map((row, offset) => offset + firstMatchingIndex(
-    catalog.length, i => row.rating !== null && direction * (catalog[i]!.rating - row.rating) >= 0
-  ));
+  const direction = desc ? -1 : 1;
+  // Missing statistics sort last in both directions. Zero is a known value.
+  const sorted = additional.toSorted((a, b) => {
+    const left = a[key];
+    const right = b[key];
+    return left == null || right == null
+      ? Number(left == null) - Number(right == null)
+      : direction * (left - right);
+  });
+  const positions = sorted.map((row, offset) => {
+    const value = row[key];
+    return offset + (value == null ? catalog.length : firstMatchingIndex(
+      catalog.length, i => direction * (catalog[i]![key] - value) >= 0
+    ));
+  });
   return {
     length: catalog.length + sorted.length,
     at(index) {

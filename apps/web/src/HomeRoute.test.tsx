@@ -13,12 +13,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ConnectJudgeProviderPage } from "./ConnectJudgeProviderPage.js";
 import { ConnectJudgesPage } from "./ConnectJudgesPage.js";
 import { ConnectedJudgesProvider } from "./ConnectedJudgesContext.js";
 import { CodeforcesConnectJudgePage } from "./CodeforcesConnectJudgePage.js";
+import { i18n } from "./i18n/i18n.js";
 import { AccountPage } from "./AccountPage.js";
 import { ProtectedLayout } from "./ProtectedLayout.js";
-import { QojConnectJudgeTutorialPage } from "./QojConnectJudgeTutorialPage.js";
+import { CodeforcesTutorialPage, LeetcodeImportGuidePage, LeetcodeTutorialPage, QojConnectJudgeTutorialPage } from "./JudgeTutorialPage.js";
 import { QojConnectJudgePage } from "./QojConnectJudgePage.js";
 import { SyncProvider } from "./SyncContext.js";
 import { ContestsPage } from "./ContestsPage.js";
@@ -259,6 +261,7 @@ vi.mock("@clerk/clerk-react", () => ({
 
 vi.mock("./trpc", () => ({
   trpc: {
+    leetcode: { status: { query: async () => null }, disconnect: { mutate: async () => undefined } },
     account: {
       dataStatus: {
         query: accountDataStatusMock
@@ -708,11 +711,37 @@ describe("app shell", () => {
     await waitFor(() => expect(credentialStatusMock).toHaveBeenCalledTimes(2));
   });
 
+  it("keeps setup links off the Judges overview", async () => {
+    renderWithQuery(<AccountPage />);
+    expect(await screen.findByRole("img", { name: "Codeforces" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /setup tutorial/i })).toBeNull();
+  });
+
   it("navigates from connect judges to the selected provider page", () => {
     renderWithQuery(<ConnectJudgesPage />);
 
     fireEvent.click(screen.getByTestId("connect-judges-provider-qoj"));
     expect(navigateMock).toHaveBeenCalledWith({ to: "/connect-judges/qoj" });
+  });
+
+  it("offers LeetCode in the same picker without showing credentials there", async () => {
+    renderWithQuery(<ConnectJudgesPage />);
+    const option = await screen.findByTestId("connect-judges-provider-leetcode");
+    expect(screen.queryByLabelText("CLIST username")).toBeNull();
+    expect(screen.queryByText("Paste solved problems from LeetCode")).toBeNull();
+    expect(screen.queryByRole("link", { name: /setup tutorial/i })).toBeNull();
+    fireEvent.click(option);
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/connect-judges/leetcode" });
+  });
+
+  it("opens LeetCode directly in the judge form with the shared back and tutorial controls", async () => {
+    renderWithQuery(<ConnectJudgeProviderPage provider="leetcode" />);
+    expect(await screen.findByLabelText("CLIST API key")).toHaveAttribute("type", "password");
+    const tutorialLink = screen.getByRole("link", { name: /open leetcode .*setup tutorial/i });
+    expect(tutorialLink).toHaveAttribute("href", "/connect-judges/leetcode/tutorial");
+    expect(tutorialLink).toHaveAttribute("target", "_blank");
+    fireEvent.click(screen.getByRole("button", { name: "Back to provider selection" }));
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/connect-judges" });
   });
 
   it("links to the Codeforces setup tutorial from the connect judges page", () => {
@@ -721,7 +750,7 @@ describe("app shell", () => {
     const tutorialLink = screen.getByRole("link", { name: /open codeforces setup tutorial/i });
     expect(tutorialLink).toHaveAttribute(
       "href",
-      "https://scribehow.com/o/wuKjFIrFRgKoK0RyxQxnQg/viewer/How_to_Create_an_API_Key_on_Codeforces__hvQRpAYRROi3R_6-FTZDiA"
+      "/connect-judges/codeforces/tutorial"
     );
     expect(tutorialLink).toHaveAttribute("target", "_blank");
   });
@@ -731,7 +760,83 @@ describe("app shell", () => {
 
     const tutorialLink = screen.getByRole("link", { name: /open qoj setup tutorial/i });
     expect(tutorialLink).toHaveAttribute("href", "/connect-judges/qoj/tutorial");
-    expect(tutorialLink).not.toHaveAttribute("target");
+    expect(tutorialLink).toHaveAttribute("target", "_blank");
+  });
+
+  it.each([
+    ["codeforces", CodeforcesTutorialPage],
+    ["qoj", QojConnectJudgeTutorialPage],
+    ["leetcode", LeetcodeTutorialPage]
+  ] as const)("keeps setup screenshots in the app for %s", (judge, Page) => {
+    renderWithQuery(<Page />);
+    const images = screen.getAllByRole("img");
+    expect(images.length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByRole("button", { name: /Enlarge screenshot/ })).toHaveLength(images.length);
+    for (const image of images) {
+      expect(image.getAttribute("src")).toMatch(new RegExp("^/tutorials/" + judge + "/"));
+      expect(image.parentElement?.querySelector(".lucide-mouse-pointer-2")).toBeTruthy();
+    }
+  });
+
+  it("links directly from the CLIST instructions to account settings, API docs and the connection form", () => {
+    renderWithQuery(<LeetcodeTutorialPage />);
+    for (const [name, href] of [
+      ["CLIST account settings", "https://clist.by/settings/accounts/"],
+      ["CLIST API documentation", "https://clist.by/api/v4/doc/"],
+      ["LeetCode connection form", "/connect-judges/leetcode"]
+    ] as const) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.closest("p")).toBeInTheDocument();
+    }
+  });
+
+  it("shows the CLIST username and key separately, each followed by its Trainer field", () => {
+    renderWithQuery(<LeetcodeTutorialPage />);
+    const images = screen.getAllByRole("img").map(image => image.getAttribute("src"));
+    expect(images.slice(2)).toEqual([
+      "/tutorials/leetcode/key.webp",
+      "/tutorials/leetcode/clist-user.webp",
+      "/tutorials/leetcode/username.webp",
+      "/tutorials/leetcode/clist-key.webp",
+      "/tutorials/leetcode/connect.webp"
+    ]);
+    expect(screen.getByText("Authorization: ApiKey example:…")).toBeVisible();
+  });
+
+  it.each(["en", "es"])("shows only the three JSON import steps in %s", async locale => {
+    const previous = i18n.language;
+    await i18n.changeLanguage(locale);
+    try {
+      renderWithQuery(<LeetcodeImportGuidePage />);
+      const guide = screen.getByRole("main");
+      expect(screen.getAllByRole("listitem")).toHaveLength(3);
+      expect(guide.querySelector("details")).toBeNull();
+      expect(guide).not.toHaveTextContent(/GraphQL|DevTools|\bHAR\b|downloadSolves|Network/);
+      expect(guide).not.toHaveTextContent(/Ctrl\+S|leetcode\.json/);
+      expect([...guide.querySelectorAll("kbd")].map(key => key.textContent)).toEqual(["Ctrl+A", "Ctrl+C", "Ctrl+V"]);
+      const pictures = screen.getAllByRole("img");
+      expect(pictures.map(pic => pic.getAttribute("src"))).toEqual([
+        "/tutorials/leetcode/json-selected.webp",
+        `/tutorials/leetcode/json-paste-${locale}.webp`,
+        `/tutorials/leetcode/json-review-${locale}.webp`
+      ]);
+      for (const picture of pictures) {
+        expect(picture.closest("button")).toHaveAccessibleName();
+        expect(picture.parentElement?.querySelector(".lucide-mouse-pointer-2")).toBeTruthy();
+      }
+      expect(guide).toHaveTextContent(locale === "es" ? "Marcar como completados" : "Mark completed");
+      const links = screen.getAllByRole("link").slice(1);
+      expect(links.map(link => link.getAttribute("href"))).toEqual([
+        "https://leetcode.com/api/problems/all/",
+        "/connect-judges/leetcode/import-solves",
+        "https://leetcode.com/progress/"
+      ]);
+      for (const link of links) expect(link).toHaveAttribute("target", "_blank");
+    } finally {
+      await i18n.changeLanguage(previous);
+    }
   });
 
   it("renders the QOJ setup tutorial steps", () => {

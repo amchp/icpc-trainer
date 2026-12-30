@@ -1,6 +1,6 @@
 import { type DatabaseService, DatabaseLive, DatabaseServiceTag } from "@icpc-trainer/db";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { JudgeAPIError, type Judge } from "../judges/judges.js";
 import { runContestFinderCatalogSyncJob } from "../src/contestFinderCatalogSync.js";
@@ -60,6 +60,25 @@ describe("runContestFinderCatalogSyncJob", () => {
         ]
       });
     });
+  });
+
+  it("isolates CLIST failures and redacts unexpected upstream errors", async () => {
+    const judge = testJudge(() => Effect.succeed({
+      contestsUpserted: 1, regularContestsImported: 0, regularProblemsImported: 0
+    }));
+    const request = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("sensitive-credential"));
+    try {
+      await withDatabase(async database => {
+        const result = await runContestFinderCatalogSyncJob(database, { codeforces: judge, qoj: judge },
+          { username: "example", apiKey: "sensitive-credential" });
+        expect(result.ok).toBe(false);
+        expect(result.providers.map(p => p.ok)).toEqual([true, true]);
+        expect(result.leetcode?.ok).toBe(false);
+        expect(JSON.stringify(result)).not.toContain("sensitive-credential");
+      });
+    } finally {
+      request.mockRestore();
+    }
   });
 
   it("reports a judge failure as a failed job result", async () => {

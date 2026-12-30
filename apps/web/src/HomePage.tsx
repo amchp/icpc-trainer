@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { appPaths } from "./appNavigation.js";
 import { Button, Skeleton } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
+import { useLeetcodeStatus } from "./useLeetcode.js";
 import { useProblemIntent } from "./useProblemIntent.js";
 import { cn } from "./lib.js";
 
@@ -28,15 +29,17 @@ export function HomePage(): React.JSX.Element {
   const { hasConnectedJudge, status, refresh } = useConnectedJudges();
   const [retrying, setRetrying] = useState(false);
   const problemIntent = useProblemIntent();
+  const leetcode = useLeetcodeStatus();
+  const hasLeetcode = !!leetcode.data && !leetcode.data.expired;
   const visibleActivities = hasConnectedJudge
     ? activities
-    : [connectJudge, learn];
+    : hasLeetcode ? [activities[0], activities[2], learn, connectJudge] : [connectJudge, learn];
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
       <section className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight text-zinc-100 sm:text-4xl">{t("home.title")}</h1>
-        {status === "ready" && !hasConnectedJudge ? (
+        {status === "ready" && !hasConnectedJudge && !hasLeetcode ? (
           <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">
             {t("home.noJudgeSubtitle")}
           </p>

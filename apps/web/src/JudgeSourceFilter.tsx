@@ -18,7 +18,7 @@ export const defaultJudgeSourceFilters: readonly JudgeSourceFilterId[] = [
   JUDGE_SOURCE_FILTERS.Qoj
 ];
 export const problemJudgeSourceFilters: readonly JudgeSourceFilterId[] = [
-  ...defaultJudgeSourceFilters, JUDGE_SOURCE_FILTERS.Private
+  ...defaultJudgeSourceFilters, JUDGE_SOURCE_FILTERS.Leetcode, JUDGE_SOURCE_FILTERS.Private
 ];
 
 export const judgeSourceFor = (row: JudgeSourceClassifiable): JudgeSourceFilterId => {
@@ -50,6 +50,7 @@ export function JudgeSourceFilterDropdown({
     "codeforces-contest": t("judgeFilter.codeforcesContest"),
     "codeforces-gym": t("judgeFilter.codeforcesGym"),
     qoj: t("judgeFilter.qoj"),
+    leetcode: "LeetCode",
     private: t("judgeFilter.private")
   };
   const localizedOptions = sources.map(value => ({ value, label: labels[value] }));

@@ -18,6 +18,14 @@ describe("loadServerConfig", () => {
     expect(() => configured("https://api.example/mcp?key=example")).toThrow();
   });
 
+  it("enables the shared LeetCode catalog only with a complete CLIST credential", () => {
+    expect(loadServerConfig(env()).clist).toBeUndefined();
+    expect(() => loadServerConfig(env({ CLIST_USERNAME: "example" }))).toThrow(/CLIST_API_KEY/);
+    expect(() => loadServerConfig(env({ CLIST_API_KEY: "test" }))).toThrow(/CLIST_USERNAME/);
+    expect(loadServerConfig(env({ CLIST_USERNAME: "example", CLIST_API_KEY: "test" })).clist)
+      .toEqual({ username: "example", apiKey: "test" });
+  });
+
   it("defaults to the local libSQL database URL", () => {
     expect(loadServerConfig(env())).toEqual({
       host: "127.0.0.1",

@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, BookOpen, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,6 +11,28 @@ interface ConnectJudgesFormHeaderProps extends ProviderConnectJudgeFormProps {
   readonly title: string;
 }
 
+function JudgeGuideLink({ title, tutorialUrl }: {
+  title: string;
+  tutorialUrl?: string;
+}) {
+  const { t } = useTranslation("judges");
+  if (!tutorialUrl) return null;
+
+  return (
+    <a
+      className="flex items-center gap-2.5 rounded-md border border-blue-400/25 bg-blue-400/10 px-3 py-3 text-sm font-medium text-blue-200 transition-colors hover:bg-blue-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      href={tutorialUrl}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={t("tutorialLabel", { judge: title })}
+    >
+      <BookOpen className="size-5 shrink-0" aria-hidden="true" />
+      {t("tutorial")}
+      <ExternalLink className="ml-auto size-4 shrink-0" aria-hidden="true" />
+    </a>
+  );
+}
+
 export function ConnectJudgesFormHeader({
   disabled,
   icon,
@@ -19,11 +41,9 @@ export function ConnectJudgesFormHeader({
   title
 }: ConnectJudgesFormHeaderProps): React.JSX.Element {
   const { t } = useTranslation("judges");
-  const tutorialIsExternal = tutorialUrl?.startsWith("http://") === true ||
-    tutorialUrl?.startsWith("https://") === true;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+    <div className="grid gap-3 px-5 py-4">
       <div className="flex min-w-0 items-center gap-3">
         <Button
           type="button"
@@ -40,18 +60,7 @@ export function ConnectJudgesFormHeader({
           <span className="truncate">{title}</span>
         </div>
       </div>
-      {tutorialUrl === undefined ? null : (
-        <a
-          className="inline-flex h-8 shrink-0 items-center gap-2 rounded-md border border-zinc-800 px-2.5 text-xs font-medium text-zinc-300 transition-colors hover:border-blue-500/70 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-          href={tutorialUrl}
-          target={tutorialIsExternal ? "_blank" : undefined}
-          rel={tutorialIsExternal ? "noreferrer" : undefined}
-          aria-label={t("tutorialLabel", { judge: title })}
-        >
-          {t("tutorial")}
-          <ExternalLink className="size-3.5" aria-hidden="true" />
-        </a>
-      )}
+      <JudgeGuideLink title={title} tutorialUrl={tutorialUrl} />
     </div>
   );
 }

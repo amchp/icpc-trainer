@@ -25,6 +25,8 @@ export const createServerEnv = (runtimeEnv: NodeJS.ProcessEnv = process.env) =>
       ICPC_TRAINER_SQLITE_PATH: optionalTrimmedString,
       ICPC_TRAINER_CREDENTIAL_KEY: optionalTrimmedString,
       TASK_TOKEN: optionalTrimmedString,
+      CLIST_USERNAME: optionalTrimmedString,
+      CLIST_API_KEY: optionalTrimmedString,
       POSTHOG_API_KEY: optionalTrimmedString,
       POSTHOG_HOST: optionalTrimmedString,
       CLERK_SECRET_KEY: optionalTrimmedString,

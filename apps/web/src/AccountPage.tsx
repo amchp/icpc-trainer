@@ -1,3 +1,4 @@
+import { useLeetcodeStatus } from "./useLeetcode.js";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, Loader2, Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -9,8 +10,8 @@ import {
 } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { localizedErrorMessage } from "./i18n/localizedMessage.js";
-import { JudgeDisplay } from "./JudgeDisplay.js";
-import { judgeConfigs, judgeLabel, type JudgeProvider } from "./judgeConfig.js";
+import { JudgeDisplay, judgeDisplayLabels, type JudgeDisplayId } from "./JudgeDisplay.js";
+import { connectJudgeProviders } from "./connectJudgeProviders.js";
 import { trpc } from "./trpc.js";
 import { useToaster } from "./Toaster.js";
 
@@ -18,9 +19,13 @@ export function AccountPage(): React.JSX.Element {
   const { t } = useTranslation("judges");
   const navigate = useNavigate();
   const { connectedJudges, credentialStatus, refresh } = useConnectedJudges();
+  const leetcode = useLeetcodeStatus();
   const toaster = useToaster();
-  const [clearing, setClearing] = useState<JudgeProvider | "all" | null>(null);
-  const missingJudges = judgeConfigs.filter((judge) => !credentialStatus[judge.id].saved);
+  const [clearing, setClearing] = useState<JudgeDisplayId | "all" | null>(null);
+  const connected = (id: JudgeDisplayId) => id === "leetcode"
+    ? Boolean(leetcode.data && !leetcode.data.expired)
+    : credentialStatus[id].saved;
+  const missingJudges = connectJudgeProviders.filter(({ id }) => !connected(id));
 
   const [reviewUrl, setReviewUrl] = useState<string | null>();
   const [connecting, setConnecting] = useState(false);
@@ -45,14 +50,19 @@ export function AccountPage(): React.JSX.Element {
     }
   };
 
-  const clearJudge = async (judge: JudgeProvider): Promise<void> => {
+  const clearJudge = async (judge: JudgeDisplayId): Promise<void> => {
     setClearing(judge);
     try {
-      await trpc.credentials.clear.mutate(judge);
-      await refresh();
+      if (judge === "leetcode") {
+        await trpc.leetcode.disconnect.mutate();
+        await leetcode.refetch();
+      } else {
+        await trpc.credentials.clear.mutate(judge);
+        await refresh();
+      }
     } catch (error) {
       toaster.error({
-        title: t("clearError", { judge: judgeLabel(judge) }),
+        title: t("clearError", { judge: judgeDisplayLabels[judge] }),
         description: localizedErrorMessage(error)
       });
     } finally {
@@ -63,7 +73,10 @@ export function AccountPage(): React.JSX.Element {
   const clearAllJudges = async (): Promise<void> => {
     setClearing("all");
     try {
-      await Promise.all(connectedJudges.map((judge) => trpc.credentials.clear.mutate(judge.id)));
+      await Promise.all([
+        ...connectedJudges.map(judge => trpc.credentials.clear.mutate(judge.id)),
+        trpc.leetcode.disconnect.mutate().then(() => leetcode.refetch())
+      ]);
       await refresh();
     } catch (error) {
       toaster.error({
@@ -86,7 +99,7 @@ export function AccountPage(): React.JSX.Element {
           type="button"
           variant="secondary"
           className="mt-4 border-red-950/80 text-red-200 hover:border-red-500/70 hover:bg-red-950/30"
-          disabled={connectedJudges.length === 0 || clearing !== null}
+          disabled={(!leetcode.data && connectedJudges.length === 0) || clearing !== null}
           onClick={() => void clearAllJudges()}
         >
           {clearing === "all" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}
@@ -108,18 +121,24 @@ export function AccountPage(): React.JSX.Element {
             )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            {judgeConfigs.map((judge) => {
-              const judgeStatus = credentialStatus[judge.id];
+            {connectJudgeProviders.map((judge) => {
+              const saved = connected(judge.id);
               return (
                 <div key={judge.id} className="rounded-md border border-zinc-800 p-4">
-                  <div className="flex h-full items-center justify-between gap-3">
+                  <div className="flex h-full flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <JudgeDisplay judge={judge.id} />
-                      <Badge className={judgeStatus.saved ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-zinc-700 bg-zinc-900 text-zinc-400"}>
-                        {judgeStatus.saved ? t("connected") : t("missing")}
+                      <Badge className={saved ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-zinc-700 bg-zinc-900 text-zinc-400"}>
+                        {saved ? t("connected") : t("missing")}
                       </Badge>
                     </div>
-                    {judgeStatus.saved ? (
+                    {judge.id === "leetcode" && leetcode.data && (
+                      <Button variant="ghost" className="ml-auto h-8 text-blue-300"
+                        onClick={() => void navigate({ to: "/connect-judges/$provider", params: { provider: "leetcode" } })}>
+                        {t(saved ? "reviewSolves" : "reconnectClist")}
+                      </Button>
+                    )}
+                    {saved || (judge.id === "leetcode" && leetcode.data) ? (
                       <Button
                         type="button"
                         variant="ghost"

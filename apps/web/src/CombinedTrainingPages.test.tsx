@@ -46,7 +46,8 @@ vi.mock("./trpc.js", () => ({
       index: { query: api.journal }, read: { query: api.readEntry },
       save: { mutate: api.saveEntry }, firstSolves: { query: api.firstSolves }
     },
-    findProblems: { snapshot: { query: api.snapshot }, overview: { query: api.catalog } },
+    leetcode: { reviews: { query: async () => [] }, imports: { query: async () => [] }, status: { query: async () => null } },
+    findProblems: { leetcode: { query: async () => null }, snapshot: { query: api.snapshot }, overview: { query: api.catalog } },
     upsolving: {
       overview: { query: api.upsolving },
       problemPreview: { query: api.preview },
