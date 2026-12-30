@@ -32,9 +32,9 @@ export function serveReview(
 
 function reviewServer(directory: string, history?: string) {
   const server = new McpServer({ name: "icpc-review", version: "1.0.0" });
-  let solutions = indexPractice(directory, history);
+  let inventory = indexPractice(directory, history);
   function find(name: string) {
-    const solution = solutions.get(name);
+    const solution = inventory.solutions.get(name);
     if (!solution) throw new Error("Unknown solution.");
     return solution;
   }
@@ -43,14 +43,14 @@ function reviewServer(directory: string, history?: string) {
     description: "Local sources by save count, including drafts with no judge record. Save times do not measure active work.",
     inputSchema: { search: z.string().default(""), offset, refresh: z.boolean().default(false) }, annotations
   }, ({ search, offset, refresh }) => result(() => {
-    if (refresh) solutions = indexPractice(directory, history);
-    const rows = [...solutions.values()]
+    if (refresh) inventory = indexPractice(directory, history);
+    const rows = [...inventory.solutions.values()]
       .filter(item => item.file.toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => b.saves.length - a.saves.length || a.file.localeCompare(b.file))
       .map(({ file, saves }) => ({
         file, saves: saves.length, firstSave: saves[0]?.time, lastSave: saves.at(-1)?.time
       }));
-    return { historyConfigured: Boolean(history), ...page(rows, offset) };
+    return { historyConfigured: Boolean(history), warnings: inventory.warnings, ...page(rows, offset) };
   }));
 
   server.registerTool("list_revisions", {

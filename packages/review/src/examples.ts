@@ -31,8 +31,13 @@ export function examples(path: string) {
   return readdirSync(dir)
     .filter(name => name.startsWith(prefix) && /^[a-f0-9]{32}\.prob$/i.test(name.slice(prefix.length)))
     .slice(0, 3)
-    .map(name => {
-      const data = problem.parse(JSON.parse(readText(join(dir, name), 128 * 1024)));
-      return { match: identify(data.url), tests: data.tests.slice(0, 5) };
+    .flatMap(name => {
+      try {
+        const data = problem.parse(JSON.parse(readText(join(dir, name), 128 * 1024)));
+        return [{ match: identify(data.url), tests: data.tests.slice(0, 5) }];
+      } catch {
+        // A stale, oversized or malformed entry must not hide other examples.
+        return [];
+      }
     });
 }

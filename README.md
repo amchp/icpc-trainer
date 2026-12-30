@@ -47,11 +47,11 @@ Use the [ICPC review skill](.agents/skills/icpc-review/SKILL.md) to compare draf
 
 Open **Judges → Show MCP connection**. Copy the URL into your MCP client's Streamable HTTP settings. Follow the browser sign-in and approve `practice_read` for a client you trust. Let the client manage its OAuth tokens. Never paste tokens or judge credentials into chat.
 
-The hosted `judge_attempts` tool queries your current Trainer profiles each time. It returns handles, problem IDs and titles, verdicts and timestamps. Use `judge`, `profile` and `problem` to narrow the results, then follow `nextOffset` for more. Results are ordered newest first, with up to 50 per page and 10,000 per filter. If `truncated` is true, narrow the filters. Results reflect the last judge sync. Pending attempts, undated summaries, friends, journal entries and credentials are excluded. This tool cannot submit solutions or trigger sync.
+The hosted `judge_attempts` tool queries your current Trainer profiles each time. It returns handles, problem IDs and titles, verdicts and timestamps. Use `judge`, `profile` and `problem` to narrow the results, then follow `nextOffset` for more. Offsets must be multiples of 50. Results are ordered newest first, with up to 50 per page and 10,000 per filter. If `truncated` is true, narrow the filters. Results reflect the last judge sync. Pending attempts, undated summaries, friends, journal entries and credentials are excluded. This tool cannot submit solutions or trigger sync.
 
 ### Add local code and editor history
 
-After `pnpm install`, run `pnpm --filter @icpc-trainer/review build`. Add the `.agents/skills/icpc-review` directory to your agent's skills if it cannot discover this checkout. Configure the local stdio server with a dedicated solutions directory. To compare VS Code saves, include the optional `--history` path. The server matches exact local file paths, so moved files and discarded saves may be missing.
+After `pnpm install`, run `pnpm --filter @icpc-trainer/review build`. Add the `.agents/skills/icpc-review` directory to your agent's skills if it cannot discover this checkout. Configure the local stdio server with a dedicated solutions directory. To compare VS Code saves, include the optional `--history` path. Pass the practice folder as opened in VS Code, including any symlink in its path. The server matches that path and the resolved root. Moved files and discarded saves may be missing. Check the warnings from `list_solutions` for unreadable folders.
 
 Example configuration for a client that accepts `mcpServers`. Replace the URL and absolute paths with your own.
 

@@ -9,14 +9,15 @@ import { serveReview } from "../src/server.js";
 const temp = mkdtempSync(join(tmpdir(), "icpc-review-"));
 const root = join(temp, "practice");
 const history = join(temp, "history");
+const alias = join(temp, "alias");
 const file = "A pairs.cpp";
 
-async function connect({ legacy = false } = {}) {
+async function connect({ legacy = false, practice = root } = {}) {
   const client = new Client({ name: "test", version: "1" }, {
     versionNegotiation: { mode: legacy ? "legacy" : { pin: "2026-07-28" } }
   });
   const [agent, server] = InMemoryTransport.createLinkedPair();
-  const handle = serveReview({ practice: root, history }, { transport: server });
+  const handle = serveReview({ practice, history }, { transport: server });
   onTestFinished(async () => {
     await client.close();
     await handle.close();
@@ -41,7 +42,7 @@ function saveIndex(folder: string, path: string, ids: string[]) {
 }
 
 afterEach(() => {
-  for (const path of [root, history]) rmSync(path, { recursive: true, force: true });
+  for (const path of [alias, root, history]) rmSync(path, { recursive: true, force: true });
 });
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 
@@ -66,6 +67,21 @@ it("compares real edits before any submission and keeps current-only drafts visi
     .toContain("-return i <= n;\n+return i != n;");
   expect((await call("compare_revisions", { file, before: "a/new.cpp" })).patch).toContain("+return i < n;");
   expect((await call("read_solution", { file: "draft.py" })).source).toBe("print(1)");
+});
+
+it("finds saves recorded under the opened folder and its real path after history becomes available", async () => {
+  mkdirSync(root, { recursive: true });
+  symlinkSync(root, alias, "dir");
+  writeFileSync(join(root, file), "draft");
+  const call = await connect({ practice: alias });
+  expect((await call("list_solutions")).warnings[0]).toContain("--history");
+  expect((await call("read_solution", { file })).source).toBe("draft");
+  for (const [folder, path] of [["linked", alias], ["direct", root], ["outside", temp]]) {
+    writeFileSync(join(saveIndex(folder, join(path, file), ["a.cpp"]), "a.cpp"), folder);
+  }
+  expect(await call("list_solutions", { refresh: true })).toMatchObject({ warnings: [], items: [{ file, saves: 2 }] });
+  expect((await call("read_solution", { file, id: "linked/a.cpp" })).source).toBe("linked");
+  expect(await call("read_solution", { file, id: "outside/a.cpp" })).toBe("error");
 });
 
 it("rejects paths outside the inventory, cross-file saves, symlinks and unsafe history IDs", async () => {
@@ -98,6 +114,7 @@ it("extracts judge IDs and examples without following old CPH paths", async () =
   writeFileSync(join(root, ".cph", "." + file + "_" + "b".repeat(32) + ".prob"), JSON.stringify({
     tests, url: "https://codeforces.com/problemset/problem/21/B2"
   }));
+  writeFileSync(join(root, ".cph", "." + file + "_" + "c".repeat(32) + ".prob"), "{broken");
   const call = await connect();
   const local = await call("local_examples", { file });
   expect(local).toEqual(expect.arrayContaining([

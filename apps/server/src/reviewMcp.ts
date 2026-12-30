@@ -12,11 +12,12 @@ import type { ServerConfig } from "./config.js";
 
 const { appUsers, appUserJudgeUsers: roster, users, judgeSubmissionHistory: history } = schema;
 const pageSize = 50;
+const resultLimit = 10_000;
 const filters = z.strictObject({
   judge: z.enum(JUDGES).optional(),
   problem: z.string().min(1).max(100).optional(),
   profile: z.string().min(1).max(100).optional(),
-  offset: z.int().min(0).max(9950).default(0)
+  offset: z.int().min(0).max(resultLimit - pageSize).multipleOf(pageSize).default(0)
 });
 
 function reviewTools(database: DatabaseService, clerkUserId: string) {
@@ -44,7 +45,7 @@ function reviewTools(database: DatabaseService, clerkUserId: string) {
         .orderBy(desc(history.submittedAt), desc(history.userId), desc(history.judgeId))
         .limit(pageSize + 1).offset(offset);
       const more = rows.length > pageSize;
-      const truncated = more && offset + pageSize >= 10000;
+      const truncated = more && offset + pageSize >= resultLimit;
       const data = {
         items: rows.slice(0, pageSize), truncated,
         nextOffset: more && !truncated ? offset + pageSize : null
@@ -112,11 +113,6 @@ export function createReviewEndpoint(config: ServerConfig, database: DatabaseSer
 
   return async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Cache-Control", "no-store");
-    const retry = byPeer(req.socket.remoteAddress ?? "unknown");
-    if (retry) {
-      res.writeHead(429, { "Retry-After": String(retry) }).end();
-      return;
-    }
     if (req.url !== "/mcp" && req.url !== metadataPath) {
       res.writeHead(400).end();
       return;
@@ -139,10 +135,15 @@ export function createReviewEndpoint(config: ServerConfig, database: DatabaseSer
         }).end();
         return;
       }
-      if (req.method !== "POST") {
-        res.writeHead(405, { Allow: "POST, OPTIONS" }).end();
-        return;
-      }
+    }
+    const retry = byPeer(req.socket.remoteAddress ?? "unknown");
+    if (retry) {
+      res.writeHead(429, { "Retry-After": String(retry) }).end();
+      return;
+    }
+    if (req.url === "/mcp" && req.method !== "POST") {
+      res.writeHead(405, { Allow: "POST, OPTIONS" }).end();
+      return;
     }
     await handle(req, res);
   };

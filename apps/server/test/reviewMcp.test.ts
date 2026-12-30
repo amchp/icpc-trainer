@@ -117,6 +117,8 @@ it("queries current profile history on every modern MCP call and excludes friend
       expect(page.items).toHaveLength(50);
       expect(page.nextOffset).toBe(50);
       expect((await read("qoj", page.nextOffset)).items).toHaveLength(2);
+      const misaligned = await client.callTool({ name: "judge_attempts", arguments: { offset: 9901 } });
+      expect(misaligned.isError).toBe(true);
       await db.delete(schema.appUserJudgeUsers);
       expect((await read("qoj")).items).toEqual([]);
     } finally {
@@ -146,6 +148,11 @@ it("limits unauthenticated traffic before token verification even when forwardin
       const response = await post(url, "invalid", undefined, { "x-forwarded-for": "192.0.2." + i });
       await response.text();
     }
-    expect((await post(url, "invalid")).status).toBe(429);
+    const origin = new URL(resource).origin;
+    const denied = await post(url, "invalid", undefined, { origin });
+    expect(denied.status).toBe(429);
+    expect(denied.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(denied.headers.get("access-control-expose-headers")).toContain("Retry-After");
+    expect((await fetch(url, { method: "OPTIONS", headers: { origin } })).status).toBe(204);
     expect(authenticateRequest).toHaveBeenCalledTimes(240);
   }));
