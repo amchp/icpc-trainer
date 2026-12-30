@@ -6,6 +6,7 @@ export const trainingStaleTime = 5 * 60_000;
 export const queryKeys = {
   accountLocale: (userId: string | null | undefined) => ["account", "locale", userId ?? "anonymous"] as const,
   accountDataStatus: ["account", "dataStatus"] as const,
+  contestDetail: ["contestFinder", "detail"] as const,
   contestFinderOverview: ["contestFinder", "overview"] as const,
   privateProblems: ["privateProblems", "list"] as const,
   problemSnapshot: ["findProblems", "snapshot"] as const,
@@ -61,6 +62,7 @@ const invalidate = (queryClient: QueryClient, queryKeysToInvalidate: readonly Qu
 export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
     queryKeys.accountDataStatus,
+    queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
     queryKeys.problemSnapshot,
@@ -84,6 +86,7 @@ export const invalidateAfterFriendSubmissionSync = (queryClient: QueryClient): v
 export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
     queryKeys.accountDataStatus,
+    queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
     queryKeys.problemSnapshot,

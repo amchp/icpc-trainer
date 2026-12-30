@@ -110,6 +110,7 @@ export type JudgeSyncObserveEvent = JudgeSyncProviderState;
 export interface JudgeSyncService {
   readonly start: (input: AppScopedJudgeSyncInput) => Promise<void>;
   readonly observe: (input: AppScopedJudgeSyncInput) => AsyncIterable<JudgeSyncObserveEvent>;
+  readonly contestTimeline?: import("./contestDetail.js").TimelineLoader;
   readonly refetchContest?: (input: RefetchContestInput & { readonly appUserId: number }) => Promise<void>;
 }
 

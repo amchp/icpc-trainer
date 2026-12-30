@@ -10,3 +10,4 @@ export interface HealthStatus {
   readonly timestamp: string;
 }
 export * from "./problemLink.js";
+export * from "./solveTimes.js";

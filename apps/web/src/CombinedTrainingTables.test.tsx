@@ -516,9 +516,9 @@ describe("combined Contests", () => {
     expect(screen.getByRole("link", { name: "Discover contest" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Profiles contest" })).not.toBeInTheDocument();
     selectContestScope("Participated");
-    expect(
-      screen.getByRole("link", { name: "Profiles contest" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Profiles contest" })).toHaveAttribute("href", "/contests/qoj/200");
+    expect(screen.getByRole("link", { name: "Open Profiles contest on the judge" }))
+      .toHaveAttribute("href", "https://qoj.ac/contest/200");
     expect(
       screen.queryByRole("link", { name: "Discover contest" }),
     ).not.toBeInTheDocument();
