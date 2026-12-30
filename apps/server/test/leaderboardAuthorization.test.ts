@@ -69,7 +69,7 @@ describe("Leaderboard server authorization boundary", () => {
   it("derives capability from the authenticated Clerk id and protects every Class procedure", () =>
     withServer(async (url) => {
       clerkMocks.verifyToken.mockImplementation(async (token: string) => ({
-        sub: token === "admin-token" ? classAdminClerkUserId : "clerk_viewer"
+        sid: "sess_test", sub: token === "admin-token" ? classAdminClerkUserId : "clerk_viewer"
       }));
 
       const adminList = await request(

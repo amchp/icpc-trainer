@@ -33,6 +33,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: { hasSyncedContests: false, syncedContestJudges: [] }, isLoading: false })
 }));
 
+vi.mock("./useLeetcode.js", () => ({ useLeetcodeSync: () => ({ connected: false, isPending: false }) }));
 vi.mock("./useProblemIntent.js", () => ({ useProblemIntent: () => ({}) }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -124,10 +125,11 @@ describe("AppHeader", () => {
     expect(within(practice).getAllByRole("menuitem").map((item) => item.getAttribute("href"))).toEqual([
       "/find-problems",
       "/contests",
+      "/revisit",
       "/weak-topics"
     ]);
     expect(within(practice).queryByText(/waiting/)).not.toBeInTheDocument();
-    expect(within(practice).getByRole("menuitem", { name: /Problems/ })).toHaveAttribute("aria-current", "page");
+    expect(within(practice).getByRole("menuitem", { current: "page" })).toHaveAttribute("href", "/find-problems");
 
     fireEvent.click(within(nav).getByRole("button", { name: "Learn" }));
     expect(screen.queryByRole("menu", { name: "Practice" })).not.toBeInTheDocument();

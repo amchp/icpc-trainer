@@ -1,3 +1,4 @@
+import { useLeetcodeProblems } from "./LeetcodeCatalog.js";
 import { judgeFromProvider } from "@icpc-trainer/shared";
 import type { OnChangeFn } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
@@ -27,6 +28,9 @@ export function ProblemsPage({
   const { t } = useTranslation("training");
   const { hasConnectedJudge, status } = useConnectedJudges();
   const personal = usePrivateProblems();
+  const lc = useLeetcodeProblems();
+  const showLeetcode = !filters || filters.judgeSourceFilters.includes("leetcode");
+  const judgeError = [lc.catalog, lc.progress, lc.imports, lc.reviews].find(source => source.isError);
   const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const { query, rows, catalog, upsolving, mutation } = useProblemSnapshot();
   const showCompleted = filters?.statusFilters.includes("solved") ?? false;
@@ -64,6 +68,8 @@ export function ProblemsPage({
             <AddProblem rows={personal.rows} filters={filters} />
           </div>
         </section>
+        {showLeetcode && judgeError &&
+          <TrainingQueryNotice query={{ ...judgeError, isPartial: false }} label={t("problemsTitle")} />}
         <TrainingQueryNotice query={{ ...personal.query, isPartial: false }} label={t("private.mine")} />
         {status === "ready" &&
         !hasConnectedJudge &&
@@ -83,13 +89,15 @@ export function ProblemsPage({
             journal={showCompleted ? journal.data : undefined}
             firstSolves={dates.data}
             privateRows={personal.rows}
+            leetcode={lc.rows}
+            onLeetcodeStatusChange={lc.reviews.data && lc.imports.data && lc.progress.isSuccess ? lc.mutation.mutate : undefined}
             snapshotRows={rows}
             catalog={catalog}
             upsolving={upsolving?.rows ?? []}
             filters={filters}
             onFiltersChange={onFiltersChange}
-            partial={!rows}
-            saving={mutation.isPending}
+            partial={!rows || (showLeetcode && (lc.catalog.isLoading || lc.progress.isLoading || lc.imports.isLoading || lc.reviews.isLoading))}
+            saving={mutation.isPending || lc.mutation.isPending}
             onStatusChange={(row, status) =>
               mutation.mutate({
                 judge: judgeFromProvider(row.judge),

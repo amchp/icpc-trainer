@@ -1,0 +1,1 @@
+ALTER TABLE `problem_journal` ADD `revisit` text;

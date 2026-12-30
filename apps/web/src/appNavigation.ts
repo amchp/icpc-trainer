@@ -1,16 +1,24 @@
 import { LEARNING_GUIDE_IDS, type LearningGuideId } from "@icpc-trainer/shared";
 import type { TFunction } from "i18next";
 
+// External navigation only. The user copies their own status data from a signed-in tab.
+export const leetcodeStatusUrl = "https://leetcode.com/api/problems/all/";
+
 export const appPaths = {
   animations: "/animations",
   account: "/account",
   connectJudges: "/connect-judges",
   connectCodeforces: "/connect-judges/codeforces",
   connectQoj: "/connect-judges/qoj",
+  connectCodeforcesTutorial: "/connect-judges/codeforces/tutorial",
+  leetcodeImport: "/connect-judges/leetcode/import-solves",
+  leetcodeImportGuide: "/connect-judges/leetcode/import",
+  connectLeetcodeTutorial: "/connect-judges/leetcode/tutorial",
   connectQojTutorial: "/connect-judges/qoj/tutorial",
   contestFinder: "/contest-finder",
   contests: "/contests",
   findProblems: "/find-problems",
+  revisits: "/revisit",
   friends: "/friends",
   judges: "/judges",
   leaderboard: "/leaderboard",
@@ -53,7 +61,7 @@ export const isGroupActive = (pathname: string, group: NavGroup): boolean =>
 
 const navItem = (
   t: TFunction<"shell">,
-  key: "weakTopics" | "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "profiles" | "friends" | "leaderboard",
+  key: "revisits" | "weakTopics" | "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "profiles" | "friends" | "leaderboard",
   to: string
 ): NavItem => ({
   to,
@@ -69,6 +77,7 @@ export const protectedNavGroups = (t: TFunction<"shell">): readonly NavGroup[] =
     items: [
       navItem(t, "findProblems", appPaths.findProblems),
       navItem(t, "contests", appPaths.contests),
+      navItem(t, "revisits", appPaths.revisits),
       navItem(t, "weakTopics", appPaths.weakTopics)
     ]
   },

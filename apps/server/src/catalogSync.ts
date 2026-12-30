@@ -23,7 +23,7 @@ Effect.gen(function* () {
   };
 
   return yield* Effect.promise(() =>
-    runContestFinderCatalogSyncJob(database, registry)
+    runContestFinderCatalogSyncJob(database, registry, config.clist)
   );
 }).pipe(
   Effect.provide(DatabaseLive({
@@ -45,6 +45,11 @@ Effect.gen(function* () {
     }
   }
 
+  if (result.leetcode?.ok) {
+    console.log(`LeetCode: ${result.leetcode.count} problems, ${result.leetcode.scanned} read from CLIST`);
+  } else if (result.leetcode) {
+    console.error(result.leetcode.error);
+  }
   if (!result.ok) {
     process.exitCode = 1;
   }

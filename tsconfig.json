@@ -4,6 +4,7 @@
     { "path": "./packages/shared" },
     { "path": "./packages/db" },
     { "path": "./packages/api" },
+    { "path": "./packages/review" },
     { "path": "./apps/server" },
     { "path": "./apps/web" }
   ]

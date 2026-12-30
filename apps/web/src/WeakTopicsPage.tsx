@@ -1,3 +1,4 @@
+import "./i18n/registerWeakTopicsResources.js";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight, ArrowUp, BookOpen, Boxes, ChartGantt, ChevronDown, ChevronRight,
@@ -11,7 +12,7 @@ import { Card } from "./components/ui.js";
 import { formatNumber } from "./i18n/format.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { cn } from "./lib.js";
-import { TrainingQueryNotice } from "./TrainingQueryNotice.js";
+import { TableLoadState } from "./TableLoadState.js";
 import { useProblemSnapshot } from "./useProblemSnapshot.js";
 import { compareTopics, type TopicResult } from "./weakTopics.js";
 
@@ -177,7 +178,7 @@ export function WeakTopicsPage() {
   return (
     <main className="mx-auto w-full max-w-[904px] px-4 py-7 sm:px-8 sm:py-9">
       <h1 className="mb-2 text-2xl font-semibold tracking-tight">{title}</h1>
-      <TrainingQueryNotice query={{ ...query, isPartial: !rows }} label={title} />
+      <TableLoadState query={{ ...query, isPartial: !rows || query.isError }} />
       {data && <Comparison data={data} />}
     </main>
   );

@@ -2,7 +2,7 @@ import { DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES } from "@icpc-trainer/shared";
 import { sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { appRouter, type JournalEntry } from "../src/index.js";
 import { attachJudgeUser, createTestAppUser } from "./testAppUser.js";
 
@@ -80,6 +80,68 @@ it("isolates journal entries even on a shared profile and counts only the first 
       await mine.complete({ id: personal.id, completed: false });
       expect(await a.index()).toEqual([]);
       expect(await a.read(personal.id)).toBeNull();
+    });
+  });
+  await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
+});
+
+it("counts mistakes across distinct solves and enforces private monthly reviews with undo", async () => {
+  const program = Effect.gen(function* () {
+    const database = yield* DatabaseServiceTag;
+    yield* database.migrate;
+    yield* Effect.promise(async () => {
+      const { db } = database;
+      const judges = { validateCredentials: async () => undefined };
+      const owner = await createTestAppUser(database, "reviewer");
+      const other = await createTestAppUser(database, "other");
+      const a = appRouter.createCaller({ database, judges, appUser: owner }).problemJournal;
+      const b = appRouter.createCaller({ database, judges, appUser: other }).problemJournal;
+      const time = new Date("2024-01-31T23:00:00Z");
+      const base = { createdAt: time, updatedAt: time, judge: JUDGES.Codeforces };
+      const contest = await db.insert(schema.contests).values({ ...base, judgeId: "1", name: "Cup", link: "#" }).returning().get();
+      const profile = await db.insert(schema.users).values({ ...base, username: "shared" }).returning().get();
+      for (const user of [owner, other]) await attachJudgeUser(database, user.id, profile.id, USER_TYPES.Profile);
+      const solve = async (judgeId: string) => {
+        const { id } = await db.insert(schema.problems).values({
+          ...base, contestId: contest.id, name: judgeId, judgeId, rating: 1800, solves: 1, link: "#"
+        }).returning().get();
+        await db.insert(schema.submissions).values([1, 2].map(i => ({
+          ...base, userId: profile.id, problemId: id, judgeId: judgeId + i, status: SUBMISSION_STATUSES.AC, submittedAt: time
+        })));
+        await a.save({ problemId: id, entry: { ...entry, tags: [], reasons: ["bug"] } });
+        return id;
+      };
+      const problemId = await solve("1A");
+      expect(await a.revisits()).toEqual([]);
+      const second = await solve("1B");
+      await a.save({ problemId: second, entry: { ...entry, tags: [] } });
+      expect(await a.revisits()).toEqual(expect.arrayContaining([
+        { id: problemId, editorial: false, recurring: true, solvedAt: time.getTime(), state: null },
+        { id: second, editorial: true, recurring: true, solvedAt: time.getTime(), state: null }
+      ]));
+      const input = { problemId, expectedAt: null, action: "hint" } as const;
+      await expect(b.recordRevisit(input)).rejects.toMatchObject({ code: "NOT_FOUND" });
+      const now = vi.spyOn(Date, "now");
+      try {
+        now.mockReturnValue(Date.parse("2024-02-28T23:59:59Z"));
+        await expect(a.recordRevisit(input)).rejects.toMatchObject({ code: "CONFLICT" });
+        now.mockReturnValue(Date.parse("2024-02-29"));
+        const deferred = await a.recordRevisit({ ...input, action: "defer" });
+        expect(deferred?.reviews).toEqual([]);
+        await a.recordRevisit({ problemId, expectedAt: deferred!.at, action: "undo" });
+        const first = await a.recordRevisit(input);
+        await expect(a.recordRevisit(input)).rejects.toMatchObject({ code: "CONFLICT" });
+        const again = { ...input, expectedAt: first!.at };
+        await expect(a.recordRevisit(again)).rejects.toMatchObject({ code: "CONFLICT" });
+        now.mockReturnValue(Date.parse("2024-03-29"));
+        const last = await a.recordRevisit(again);
+        expect(last?.reviews).toEqual(["hint", "hint"]);
+        now.mockReturnValue(Date.parse("2024-05-01"));
+        await expect(a.recordRevisit({ ...input, expectedAt: last!.at })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect((await a.read(problemId))?.note).toBe(entry.note);
+      } finally {
+        now.mockRestore();
+      }
     });
   });
   await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));

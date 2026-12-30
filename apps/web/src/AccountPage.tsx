@@ -1,5 +1,6 @@
+import { useLeetcodeStatus } from "./useLeetcode.js";
 import { useNavigate } from "@tanstack/react-router";
-import { Loader2, Plus, X } from "lucide-react";
+import { Copy, Loader2, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,8 +10,8 @@ import {
 } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { localizedErrorMessage } from "./i18n/localizedMessage.js";
-import { JudgeDisplay } from "./JudgeDisplay.js";
-import { judgeConfigs, judgeLabel, type JudgeProvider } from "./judgeConfig.js";
+import { JudgeDisplay, judgeDisplayLabels, type JudgeDisplayId } from "./JudgeDisplay.js";
+import { connectJudgeProviders } from "./connectJudgeProviders.js";
 import { trpc } from "./trpc.js";
 import { useToaster } from "./Toaster.js";
 
@@ -18,18 +19,50 @@ export function AccountPage(): React.JSX.Element {
   const { t } = useTranslation("judges");
   const navigate = useNavigate();
   const { connectedJudges, credentialStatus, refresh } = useConnectedJudges();
+  const leetcode = useLeetcodeStatus();
   const toaster = useToaster();
-  const [clearing, setClearing] = useState<JudgeProvider | "all" | null>(null);
-  const missingJudges = judgeConfigs.filter((judge) => !credentialStatus[judge.id].saved);
+  const [clearing, setClearing] = useState<JudgeDisplayId | "all" | null>(null);
+  const connected = (id: JudgeDisplayId) => id === "leetcode"
+    ? Boolean(leetcode.data && !leetcode.data.expired)
+    : credentialStatus[id].saved;
+  const missingJudges = connectJudgeProviders.filter(({ id }) => !connected(id));
 
-  const clearJudge = async (judge: JudgeProvider): Promise<void> => {
+  const [reviewUrl, setReviewUrl] = useState<string | null>();
+  const [connecting, setConnecting] = useState(false);
+
+  const showConnection = async () => {
+    setConnecting(true);
+    try {
+      setReviewUrl(await trpc.account.reviewUrl.query());
+    } catch (error) {
+      toaster.error({ title: t("reviewError"), description: localizedErrorMessage(error) });
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const copyUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toaster.success({ title: t("reviewCopied") });
+    } catch {
+      toaster.error({ title: t("reviewCopyError") });
+    }
+  };
+
+  const clearJudge = async (judge: JudgeDisplayId): Promise<void> => {
     setClearing(judge);
     try {
-      await trpc.credentials.clear.mutate(judge);
-      await refresh();
+      if (judge === "leetcode") {
+        await trpc.leetcode.disconnect.mutate();
+        await leetcode.refetch();
+      } else {
+        await trpc.credentials.clear.mutate(judge);
+        await refresh();
+      }
     } catch (error) {
       toaster.error({
-        title: t("clearError", { judge: judgeLabel(judge) }),
+        title: t("clearError", { judge: judgeDisplayLabels[judge] }),
         description: localizedErrorMessage(error)
       });
     } finally {
@@ -40,7 +73,10 @@ export function AccountPage(): React.JSX.Element {
   const clearAllJudges = async (): Promise<void> => {
     setClearing("all");
     try {
-      await Promise.all(connectedJudges.map((judge) => trpc.credentials.clear.mutate(judge.id)));
+      await Promise.all([
+        ...connectedJudges.map(judge => trpc.credentials.clear.mutate(judge.id)),
+        trpc.leetcode.disconnect.mutate().then(() => leetcode.refetch())
+      ]);
       await refresh();
     } catch (error) {
       toaster.error({
@@ -63,7 +99,7 @@ export function AccountPage(): React.JSX.Element {
           type="button"
           variant="secondary"
           className="mt-4 border-red-950/80 text-red-200 hover:border-red-500/70 hover:bg-red-950/30"
-          disabled={connectedJudges.length === 0 || clearing !== null}
+          disabled={(!leetcode.data && connectedJudges.length === 0) || clearing !== null}
           onClick={() => void clearAllJudges()}
         >
           {clearing === "all" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}
@@ -85,18 +121,24 @@ export function AccountPage(): React.JSX.Element {
             )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            {judgeConfigs.map((judge) => {
-              const judgeStatus = credentialStatus[judge.id];
+            {connectJudgeProviders.map((judge) => {
+              const saved = connected(judge.id);
               return (
                 <div key={judge.id} className="rounded-md border border-zinc-800 p-4">
-                  <div className="flex h-full items-center justify-between gap-3">
+                  <div className="flex h-full flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <JudgeDisplay judge={judge.id} />
-                      <Badge className={judgeStatus.saved ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-zinc-700 bg-zinc-900 text-zinc-400"}>
-                        {judgeStatus.saved ? t("connected") : t("missing")}
+                      <Badge className={saved ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-zinc-700 bg-zinc-900 text-zinc-400"}>
+                        {saved ? t("connected") : t("missing")}
                       </Badge>
                     </div>
-                    {judgeStatus.saved ? (
+                    {judge.id === "leetcode" && leetcode.data && (
+                      <Button variant="ghost" className="ml-auto h-8 text-blue-300"
+                        onClick={() => void navigate({ to: "/connect-judges/$provider", params: { provider: "leetcode" } })}>
+                        {t(saved ? "reviewSolves" : "reconnectClist")}
+                      </Button>
+                    )}
+                    {saved || (judge.id === "leetcode" && leetcode.data) ? (
                       <Button
                         type="button"
                         variant="ghost"
@@ -114,6 +156,31 @@ export function AccountPage(): React.JSX.Element {
             })}
           </div>
         </div>
+      </section>
+      <section className="flex flex-col items-start gap-4 border-t border-zinc-800 py-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="max-w-xl">
+          <h2 className="text-sm font-semibold text-zinc-100">{t("reviewTitle")}</h2>
+          <p className="mt-1 text-sm text-zinc-400">{t("reviewDescription")}</p>
+        </div>
+        {reviewUrl === undefined ? (
+          <Button type="button" variant="secondary" disabled={connecting} onClick={() => void showConnection()}>
+            {connecting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            {t("reviewConnect")}
+          </Button>
+        ) : reviewUrl === null ? (
+          <p role="status" className="text-sm text-zinc-400">{t("reviewDisabled")}</p>
+        ) : (
+          <div className="min-w-0 space-y-2 text-sm">
+            <p className="text-zinc-300">{t("reviewInstructions")}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="select-all break-all text-emerald-300">{reviewUrl}</code>
+              <Button type="button" variant="secondary" onClick={() => void copyUrl(reviewUrl)}>
+                <Copy className="size-4" aria-hidden="true" />
+                {t("reviewCopy")}
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
     </main>
   );

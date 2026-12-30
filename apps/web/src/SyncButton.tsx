@@ -1,3 +1,4 @@
+import { useLeetcodeSync } from "./useLeetcode.js";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,7 @@ export function SyncButton(): React.JSX.Element {
   const { t } = useTranslation("shell");
   const { connectedJudges } = useConnectedJudges();
   const { startSync, status: syncStatus } = useSync();
+  const leetcode = useLeetcodeSync();
   const toaster = useToaster();
   const dataStatusQuery = useQuery({
     queryKey: queryKeys.accountDataStatus,
@@ -34,8 +36,8 @@ export function SyncButton(): React.JSX.Element {
       aria-label={t("sync")}
       disabled={
         syncStatus === "running" ||
-        dataStatusQuery.isLoading ||
-        (syncTargetJudges.length === 0 && missingSyncJudges.length === 0)
+        leetcode.isPending || dataStatusQuery.isLoading ||
+        (!leetcode.connected && syncTargetJudges.length === 0 && missingSyncJudges.length === 0)
       }
       onClick={() => {
         for (const judge of missingSyncJudges) {
@@ -44,10 +46,11 @@ export function SyncButton(): React.JSX.Element {
             description: t("judgeNotConnectedDescription", { judge: judgeLabel(judge) })
           });
         }
-        startSync(syncTargetJudges);
+        if (leetcode.connected) leetcode.sync();
+        if (syncTargetJudges.length) startSync(syncTargetJudges);
       }}
     >
-      <RefreshCw className={syncStatus === "running" ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />
+      <RefreshCw className={syncStatus === "running" || leetcode.isPending ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />
       {t("sync")}
     </Button>
   );

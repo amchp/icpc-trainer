@@ -22,6 +22,7 @@ export const shell = {
     }
   },
   nav: {
+    revisits: "Problems to revisit",
     weakTopics: "Weak topics",
     findProblems: "Problems",
     upsolving: "Upsolving",
@@ -35,6 +36,7 @@ export const shell = {
     leaderboard: "Leaderboard"
   },
   navDescriptions: {
+    revisits: "Recall hard solves from your journal",
     weakTopics: "See where you struggle and practice at your level",
     findProblems: "Discover problems and continue upsolving",
     upsolving: "Finish problems from contests you've done",

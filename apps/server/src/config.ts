@@ -9,7 +9,9 @@ export interface ServerConfig {
   readonly port: number;
   readonly database: DatabaseConfig;
   readonly clerk: ClerkAuthConfig;
+  readonly mcpUrl?: string;
   readonly taskToken?: string;
+  readonly clist?: { readonly username: string; readonly apiKey: string };
 }
 
 export interface DatabaseConfig {
@@ -61,6 +63,9 @@ export const loadServerConfig = (rawEnv: NodeJS.ProcessEnv = process.env): Serve
   });
   validateCredentialKey(env.ICPC_TRAINER_CREDENTIAL_KEY);
   const port = env.ICPC_TRAINER_PORT ?? env.PORT ?? DEFAULT_LOCAL_PORT;
+  if (Boolean(env.CLIST_USERNAME) !== Boolean(env.CLIST_API_KEY)) {
+    throw new Error("Configure CLIST_USERNAME and CLIST_API_KEY together.");
+  }
 
   return {
     host: env.ICPC_TRAINER_HOST ?? (env.PORT === undefined ? DEFAULT_LOCAL_HOST : RAILWAY_HOST),
@@ -76,6 +81,10 @@ export const loadServerConfig = (rawEnv: NodeJS.ProcessEnv = process.env): Serve
       jwtKey: env.CLERK_JWT_KEY,
       authorizedParties: commaSeparatedValues(env.CLERK_ALLOWED_ORIGINS)
     },
-    taskToken: env.TASK_TOKEN
+    mcpUrl: env.ICPC_TRAINER_MCP_URL,
+    taskToken: env.TASK_TOKEN,
+    clist: env.CLIST_USERNAME && env.CLIST_API_KEY
+      ? { username: env.CLIST_USERNAME, apiKey: env.CLIST_API_KEY }
+      : undefined
   };
 };

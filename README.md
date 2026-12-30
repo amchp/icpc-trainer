@@ -39,6 +39,53 @@ Fill `.env.local` with Clerk test or development keys, `ICPC_TRAINER_CREDENTIAL_
 
 `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_PUBLISHABLE_KEY` are both accepted for the public Clerk key; the value is intentionally available to the Vite frontend. `CLERK_SECRET_KEY` is a backend secret and is also required by the Playwright setup so it can create or reuse the e2e test user through Clerk's Backend API.
 
+## Review practice code with an agent
+
+Use the [ICPC review skill](.agents/skills/icpc-review/SKILL.md) to compare drafts, trace a bug and check your synced judge history. Both servers support [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) and clients that still open with `initialize`. You can use either server independently.
+
+### Connect to Trainer
+
+Open **Judges → Show MCP connection**. Copy the URL into your MCP client's Streamable HTTP settings. Follow the browser sign-in and approve `practice_read` for a client you trust. Let the client manage its OAuth tokens. Never paste tokens or judge credentials into chat.
+
+The hosted `judge_attempts` tool queries your current Trainer profiles each time. It returns handles, problem IDs and titles, verdicts and timestamps. Use `judge`, `profile` and `problem` to narrow the results, then follow `nextOffset` for more. Offsets must be multiples of 50. Results are ordered newest first, with up to 50 per page and 10,000 per filter. If `truncated` is true, narrow the filters. Results reflect the last judge sync. Pending attempts, undated summaries, friends, journal entries and credentials are excluded. This tool cannot submit solutions or trigger sync.
+
+### Add local code and editor history
+
+After `pnpm install`, run `pnpm --filter @icpc-trainer/review build`. Add the `.agents/skills/icpc-review` directory to your agent's skills if it cannot discover this checkout. Configure the local stdio server with a dedicated solutions directory. To compare VS Code saves, include the optional `--history` path. Pass the practice folder as opened in VS Code, including any symlink in its path. The server matches that path and the resolved root. Moved files and discarded saves may be missing. Check the warnings from `list_solutions` for unreadable folders.
+
+Example configuration for a client that accepts `mcpServers`. Replace the URL and absolute paths with your own.
+
+```json
+{
+  "mcpServers": {
+    "icpc-trainer": {
+      "type": "http",
+      "url": "https://api.example.com/mcp"
+    },
+    "icpc-review": {
+      "command": "node",
+      "args": [
+        "/path/to/icpc-trainer/packages/review/dist/index.js",
+        "--practice", "/path/to/Practice",
+        "--history", "/path/to/Code/User/History"
+      ]
+    }
+  }
+}
+```
+
+Try “Use $icpc-review to compare my latest saves for Pairs.cpp and show me the smallest input that exposes the bug.” A local review works without a submission or Trainer account.
+
+The local server reads C, C++, Go, Java, Kotlin, Python and Rust files up to 128 KiB. It skips symlinks, hidden source paths and `node_modules`. It reads up to five tests from each of up to three matching Competitive Programming Helper files (128 KiB each). It never runs solutions or uploads files to Trainer. Your MCP client may send tool results to its model provider. Choose a local model for fully offline analysis.
+
+### Enable the hosted server
+
+The API serves the endpoint only when `ICPC_TRAINER_MCP_URL` and the Clerk secret and publishable keys are configured. Set the URL to the canonical public HTTPS API origin followed by `/mcp`. Local development can use `http://127.0.0.1:3774/mcp` with `pnpm dev`. Route `/mcp` and `/.well-known/oauth-protected-resource/mcp` to the API. Keep the public URL stable because it is the required token audience.
+
+In [Clerk OAuth settings](https://clerk.com/docs/guides/ai/mcp/build-mcp-server), enable **Include Audience**. Create a custom scope named `practice_read` for reading synced submissions. Allow that scope for the intended OAuth applications. For clients that register themselves, enable the appropriate Clerk client registration method and include the scope in **Allowed scopes for dynamic clients**. Require user consent. The client must support OAuth with PKCE and send the exact MCP URL as the resource. To disconnect, remove the connection in the client and revoke its grant in Clerk. An issued JWT may remain valid until expiry.
+
+The API accepts only OAuth access tokens for this resource and scope. Browser requests with an Origin must come from the API origin or a trusted origin in `CLERK_ALLOWED_ORIGINS`. Each API process allows 30 requests per signed-in user and 240 per immediate network peer in a rolling minute. A 429 response includes `Retry-After` in seconds. Request bodies are capped at 16 KiB and batches are rejected. Forwarded IP headers are ignored. Reverse proxies share the peer budget. For multiple replicas or shared ingress, enforce a deployment-wide limit at the gateway as well.
+
 ## Commands
 
 ```bash
@@ -62,6 +109,38 @@ For local historical re-syncs and offline rating comparisons, see [Contest stand
 The daily QOJ import uses [QOJ’s contest list](https://qoj.ac/contests). Users can opt in to shared catalog imports when connecting QOJ. The job tries up to five opted-in sessions, newest first, and stops at the first successful import. With no eligible sessions it makes one anonymous request. A browser challenge, rate limit, or outage stops the import and preserves the previous catalog.
 
 Personal syncs use only the current user's QOJ session. When QOJ explicitly rejects a saved login during a sync or catalog import, the app erases that session, disconnects QOJ, and asks its owner to reconnect with fresh cookies. Profiles and training history are preserved. Reconnecting requires a new opt-in for shared imports.
+
+### LeetCode via CLIST
+
+To include LeetCode in **Problems → Judge**, apply migrations through `0016_leetcode_judge` and set both `CLIST_USERNAME` and `CLIST_API_KEY` on the service running the catalog import. For the HTTP task these belong on the API server. Use a dedicated [CLIST v4 API](https://clist.by/api/v4/doc/) credential and follow [CLIST’s terms](https://clist.by/terms/). Omit both settings to skip the import. Keep one scheduled importer per key.
+
+The first run and weekly reconciliations read the full catalog. At about 4,200 problems, allow at least four minutes for 42 pages spaced 6.1 seconds apart. Use `pnpm catalog:sync` directly if the HTTP timeout is too short. Daily runs check the newest IDs and expand to a full scan if the count doesn’t match. A failed import leaves the previous snapshot available. The Problems table combines LeetCode with Codeforces and QOJ. Use `/find-problems?judges=leetcode&status=all` for LeetCode alone. For LeetCode, **Solve %** shows the share of contest participants who solved the problem. Hover over a percentage to see both counts. A dash means CLIST has no usable contest counts. LeetCode uses the same review, progress and reset actions as the other judges. Solved problems take precedence and disable those controls.
+
+For automatic progress, first link LeetCode on CLIST. Then in **Judges → Connect judge → LeetCode · CLIST**, enter your personal CLIST username and API key and select **Connect and sync**. Trainer encrypts the key using `ICPC_TRAINER_CREDENTIAL_KEY` and reads the CLIST v4 problem list filtered to `resource=leetcode.com&system_solved=true`. It checks on connection, about every ten minutes while the signed-in app is visible, and on return when due. **Sync** allows a manual check after one minute. The server never requests LeetCode cookies or scrapes a progress page. No personal polling runs when Trainer is closed.
+
+Connecting loads the complete CLIST solve list once. Each subsequent personal check makes at most one CLIST request for up to 100 problems. Trainer reuses the saved older entries when they account for the remaining total. Otherwise the next check resumes from the next page and Judges shows how many records remain. The last complete result stays visible. CLIST orders by problem ID, so changes deep in the list that cancel each other out in the total may go undetected.
+
+Compare the synced list with [LeetCode Progress](https://leetcode.com/progress/). If it matches, choose **Looks good, finish setup**. Trainer remembers this for the current connection. You can reopen **Judges → Review solves** at any time. Reconnecting resets the review.
+
+If CLIST misses problems, choose **Fix missing solves**. This opens the [manual import page](#import-solved-leetcode-problems-manually) with a link to the step-by-step guide. If the list contains someone else's solves, check the linked handle on CLIST first. Imports and CLIST solves appear once under LeetCode in Problems. Legacy user-created copies remain accessible under User Problems.
+
+The [setup guides](apps/web/src/JudgeTutorialPage.tsx) for Codeforces, QOJ and LeetCode use [screenshots stored with the app](apps/web/public/tutorials/). Keep these images free of account details and credentials when updating the guides.
+
+CLIST can be late or incomplete. If a solve is missing, refresh the linked LeetCode account on CLIST, then use **Sync**. Judges shows the last successful check and the number CLIST returned. The Completed filter includes both detected solves and manual completions. Neither creates dated submissions or leaderboard credit. A failed check retains prior results. A rejected key (HTTP 401) is erased. Disconnecting deletes the key and CLIST results while preserving manual imports and review statuses.
+
+### Import solved LeetCode problems manually
+
+You can do this with or without a CLIST account. Trainer records LeetCode progress for your account. Your solution code stays on LeetCode, and your leaderboard score stays the same.
+
+Open the [import guide](http://127.0.0.1:5173/connect-judges/leetcode/import) or select **Fix missing solves** after connecting CLIST.
+
+1. While signed in to LeetCode, open the [problem status JSON](https://leetcode.com/api/problems/all/) and click inside the text. Select all with Ctrl+A and copy with Ctrl+C. On Mac, use ⌘ instead of Ctrl. Keep the JSON private because it may contain account details.
+2. Click the blue field in the [importer](http://127.0.0.1:5173/connect-judges/leetcode/import-solves) and paste with Ctrl+V or ⌘V. Trainer reads it locally and separates new solves from previous completions.
+3. Compare the unique count with [LeetCode Progress](https://leetcode.com/progress/). If the list matches, select **Mark completed**. If solves are missing, check the account and copy the entire JSON again. LeetCode does not document this format, so availability and coverage may change.
+
+Trainer sends confirmed problem identifiers in batches of up to 100, along with difficulty labels needed for default ratings. If saving stops partway through, review the remaining matches and retry.
+
+Trainer preserves saved ratings and uses the CLIST rating where available. If a problem has no rating, the import uses 400 for Easy, 1200 for Medium or unknown difficulty, and 2000 for Hard. A new CLIST rating supersedes the fallback on the next catalog refresh.
 
 ### How the Problems page loads
 

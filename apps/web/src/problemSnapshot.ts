@@ -1,8 +1,8 @@
 import type { ProblemCatalog, ProblemSnapshot, ProblemVersions } from "@icpc-trainer/api";
 import type { UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
 import { practiceLevel, practiceScore } from "./practiceScore.js";
-import { problemKey, type CombinedProblemRow } from "./combinedTrainingModel.js";
-import { toSearchableUpsolvingProblemRow } from "./upsolvingProblemTableModel.js";
+import type { CombinedProblemRow } from "./combinedTrainingModel.js";
+import { problemKey, toSearchableUpsolvingProblemRow } from "./upsolvingProblemTableModel.js";
 
 export type CompleteSnapshot = Required<ProblemSnapshot>;
 export type StoredCatalog = Pick<CompleteSnapshot, "catalog" | "statistics"> & {
@@ -92,7 +92,7 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
       : contestOrder.get(a.id)! - contestOrder.get(b.id)! || a.rating - b.rating) ||
     compare(a.problemJudgeId, b.problemJudgeId) || a.id - b.id);
   const byKey = new Map(rows.map(row => [problemKey(row), row]));
-  return { rows, byKey };
+  return { rows, byKey, level };
 }
 
 export function applyReviews(index: ReturnType<typeof indexProblems>, manual: Record<number, UpsolvingManualProblemStatus>) {
