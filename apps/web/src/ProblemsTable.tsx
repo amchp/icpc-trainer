@@ -12,7 +12,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { NotebookPen, Shuffle } from "lucide-react";
-import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
 import { matchesPrivate, PrivateDialog, usePrivateProblemCells, type PrivateProblem } from "./PrivateProblems.js";
@@ -37,13 +37,12 @@ import {
   defaultProblemFilters,
   type ProblemFilters,
 } from "./trainingFilters.js";
-import type { JournalProblem } from "./ProblemJournalDialog.js";
+import ProblemJournalDialog, { type JournalProblem } from "./ProblemJournalDialog.js";
 import { PracticeScoreDialog } from "./PracticeScoreDialog.js";
 import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
-const ProblemJournalDialog = lazy(() => import("./ProblemJournalDialog.js"));
 const newestFirst: SortingState = [{ id: "solvedAt", desc: true }];
 const byRating: SortingState = [{ id: "rating", desc: false }];
 type JournalFilter = "all" | "missing";
@@ -241,7 +240,7 @@ export function ProblemsTable({
   const count = visibleRows.length;
   const [privateId, setPrivateId] = useState<number>();
   const privateCells = usePrivateProblemCells(setPrivateId, showDates, row => journalAction({
-    id: row.id, displayProblemName: row.title, contestName: row.contestName, tags: row.tags ?? []
+    id: row.id, displayProblemName: row.title, contestName: row.contestName
   }));
   const current = privateId === undefined ? undefined : privateRows.find(row => row.id === privateId);
   // Bumped on reset so rating drafts clear even when the applied bound is unchanged.
@@ -368,9 +367,7 @@ export function ProblemsTable({
           {partial ? t("loading") : problemsT("noMatch")}
         </p>
       )}
-      {journalProblem && <Suspense fallback={null}>
-        <ProblemJournalDialog problem={journalProblem} topics={tags.map(tag => tag.name)} onClose={() => setJournalProblem(null)} />
-      </Suspense>}
+      {journalProblem && <ProblemJournalDialog problem={journalProblem} onClose={() => setJournalProblem(null)} />}
     </Card>
   );
 }

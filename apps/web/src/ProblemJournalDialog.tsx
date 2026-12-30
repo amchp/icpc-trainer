@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, UserRound, Users, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Select, Textarea } from "./components/ui.js";
+import { Button, Textarea } from "./components/ui.js";
 import { cn } from "./lib.js";
+import { PrivateTagPicker } from "./PrivateTagPicker.js";
 import { queryKeys } from "./queryKeys.js";
 import { trpc } from "./trpc.js";
 
@@ -13,16 +14,14 @@ export interface JournalProblem {
   id: number;
   displayProblemName: string;
   contestName: string | null;
-  tags: readonly string[];
 }
 
 interface Props {
   problem: JournalProblem;
-  topics: readonly string[];
   onClose: () => void;
 }
 
-export default function ProblemJournalDialog({ problem, topics, onClose }: Props) {
+export default function ProblemJournalDialog({ problem, onClose }: Props) {
   const { t } = useTranslation("training");
   const { t: common } = useTranslation("common");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -63,14 +62,15 @@ export default function ProblemJournalDialog({ problem, topics, onClose }: Props
         entry.isError && !entry.data ? (
           <div role="alert" className="p-5">{t("journal.loadError")} <Button variant="ghost" onClick={() => void entry.refetch()}>{common("retry")}</Button></div>
         ) : (
-          <JournalForm problem={problem} topics={topics} onClose={onClose} initial={entry.data ?? null}
+          <JournalForm onClose={onClose} initial={entry.data ?? null}
             pending={save.isPending} failed={save.isError} onSave={save.mutate} />
         )}
     </dialog>
   );
 }
 
-function JournalForm({ problem, topics, onClose, initial, pending, failed, onSave }: Props & {
+function JournalForm({ onClose, initial, pending, failed, onSave }: {
+  onClose: () => void;
   initial: JournalEntry | null;
   pending: boolean;
   failed: boolean;
@@ -83,15 +83,13 @@ function JournalForm({ problem, topics, onClose, initial, pending, failed, onSav
   const toggleReason = (key: JournalReason) => {
     setReasons(current => {
       if (current.includes(key)) return current.filter(item => item !== key);
-      if (key === "smooth" || key === "unsure") return [key];
-      return [...current.filter(item => item !== "smooth" && item !== "unsure"), key];
+      if (key === "smooth") return [key];
+      return [...current.filter(item => item !== "smooth"), key];
     });
   };
   const [tags, setTags] = useState(initial?.tags ?? []);
   const [note, setNote] = useState(initial?.note ?? "");
   const [deleting, setDeleting] = useState(false);
-  const suggested = [...new Set([...problem.tags, ...tags])];
-  const options = topics.filter(tag => !suggested.includes(tag));
   const choice = (selected: boolean) => cn(
     "flex items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-blue-400",
     selected ? "border-blue-400 bg-blue-400/10 text-blue-200" : "border-zinc-700 hover:border-zinc-500"
@@ -115,19 +113,6 @@ function JournalForm({ problem, topics, onClose, initial, pending, failed, onSav
             })}
           </div>
         </div>
-        {(suggested.length > 0 || options.length > 0) && <fieldset className="min-w-0">
-          <legend className="mb-2 font-medium">{t("journal.topics")}</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {suggested.map(tag => <button type="button" key={tag} aria-pressed={tags.includes(tag)}
-              disabled={tags.length >= 20 && !tags.includes(tag)} className={cn(choice(tags.includes(tag)), "max-w-full break-all rounded-full")}
-              onClick={() => setTags(tags.includes(tag) ? tags.filter(item => item !== tag) : [...tags, tag])}>{tag}</button>)}
-            {options.length > 0 && <Select aria-label={t("journal.more")} value="" disabled={tags.length >= 20}
-              className="h-8 w-36 bg-zinc-900 text-xs" onChange={event => { if (event.target.value) setTags([...tags, event.target.value]); }}>
-              <option value="">{t("journal.more")}</option>
-              {options.map(tag => <option key={tag}>{tag}</option>)}
-            </Select>}
-          </div>
-        </fieldset>}
         <fieldset>
           <legend className="mb-2 font-medium">
             {t("journal.solved")} <span className="text-xs font-normal text-zinc-400">{t("journal.multiple")}</span>
@@ -142,14 +127,11 @@ function JournalForm({ problem, topics, onClose, initial, pending, failed, onSav
               </label>
             ))}
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {(["smooth", "unsure"] as const).map(key => (
-              <button key={key} type="button" aria-pressed={reasons.includes(key)}
-                className={cn(choice(reasons.includes(key)), "min-h-11 touch-manipulation")}
-                onClick={() => toggleReason(key)}>{t(`journal.reasons.${key}`)}</button>
-            ))}
-          </div>
+          <button type="button" aria-pressed={reasons.includes("smooth")}
+            className={cn(choice(reasons.includes("smooth")), "mt-3 min-h-11 w-full touch-manipulation")}
+            onClick={() => toggleReason("smooth")}>{t("journal.reasons.smooth")}</button>
         </fieldset>
+        <PrivateTagPicker selected={tags} onChange={setTags} />
         <details open={!!initial?.note}>
           <summary className="cursor-pointer text-zinc-300">{t("journal.note")}</summary>
           <Textarea className="mt-2" aria-label={t("journal.note")} maxLength={280} value={note} onChange={event => setNote(event.target.value)} />

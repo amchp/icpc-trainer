@@ -15,9 +15,9 @@ const problemId = z.number().int().positive();
 const entry = z.object({
   reasons: z.array(z.enum(JOURNAL_REASONS)).min(1).max(JOURNAL_REASONS.length)
     .refine(reasons => new Set(reasons).size === reasons.length)
-    .refine(reasons => reasons.length === 1 || !reasons.some(key => key === "smooth" || key === "unsure")),
+    .refine(reasons => reasons.length === 1 || !reasons.includes("smooth")),
   context: z.enum(["solo", "team"]),
-  tags: z.array(z.string().trim().min(1).max(100)).max(20).transform(tags => [...new Set(tags)]),
+  tags: z.array(z.string().trim().min(1).max(50)).max(20).transform(tags => [...new Set(tags)]),
   note: z.string().trim().max(280)
 }).refine(value => !value.reasons.includes("handoff") || value.context === "team");
 

@@ -43,7 +43,7 @@ it("isolates journal entries even on a shared profile and counts only the first 
       await expect(appRouter.createCaller({ database, judges }).problemJournal.index()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
       await expect(a.save({ problemId: hidden.id, entry })).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(a.save({ problemId: id, entry: { ...entry, context: "solo" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-      for (const reasons of [[], ["misread", "misread"], ["smooth", "bug"], ["unsure", "time"]] as JournalEntry["reasons"][]) {
+      for (const reasons of [[], ["misread", "misread"], ["smooth", "bug"], ["unsure"]] as JournalEntry["reasons"][]) {
         await expect(a.save({ problemId: id, entry: { ...entry, reasons } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       }
       await a.save({ problemId: id, entry });

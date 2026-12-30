@@ -20,14 +20,14 @@ export const training = {
   journal: {
     title: "Diario", add: "Crear entrada del diario para {{problem}}", edit: "Editar entrada del diario para {{problem}}",
     date: "Resuelto", practice: "Práctica", solo: "Individual", team: "En equipo", private: "Solo tú",
-    topics: "Temas (opcional)", more: "Más etiquetas", solved: "¿Cómo te fue al resolverlo?", multiple: "Elige todas las que correspondan.",
+    solved: "¿Cómo te fue al resolverlo?", multiple: "Elige todas las que correspondan.",
     note: "Agregar una nota (opcional)",
     confirm: "¿Eliminar esta entrada?", delete: "Eliminar entrada",
     loadError: "No se pudo cargar la entrada.", saveError: "No se pudieron guardar los cambios. Inténtalo de nuevo.",
     all: "Todos", missing: "Por clasificar", filter: "Filtrar por diario",
     reasons: {
       smooth: "Sin dificultad", missedCase: "Caso omitido", misread: "Leí mal", approach: "Enfoque incorrecto",
-      bug: "Error de código", time: "Faltó tiempo", handoff: "Cambio de turno", unsure: "Todavía no sé"
+      bug: "Error de código", time: "Faltó tiempo", handoff: "Cambio de turno"
     }
   },
   problemsTitle: "Problemas",

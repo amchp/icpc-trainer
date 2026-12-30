@@ -596,7 +596,13 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   fireEvent.click(screen.getByRole("button", { name: /Add journal entry/ }));
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: "Team" }));
-  fireEvent.click(screen.getByRole("button", { name: "dp" }));
+  expect(screen.queryByText("Not sure yet")).not.toBeInTheDocument();
+  const tags = screen.getByRole("combobox", { name: "My tags" });
+  fireEvent.change(tags, { target: { value: "DP" } });
+  fireEvent.click(screen.getByRole("option", { name: "dp" }));
+  fireEvent.change(tags, { target: { value: "intervals" } });
+  fireEvent.keyDown(tags, { key: "Enter" });
+  fireEvent.blur(tags);
   fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Coding bug" }));
   fireEvent.click(screen.getByRole("button", { name: "Solo" }));
@@ -618,7 +624,7 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   await screen.findByRole("button", { name: "Edit journal entry for A. Shared problem" });
   expect(api.saveEntry).toHaveBeenCalledWith({
     problemId: 7,
-    entry: { context: "team", reasons: ["misread", "handoff"], tags: ["dp"], note: "Read the sample twice." }
+    entry: { context: "team", reasons: ["misread", "handoff"], tags: ["dp", "intervals"], note: "Read the sample twice." }
   });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
