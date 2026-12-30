@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import type { ReactNode } from "react";
@@ -654,7 +655,7 @@ it("reviews missing entries in filtered table order, keeping skipped solves for 
     { id: 52, title: "Logged", rating: 1000, completed: true },
     { id: 53, title: "Outside filter", rating: 1700, completed: true },
     { id: 54, title: "Unfinished", rating: 1050, completed: false }
-  ].map(row => ({ ...row, link: "#", tags: [] })));
+  ].map(row => ({ ...row, link: `https://example.com/problems/${row.id}`, tags: [] })));
   const logged = [52];
   api.journal.mockImplementation(async () => [...logged]);
   api.readEntry.mockResolvedValue(null);
@@ -665,13 +666,17 @@ it("reviews missing entries in filtered table order, keeping skipped solves for 
   const review = await screen.findByRole("button", { name: "Review solves (3)" });
   expect(button("Add problem").nextElementSibling).toBe(review);
   fireEvent.click(review);
-  await screen.findByRole("dialog", { name: "First" });
+  const dialog = await screen.findByRole("dialog", { name: "First" });
+  const title = within(dialog).getByRole("link", { name: "First" });
+  expect(title).toHaveAttribute("href", "https://example.com/problems/51");
+  expect(title).toHaveAttribute("target", "_blank");
   fireEvent.click(await screen.findByRole("checkbox", { name: "Misread" }));
   fireEvent.click(button("Save & next"));
   await screen.findByText(/Couldn’t save changes/);
   expect(screen.getByText("1 of 3")).toBeInTheDocument();
   fireEvent.click(button("Save & next"));
   await screen.findByRole("dialog", { name: "A. Shared problem" });
+  expect(within(dialog).getByRole("link", { name: "A. Shared problem" })).toHaveAttribute("href", problem.problemLink);
   expect(await screen.findByRole("checkbox", { name: "Misread" })).not.toBeChecked();
   expect(button("Save & next")).toBeDisabled();
   fireEvent.click(button("Skip"));

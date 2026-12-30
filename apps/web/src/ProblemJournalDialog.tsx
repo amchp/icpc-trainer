@@ -13,6 +13,7 @@ import { trpc } from "./trpc.js";
 export interface JournalProblem {
   id: number;
   displayProblemName: string;
+  problemLink: string;
   contestName: string | null;
 }
 
@@ -69,7 +70,12 @@ export default function ProblemJournalDialog({ problems, onClose }: Props) {
       onCancel={event => { event.preventDefault(); if (!save.isPending) onClose(); }}>
       <header className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4">
         <div className="min-w-0 flex-1" aria-live="polite">
-          <h2 className="break-words text-lg font-semibold" id="journal-heading">{problem.displayProblemName}</h2>
+          <h2 className="break-words text-lg font-semibold" id="journal-heading">
+            <a href={problem.problemLink} target="_blank" rel="noreferrer"
+              className="underline-offset-2 transition-colors hover:text-blue-300 hover:underline focus-visible:outline-2 focus-visible:outline-blue-400">
+              {problem.displayProblemName}
+            </a>
+          </h2>
           <p className="mt-0.5 truncate text-xs text-zinc-400">{problem.contestName}</p>
         </div>
         {reviewing && <span className="shrink-0 text-xs tabular-nums text-zinc-400" role="status">

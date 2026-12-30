@@ -51,10 +51,10 @@ type JournalFilter = "all" | "missing";
 function journalProblem(row: CombinedProblemRow | PrivateProblem): JournalProblem | undefined {
   if ("link" in row) {
     if (!row.completed) return;
-    return { id: row.id, displayProblemName: row.title, contestName: row.contestName };
+    return { id: row.id, displayProblemName: row.title, problemLink: row.link, contestName: row.contestName };
   }
   if (row.status !== "solved" || row.id === undefined) return;
-  return { id: row.id, displayProblemName: row.displayProblemName, contestName: row.contestName };
+  return { id: row.id, displayProblemName: row.displayProblemName, problemLink: row.problemLink, contestName: row.contestName };
 }
 
 export function ProblemsTable({
