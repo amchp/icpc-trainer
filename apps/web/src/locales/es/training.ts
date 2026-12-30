@@ -16,7 +16,7 @@ export const training = {
     method: "Cómo se calculan los temas y los ratings",
     compare: "Usamos los mismos concursos que el filtro de participación en Problemas. Un perfil debe tener envíos a dos problemas distintos del concurso. Si resuelves un problema en cualquier perfil, incluso después del concurso, deja de contar como pendiente.",
     explain: "Ordenamos los temas por la cantidad de concursos en los que aún tienes problemas sin resolver, incluidos los que no tienen envíos. La barra indica en qué proporción de los concursos con ese tema ocurrió esto. Cada problema cuenta una vez por etiqueta.",
-    estimate: "Tomamos el rating más bajo sin resolver en este tema por concurso y redondeamos la mediana a la centena más cercana. Practicar busca hasta 200 puntos por encima o por debajo y centra el rango en el rating disponible más cercano si hace falta.",
+    estimate: "Tomamos el rating más bajo sin resolver en este tema por concurso y redondeamos la mediana a la centena más cercana. Practicar busca problemas desde ese rating hasta 200 puntos por encima.",
     excluded: "Excluidos · {{untagged}} sin etiquetas · {{unrated}} sin rating",
     level: "Rating de práctica · {{level}}",
     evidence: "Ver resultados de {{name}}",

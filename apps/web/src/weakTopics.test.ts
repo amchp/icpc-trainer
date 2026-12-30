@@ -48,20 +48,22 @@ it("ranks recurring misses ahead of several misses in a single contest and gives
   expect(report).toMatchObject({ total: 8, missed: 7, untagged: 1, unrated: 1, contests: 3 });
   expect(report.results).toMatchObject([
     { tag: "dp", contests: 3, frequency: 2, level: 1700,
-      search: { tags: "dp", minRating: 1500, maxRating: 1900, status: "upsolved" } },
+      search: { tags: "dp", minRating: 1700, maxRating: 1900, status: "upsolved" } },
     { tag: "fft", contests: 1, frequency: 1, level: 2500 }
   ]);
 });
 
-it("uses the whole catalog for practice without counting other contests as misses", () => {
+it("searches from the topic rating through 200 points higher even when new problems fall outside the range", () => {
   const search = (rating: number) => compareTopics([
     { ...problem(1, 1, 1400), status: "attempted", hasSubmission: true },
     { ...problem(2, 2, rating), inUpsolving: false, status: "new" }
   ]).results[0]!.search;
-  expect(search(1200)).toMatchObject({ minRating: 1200, maxRating: 1600 });
-  expect(search(1600)).toMatchObject({ minRating: 1200, maxRating: 1600 });
-  expect(search(1800)).toMatchObject({ minRating: 1600, maxRating: 2000 });
-  expect(search(0)).toMatchObject({ minRating: 1200, maxRating: 1600, status: undefined });
+  const range = { minRating: 1400, maxRating: 1600 };
+  expect(search(1300)).toMatchObject({ ...range, status: undefined });
+  expect(search(1400)).toMatchObject({ ...range, status: "upsolved" });
+  expect(search(1600)).toMatchObject({ ...range, status: "upsolved" });
+  expect(search(1700)).toMatchObject({ ...range, status: undefined });
+  expect(search(0)).toMatchObject({ ...range, status: undefined });
 });
 
 it("clears solved problems and gives no recommendations without eligible contests", () => {

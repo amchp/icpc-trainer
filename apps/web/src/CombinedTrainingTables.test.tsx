@@ -290,15 +290,15 @@ describe("combined Problems", () => {
   });
 
   it("includes both ends of the practice range and shows the best Score first", () => {
-    const level = { rating: 1300, seed: 1300, contests: 0, source: "solves" } as const;
+    const level = { rating: 1500, seed: 1500, contests: 0, source: "solves" } as const;
     const rows = combineProblems(catalog.rows, upsolving);
-    const practice = [1100, 1200, 1600, 1700].map(rating => ({
+    const practice = [1300, 1400, 1600, 1700].map(rating => ({
       ...rows.find(row => row.rating === 1400)!, problemJudgeId: String(rating), rating,
       displayProblemName: "Pick " + rating, status: "new" as const, practice: practiceScore(rating, level)
     }));
-    const filters = problemFilterUrlConfig.fromSearch({ tags: "dp", minRating: 1200, maxRating: 1600, status: "upsolved" });
+    const filters = problemFilterUrlConfig.fromSearch({ tags: "dp", minRating: 1400, maxRating: 1600, status: "upsolved" });
     render(<ProblemsTable snapshotRows={[...rows, ...practice]} filters={filters} upsolving={[]} />);
-    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Pick 1600", "Pick 1200"]);
+    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Pick 1600", "Pick 1400"]);
   });
 
   it("defaults Participated to highest Score, honors manual sorting and explains timed solves", () => {

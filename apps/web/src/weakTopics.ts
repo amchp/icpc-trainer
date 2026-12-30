@@ -58,14 +58,14 @@ export function compareTopics(rows: readonly Problem[]) {
     const { tag, misses, lowestMiss, available } = topic;
     const frequency = lowestMiss.size;
     const level = Math.round(median([...lowestMiss.values()]) / 100) * 100;
-    const nearest = [...available].sort((a, b) => Math.abs(a - level) - Math.abs(b - level) || a - b)[0];
-    const target = nearest !== undefined && Math.abs(nearest - level) > practiceMargin ? nearest : level;
+    const maxRating = level + practiceMargin;
+    const hasNew = [...available].some(rating => rating >= level && rating <= maxRating);
     const search = {
       tags: tag,
       judges: [JUDGE_SOURCE_FILTERS.CodeforcesContest, JUDGE_SOURCE_FILTERS.CodeforcesGym].join(","),
-      status: available.size ? "upsolved" : undefined,
-      minRating: Math.max(1, target - practiceMargin),
-      maxRating: target + practiceMargin
+      status: hasNew ? "upsolved" : undefined,
+      minRating: level,
+      maxRating
     };
     return { tag, total: topic.total, contests: topic.contests.size, frequency, misses, level, search };
   });

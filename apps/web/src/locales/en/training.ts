@@ -16,7 +16,7 @@ export const training = {
     method: "How topics and ratings are calculated",
     compare: "We use the same contests as Participated in Problems. One profile must have submitted to at least two different problems in the contest. A solve on any profile, even after the contest, clears that problem.",
     explain: "We rank topics by the number of contests where you still have an unsolved problem, including problems without submissions. The bar shows the share of contests featuring that topic where this happened. Each problem counts once per tag.",
-    estimate: "We take the lowest unsolved rating for this topic in each contest and round the median to the nearest 100. Practice searches within 200 points on either side, shifting to the closest available rating if needed.",
+    estimate: "We take the lowest unsolved rating for this topic in each contest and round the median to the nearest 100. Practice searches from that rating up to 200 points higher.",
     excluded: "Excluded · {{untagged}} untagged · {{unrated}} unrated",
     level: "Practice rating · {{level}}",
     evidence: "View results for {{name}}",
