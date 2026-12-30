@@ -10,7 +10,7 @@ import { Card, Skeleton } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { ConnectJudgePrompt } from "./ConnectJudgePrompt.js";
 import { AddProblem, usePrivateProblems } from "./PrivateProblems.js";
-import { PrivateTagOptions } from "./PrivateTagPicker.js";
+import { PrivateTagOptions } from "./PrivateTagField.js";
 import { applyTeam } from "./problemTeam.js";
 import { useProblemTeam } from "./ProblemTeamFilter.js";
 import { ProblemsTable } from "./ProblemsTable.js";

@@ -13,7 +13,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { NotebookPen, Shuffle } from "lucide-react";
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
@@ -41,11 +41,11 @@ import {
 } from "./trainingFilters.js";
 import ProblemJournalDialog, { type JournalProblem } from "./ProblemJournalDialog.js";
 import { ProblemTeamFilter, type ProblemTeamState } from "./ProblemTeamFilter.js";
-import { PracticeScoreDialog } from "./PracticeScoreDialog.js";
 import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
+const PracticeScoreDialog = lazy(() => import("./PracticeScoreDialog.js"));
 const newestFirst: SortingState = [{ id: "solvedAt", desc: true }];
 const byScore: SortingState = [{ id: "score", desc: true }];
 const byRating: SortingState = [{ id: "rating", desc: false }];
@@ -302,7 +302,11 @@ export function ProblemsTable({
         </Button>,
         headerActions
       )}
-      {selected && <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />}
+      {selected && (
+        <Suspense fallback={null}>
+          <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />
+        </Suspense>
+      )}
       <TableFilterBar
         searchQuery={filters.searchQuery}
         onSearchChange={(searchQuery) => patch({ searchQuery })}

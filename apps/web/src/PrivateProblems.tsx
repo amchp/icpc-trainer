@@ -7,7 +7,7 @@ import { Button, Input } from "./components/ui.js";
 import { formatNumber } from "./i18n/format.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { ratingClassName } from "./upsolvingProblemTableModel.js";
-import { PrivateTagPicker } from "./PrivateTagPicker.js";
+import { PrivateTagField } from "./PrivateTagField.js";
 import { queryKeys, trainingStaleTime } from "./queryKeys.js";
 import type { ProblemFilters } from "./trainingFilters.js";
 import { trpc } from "./trpc.js";
@@ -105,7 +105,7 @@ function Fields({ value, onChange, titleHint }: {
           <p role="alert" className="col-span-full text-xs text-rose-300">{t("private.invalidContest")}</p>
         )}
       </div>
-      <PrivateTagPicker selected={value.tags} onChange={tags => onChange({ ...value, tags })} />
+      <PrivateTagField selected={value.tags} onChange={tags => onChange({ ...value, tags })} />
     </>
   );
 }

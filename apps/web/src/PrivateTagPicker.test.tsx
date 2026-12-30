@@ -1,16 +1,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
-import { PrivateTagOptions, PrivateTagPicker } from "./PrivateTagPicker.js";
+import PrivateTagPicker from "./PrivateTagPicker.js";
 
 afterEach(cleanup);
 
 function Picker({ initial = [] }: { initial?: string[] }) {
   const [selected, setSelected] = useState(initial);
   return (
-    <PrivateTagOptions value={["trees", "segment trees", "graphs", "trees"]}>
-      <PrivateTagPicker selected={selected} onChange={setSelected} />
-    </PrivateTagOptions>
+    <PrivateTagPicker tags={["trees", "segment trees", "graphs", "trees"]} selected={selected} onChange={setSelected} />
   );
 }
 

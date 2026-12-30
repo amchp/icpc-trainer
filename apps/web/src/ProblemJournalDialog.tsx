@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Textarea } from "./components/ui.js";
 import { cn } from "./lib.js";
-import { PrivateTagPicker } from "./PrivateTagPicker.js";
+import { PrivateTagField } from "./PrivateTagField.js";
 import { queryKeys } from "./queryKeys.js";
 import { trpc } from "./trpc.js";
 
@@ -162,7 +162,7 @@ function JournalForm({ dismiss, dismissLabel, saveLabel, initial, pending, faile
             className={cn(choice(reasons.includes("smooth")), "mt-3 min-h-11 w-full touch-manipulation")}
             onClick={() => toggleReason("smooth")}>{t("journal.reasons.smooth")}</button>
         </fieldset>
-        <PrivateTagPicker selected={tags} onChange={setTags} />
+        <PrivateTagField selected={tags} onChange={setTags} />
         <details open={!!initial?.note}>
           <summary className="cursor-pointer text-zinc-300">{t("journal.note")}</summary>
           <Textarea className="mt-2" aria-label={t("journal.note")} maxLength={280} value={note} onChange={event => setNote(event.target.value)} />

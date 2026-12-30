@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Users } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DropdownContent, DropdownTrigger } from "./components/ui.js";
 import { JudgeDisplay } from "./JudgeDisplay.js";
@@ -33,25 +33,29 @@ export function ProblemTeamFilter({ team }: { team: ProblemTeamState }) {
   const { open, setOpen, query, combined, excluded, setExcluded } = team;
   const root = useRef<HTMLDivElement>(null);
   const selected = combined?.selected;
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
     root.current?.querySelector("button")?.focus();
-  };
+  }, [setOpen]);
   useEffect(() => {
     if (!open) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
     const outside = (event: Event) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     };
+    document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     return () => {
+      document.removeEventListener("keydown", escape);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
-  }, [open, setOpen]);
+  }, [open, setOpen, close]);
 
-  return <div ref={root} className="relative ph-no-capture ph-mask"
-    onKeyDown={event => { if (open && event.key === "Escape") close(); }}>
+  return <div ref={root} className="relative ph-no-capture ph-mask">
     <DropdownTrigger aria-haspopup="dialog" aria-expanded={open} aria-label={t("team.choose")}
       title={selected?.map(m => m.handle).join(", ") || undefined}
       className="h-10 min-w-0 max-w-52 gap-2 aria-expanded:border-blue-400" onClick={() => setOpen(!open)}>

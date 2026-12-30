@@ -448,8 +448,9 @@ it("requires a title and personal rating before saving and leaves the catalog ca
     expect(field.closest("label")).toHaveTextContent("*");
   }
   for (const name of ["Contest name", "Contest link", "My tags"]) {
-    expect(screen.getByLabelText(name)).toBeVisible();
-    expect(screen.getByLabelText(name)).not.toBeRequired();
+    const field = await screen.findByLabelText(name);
+    expect(field).toBeVisible();
+    expect(field).not.toBeRequired();
   }
   expect(submit).not.toHaveClass("bg-blue-500");
   fireEvent.change(url, { target: { value: "javascript:alert(1)" } });
@@ -478,7 +479,7 @@ it("requires a title and personal rating before saving and leaves the catalog ca
   expect(submit).toBeDisabled();
   fireEvent.change(contest, { target: { value: details.contest } });
   expect(submit).toBeEnabled();
-  const tags = screen.getByRole("combobox", { name: "My tags" });
+  const tags = await screen.findByRole("combobox", { name: "My tags" });
   fireEvent.click(tags);
   expect(screen.getByRole("listbox")).toHaveAttribute("aria-multiselectable", "true");
   fireEvent.change(tags, { target: { value: "Bin" } });
@@ -531,7 +532,7 @@ it("requires a title and personal rating before saving and leaves the catalog ca
   fireEvent.change(editRating, { target: { value: "1450" } });
   fireEvent.click(screen.getByRole("button", { name: "Remove dp" }));
   fireEvent.click(screen.getByRole("button", { name: "Remove binary search" }));
-  const editTags = screen.getByRole("combobox", { name: "My tags" });
+  const editTags = await screen.findByRole("combobox", { name: "My tags" });
   fireEvent.change(editTags, { target: { value: "arrays" } });
   fireEvent.click(screen.getByRole("option", { name: "arrays" }));
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -612,7 +613,7 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: "Team" }));
   expect(screen.queryByText("Not sure yet")).not.toBeInTheDocument();
-  const tags = screen.getByRole("combobox", { name: "My tags" });
+  const tags = await screen.findByRole("combobox", { name: "My tags" });
   fireEvent.change(tags, { target: { value: "DP" } });
   fireEvent.click(screen.getByRole("option", { name: "dp" }));
   fireEvent.change(tags, { target: { value: "intervals" } });
@@ -761,6 +762,10 @@ it("filters the existing status by checked profiles without changing the search 
   expect(screen.getByText("New")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Select all" }));
   expect(problemLink()).toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(picker()).toHaveFocus();
+  expect(picker()).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(picker());
   fireEvent.click(check(/bob/));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   const search = screen.getByRole("searchbox", { name: "Search problems" });

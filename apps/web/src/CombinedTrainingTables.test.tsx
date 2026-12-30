@@ -310,7 +310,7 @@ describe("combined Problems", () => {
     expect(order()).toEqual(["Pick 1600", "Pick 1400", "Pick 800"]);
   });
 
-  it("defaults Participated to highest Score, honors manual sorting and explains timed solves", () => {
+  it("defaults Participated to highest Score, honors manual sorting and explains timed solves", async () => {
     const level = { rating: 1530, seed: 1530, contests: 1, source: "contests" } as const;
     const rows = combineProblems([], [
       upsolving[1]!,
@@ -335,7 +335,7 @@ describe("combined Problems", () => {
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     try {
       fireEvent.click(screen.getByRole("button", { name: /Explain score 106 for E/ }));
-      expect(screen.getByRole("dialog")).toHaveTextContent("10 Upsolving bonus");
+      expect(await screen.findByRole("dialog")).toHaveTextContent("10 Upsolving bonus");
       expect(screen.getByRole("dialog")).toHaveTextContent("20 × 14 / (24 + 4)");
     } finally {
       Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");

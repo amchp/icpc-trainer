@@ -1,21 +1,20 @@
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "./components/ui.js";
 import { compareText } from "./i18n/format.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { cn } from "./lib.js";
 
-export const PrivateTagOptions = createContext<readonly string[]>([]);
 const maxTags = 20;
 
-export function PrivateTagPicker({ selected, onChange }: {
+export default function PrivateTagPicker({ selected, onChange, tags }: {
+  tags: readonly string[];
   selected: string[];
   onChange: (tags: string[]) => void;
 }) {
   const { t } = useTranslation("training");
   const { locale } = useLocale();
-  const tags = useContext(PrivateTagOptions);
   const options = useMemo(() => [...new Set(tags)]
     .filter(tag => tag.length <= 50)
     .sort((a, b) => compareText(a, b, locale)), [tags, locale]);
