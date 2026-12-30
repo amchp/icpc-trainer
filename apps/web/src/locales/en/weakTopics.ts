@@ -17,7 +17,6 @@ export const weak = {
   compare: "We use the same Codeforces problems as the Participated filter in Problems. A solve on any profile, even after the contest, clears that problem.",
   explain: "Topics are sorted by the maximum rating on the Practice button, lowest first. We include problems without submissions. The contest count shows how often you left a problem unsolved in contests featuring that topic.",
   estimate: "We take the lowest unsolved rating for this topic in each contest and round the median to the nearest 100. Practice opens unsolved problems marked Participated, with a maximum of 200 points above that rating and no minimum.",
-  excluded: "Excluded · {{untagged}} untagged · {{unrated}} unrated",
   level: "Practice rating · {{level}}",
   evidence: "View results for {{name}}",
   breakdown: "Unsolved problems · {{missed}} across {{contests}} contests",

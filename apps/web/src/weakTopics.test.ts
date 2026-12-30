@@ -73,7 +73,7 @@ it("keeps the practice rating based on one minimum per contest independently of 
     { ...problem(8, 3, 1300), status: "solved", hasSubmission: true },
     problem(9, 2, 1700, []), problem(10, 2, 0), { ...problem(11, 4, 1000), judge: "qoj" }
   ]);
-  expect(report).toMatchObject({ total: 8, missed: 7, untagged: 1, unrated: 1, contests: 3 });
+  expect(report).toMatchObject({ total: 8, missed: 7, contests: 3 });
   expect(report.results).toMatchObject([
     { tag: "dp", contests: 3, frequency: 2, level: 1700,
       search: { tags: "dp", participation: "participated", maxRating: 1900 } },
@@ -99,7 +99,7 @@ it("uses only Participated problems even when participation differs within the s
     { ...problem(2, 1, 800), inUpsolving: false, status: "new" },
     { ...problem(3, 1, 0, []), inUpsolving: false, status: "new" }
   ]);
-  expect(report).toMatchObject({ total: 1, missed: 1, untagged: 0, unrated: 0 });
+  expect(report).toMatchObject({ total: 1, missed: 1 });
   expect(report.results[0]).toMatchObject({ level: 1400 });
   expect(report.results[0]!.search).toEqual({
     tags: "dp", judges: "codeforces-contest,codeforces-gym", participation: "participated",

@@ -15,20 +15,13 @@ type Topic = {
 export function compareTopics(rows: readonly Problem[]) {
   const topics = new Map<string, Topic>();
   const contests = new Set<number>();
-  let total = 0, missed = 0, untagged = 0, unrated = 0;
+  let total = 0, missed = 0;
 
   // Follow the same per-problem participation flag as the Problems table.
   for (const problem of rows) {
     if (problem.judge !== "codeforces" || !problem.inUpsolving) continue;
     const { contestId, rating, status } = problem;
-    if (!problem.tags.length) {
-      untagged++;
-      continue;
-    }
-    if (rating <= 0) {
-      unrated++;
-      continue;
-    }
+    if (!problem.tags.length || rating <= 0) continue;
     contests.add(contestId);
     total++;
     if (status !== "solved") missed++;
@@ -62,7 +55,7 @@ export function compareTopics(rows: readonly Problem[]) {
     return { tag, total: topic.total, contests: topic.contests.size, frequency, misses, level, search };
   });
   results.sort((a, b) => a.search.maxRating - b.search.maxRating || a.tag.localeCompare(b.tag));
-  return { total, missed, contests: contests.size, untagged, unrated, results };
+  return { total, missed, contests: contests.size, results };
 }
 
 export type TopicResult = ReturnType<typeof compareTopics>["results"][number];

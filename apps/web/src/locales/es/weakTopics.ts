@@ -17,7 +17,6 @@ export const weak = {
   compare: "Usamos los mismos problemas de Codeforces que el filtro de participación en Problemas. Si resuelves un problema en cualquier perfil, incluso después del concurso, deja de contar como pendiente.",
   explain: "Los temas se ordenan de menor a mayor según el rating máximo del botón Practicar. Se incluyen los problemas sin envíos. El recuento indica en cuántos concursos con ese tema quedaron problemas sin resolver.",
   estimate: "Tomamos el rating más bajo sin resolver en este tema por concurso y redondeamos la mediana a la centena más cercana. Practicar abre los problemas pendientes del filtro de participación, sin mínimo y con un máximo de 200 puntos por encima de ese rating.",
-  excluded: "Excluidos · {{untagged}} sin etiquetas · {{unrated}} sin rating",
   level: "Rating de práctica · {{level}}",
   evidence: "Ver resultados de {{name}}",
   breakdown: "Problemas sin resolver · {{missed}} en {{contests}} concursos",

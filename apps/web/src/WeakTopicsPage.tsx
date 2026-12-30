@@ -1,9 +1,6 @@
 import "./i18n/registerWeakTopicsResources.js";
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowRight, ArrowUp, BookOpen, Boxes, ChartGantt, ChevronDown, ChevronRight,
-  CircleHelp, Grid2X2, Layers, Network, ScanSearch, Tag, X, type LucideIcon
-} from "lucide-react";
+import { ArrowRight, ArrowUp, BookOpen, ChevronDown, ChevronRight, CircleHelp, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,15 +11,16 @@ import { useLocale } from "./i18n/LocaleProvider.js";
 import { cn } from "./lib.js";
 import { TableLoadState } from "./TableLoadState.js";
 import { useProblemSnapshot } from "./useProblemSnapshot.js";
+import { WeakTopicIcon } from "./WeakTopicIcon.js";
 import { compareTopics, type TopicResult } from "./weakTopics.js";
 
-const guides = new Map<string, { page: GuideLabelKey & keyof typeof appPaths; icon: LucideIcon; color: string }>([
-  ["dp", { page: "dynamicProgramming", icon: Grid2X2, color: "text-violet-300" }],
-  ["graphs", { page: "graphTheory", icon: Network, color: "text-emerald-300" }],
-  ["binary search", { page: "binarySearch", icon: ScanSearch, color: "text-amber-300" }],
-  ["data structures", { page: "dataStructures", icon: Layers, color: "text-rose-300" }],
-  ["greedy", { page: "greedy", icon: ChartGantt, color: "text-emerald-300" }],
-  ["brute force", { page: "bruteForce", icon: Boxes, color: "text-orange-300" }]
+const guides = new Map<string, GuideLabelKey & keyof typeof appPaths>([
+  ["dp", "dynamicProgramming"],
+  ["graphs", "graphTheory"],
+  ["binary search", "binarySearch"],
+  ["data structures", "dataStructures"],
+  ["greedy", "greedy"],
+  ["brute force", "bruteForce"]
 ]);
 
 const columns = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem] sm:px-5";
@@ -67,7 +65,7 @@ function Evidence({ topic, name, close }: { topic: TopicResult; name: string; cl
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PracticeLink topic={topic} name={name} />
-          {guide && <Link className={link} to={appPaths[guide.page]}><BookOpen className="size-4" />{t("weak.guide")}</Link>}
+          {guide && <Link className={link} to={appPaths[guide]}><BookOpen className="size-4" />{t("weak.guide")}</Link>}
         </div>
         <h3 className="font-medium">{t("weak.unsolved")}</h3>
         <ul className="divide-y divide-zinc-800">
@@ -99,7 +97,7 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
   const current = results.find(topic => topic.tag === selected);
   const title = (tag: string) => {
     const guide = guides.get(tag);
-    return guide ? resources(guide.page) : tag;
+    return guide ? resources(guide) : tag;
   };
   return (
     <>
@@ -121,16 +119,12 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
         </div>}
         {shown.map(topic => {
           const { tag, frequency, contests } = topic;
-          const guide = guides.get(tag);
-          const Icon = guide?.icon ?? Tag;
           const name = title(tag);
           return (
             <div key={tag} className={cn(columns, "border-t border-zinc-800 py-4 sm:py-5")}>
               <button className="flex min-w-0 items-center gap-2 rounded text-left hover:text-blue-300 focus-visible:ring-2 focus-visible:ring-blue-400"
                 aria-label={t("weak.evidence", { name })} aria-haspopup="dialog" onClick={() => setSelected(tag)}>
-                <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg border border-current/20 bg-current/10 sm:size-9", guide?.color ?? "text-blue-300")}>
-                  <Icon className="size-4" aria-hidden="true" />
-                </span>
+                <WeakTopicIcon tag={tag} />
                 <span className="min-w-0 text-xs leading-tight sm:text-[13px] font-semibold break-words">
                   <span className="flex items-center gap-1">
                     {name}<ChevronRight className="size-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
@@ -157,14 +151,10 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
           </button>
         </div>}
       </Card>
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-3 text-xs text-zinc-400">
-        <details className="max-w-full open:w-full">
-          <summary className="flex cursor-pointer items-center gap-1.5 hover:text-blue-300"><CircleHelp className="size-4" />{t("weak.method")}</summary>
-          <div className="mt-3 space-y-2 leading-relaxed"><p>{t("weak.compare")}</p><p>{t("weak.explain")}</p><p>{t("weak.estimate")}</p></div>
-        </details>
-        {(data.untagged > 0 || data.unrated > 0) &&
-          <span>{t("weak.excluded", { untagged: data.untagged, unrated: data.unrated })}</span>}
-      </div>
+      <details className="mt-4 text-xs text-zinc-400">
+        <summary className="flex w-fit cursor-pointer items-center gap-1.5 hover:text-blue-300"><CircleHelp className="size-4" />{t("weak.method")}</summary>
+        <div className="mt-3 space-y-2 leading-relaxed"><p>{t("weak.compare")}</p><p>{t("weak.explain")}</p><p>{t("weak.estimate")}</p></div>
+      </details>
       {current && <Evidence topic={current} name={title(current.tag)} close={() => setSelected(undefined)} />}
     </>
   );
