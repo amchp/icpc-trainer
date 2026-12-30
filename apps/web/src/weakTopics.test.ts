@@ -38,7 +38,7 @@ it("uses Participated contests and distinguishes skipped problems from attempts 
   ]);
 });
 
-it("ranks recurring misses ahead of several misses in a single contest and gives each contest one rating", () => {
+it("keeps the practice rating based on one minimum per contest independently of the lowest miss", () => {
   const report = compareTopics([
     problem(1, 1, 1600), problem(2, 1, 3300), problem(3, 2, 1800),
     ...[4, 5, 6, 7].map(id => problem(id, 1, 2500, ["fft"])),
@@ -47,10 +47,23 @@ it("ranks recurring misses ahead of several misses in a single contest and gives
   ]);
   expect(report).toMatchObject({ total: 8, missed: 7, untagged: 1, unrated: 1, contests: 3 });
   expect(report.results).toMatchObject([
-    { tag: "dp", contests: 3, frequency: 2, level: 1700,
+    { tag: "dp", contests: 3, frequency: 2, lowestRating: 1600, level: 1700,
       search: { tags: "dp", minRating: 1700, maxRating: 1900, status: "upsolved" } },
     { tag: "fft", contests: 1, frequency: 1, level: 2500 }
   ]);
+});
+
+it("sorts by lowest unsolved rating, then by misses at that rating, independently of contest counts", () => {
+  const { results } = compareTopics([
+    problem(1, 1, 1800, ["math"]), problem(2, 2, 1300, ["math"]), problem(3, 3, 1600, ["math"]),
+    problem(4, 4, 1200, ["graphs", "trees"]), problem(5, 4, 1200, ["trees"]),
+    problem(6, 5, 1200, ["dp"]), problem(7, 6, 2000, ["dp"]),
+    { ...problem(8, 5, 800, ["math"]), status: "solved", hasSubmission: true }
+  ]);
+  expect(results.map(t => [t.tag, t.lowestRating, t.atLowest])).toEqual([
+    ["trees", 1200, 2], ["dp", 1200, 1], ["graphs", 1200, 1], ["math", 1300, 1]
+  ]);
+  expect(results[3]!.misses.map(p => p.rating)).toEqual([1300, 1600, 1800]);
 });
 
 it("searches from the topic rating through 200 points higher even when new problems fall outside the range", () => {

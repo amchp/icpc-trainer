@@ -2,6 +2,7 @@ export const training = {
   weak: {
     summary: "Quedan {{missed}} de {{total}} problemas con rating y etiquetas sin resolver en {{contests}} concursos de Codeforces.",
     topic: "Tema",
+    lowest: "Rating mínimo",
     frequency: "Concursos con problemas sin resolver",
     ratio: "{{frequency}} de {{contests}} concursos",
     find: "Buscar problemas",
@@ -15,7 +16,7 @@ export const training = {
     empty: "Resolviste todos los problemas con rating y etiquetas en estos concursos.",
     method: "Cómo se calculan los temas y los ratings",
     compare: "Usamos los mismos concursos que el filtro de participación en Problemas. Un perfil debe tener envíos a dos problemas distintos del concurso. Si resuelves un problema en cualquier perfil, incluso después del concurso, deja de contar como pendiente.",
-    explain: "Ordenamos los temas por la cantidad de concursos en los que aún tienes problemas sin resolver, incluidos los que no tienen envíos. La barra indica en qué proporción de los concursos con ese tema ocurrió esto. Cada problema cuenta una vez por etiqueta.",
+    explain: "Primero se muestran los temas con problemas sin resolver de menor rating. En caso de empate, se prioriza el tema con más problemas pendientes de ese rating (×). Se incluyen los problemas sin envíos. El recuento de concursos indica en cuántos de los concursos con ese tema quedaron problemas sin resolver.",
     estimate: "Tomamos el rating más bajo sin resolver en este tema por concurso y redondeamos la mediana a la centena más cercana. Practicar busca problemas desde ese rating hasta 200 puntos por encima.",
     excluded: "Excluidos · {{untagged}} sin etiquetas · {{unrated}} sin rating",
     level: "Rating de práctica · {{level}}",
@@ -23,7 +24,7 @@ export const training = {
     breakdown: "Problemas sin resolver · {{missed}} en {{contests}} concursos",
     detail: "{{tried}} con intentos · {{skipped}} sin envíos",
     guide: "Abrir guía",
-    unsolved: "Problemas pendientes más cercanos a tu rating de práctica",
+    unsolved: "Problemas sin resolver de menor a mayor rating",
     tried: "Con intentos",
     skipped: "Sin envíos"
   },
