@@ -525,7 +525,10 @@ const syncUserSubmissionRows = (
         status: submission.verdict,
         submittedAt: submission.submittedAt
       });
-      if (sameSubmissionRow(existing, user, submission, problem)) {
+      // A later snapshot-only friend sync must not erase a verified QOJ time.
+      const snapshotOnly = judge === JUDGES.Qoj && existing?.problemId === problem.id &&
+        existing.status === submission.verdict && submission.submittedAt.getTime() === 0;
+      if (snapshotOnly || sameSubmissionRow(existing, user, submission, problem)) {
         skipped += 1;
       } else {
         submissionWrites.push({ user, submission, problem, existing });

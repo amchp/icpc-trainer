@@ -2253,13 +2253,19 @@ describe("createJudgeSyncService", () => {
           });
         },
         getUser: (handle) => Effect.succeed({ handle }),
+        history: () => Effect.succeed([
+          { judgeId: "990", judgeProblemId: "111-A", judgeContestId: "111", problemName: "A. First",
+            verdict: SUBMISSION_STATUSES.TLE, submittedAt: new Date("2025-01-31T23:59:00Z") },
+          { judgeId: "991", judgeProblemId: "111-A", judgeContestId: "111", problemName: "A. First",
+            verdict: SUBMISSION_STATUSES.AC, submittedAt: new Date("2025-02-01T00:00:00Z") }
+        ]),
         getSubmissions: () => Effect.succeed([
           {
             judgeId: "first",
             judgeProblemId: "111-A",
             problemName: "A. First",
             verdict: SUBMISSION_STATUSES.AC,
-            submittedAt: new Date("2025-02-01T00:00:00.000Z")
+            submittedAt: new Date(0)
           },
           {
             judgeId: "second",
@@ -2312,7 +2318,10 @@ describe("createJudgeSyncService", () => {
         stepStatus: SyncStepStatus.Completed
       })))
         .toBeLessThan(importSubmissionsIndex);
-      await expect(database.db.select().from(submissions).all()).resolves.toHaveLength(3);
+      expect(await database.db.select().from(schema.judgeSubmissionHistory)).toHaveLength(2);
+      const mapped = await database.db.select().from(submissions);
+      expect(mapped).toHaveLength(3);
+      expect(mapped.find(s => s.judgeId === "first")?.submittedAt).toEqual(new Date("2025-02-01T00:00:00Z"));
       await expect(database.db.select().from(userContestStates).all()).resolves.toEqual([
         expect.objectContaining({
           submissionCount: 2,

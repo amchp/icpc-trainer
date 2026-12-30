@@ -1,13 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import { clearAuthenticatedQueryCache, invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange, queryKeys } from "./queryKeys.js";
+import { clearAuthenticatedQueryCache, invalidateAfterFriendRosterChange, invalidateAfterFriendSubmissionSync, invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange, queryKeys } from "./queryKeys.js";
 
 describe("authenticated query cache lifecycle", () => {
   it("refreshes cached contest timelines after syncing or changing a profile", () => {
     const client = new QueryClient();
     const key = [...queryKeys.contestDetail, "codeforces", "42"];
-    for (const invalidate of [invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange]) {
+    for (const invalidate of [invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange, invalidateAfterFriendSubmissionSync, invalidateAfterFriendRosterChange]) {
       client.setQueryData(key, { name: "Cup" });
       invalidate(client);
       expect(client.getQueryState(key)?.isInvalidated).toBe(true);

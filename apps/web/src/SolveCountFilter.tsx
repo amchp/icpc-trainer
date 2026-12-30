@@ -16,7 +16,8 @@ export function SolveCountFilter({ run, groups, onChange }: {
   const count = groups.reduce((sum, group) => sum + group.peers, 0);
   const all = !groups.length;
   const consecutive = totals.length > 2 && totals.at(-1)! - totals[0]! === totals.length - 1;
-  const label = all ? t("allTeams", { count: run.peers })
+  const allLabel = run.comparison === "friends" ? "allFriends" : run.comparison === "qoj" ? "allEntries" : "allTeams";
+  const label = all ? t(allLabel, { count: run.peers })
     : totals.length === 1 ? t("exactSolves", { count: totals[0] })
     : t("multipleSolves", { totals: consecutive ? `${totals[0]}–${totals.at(-1)}` : totals.join(", ") });
   const compact = !consecutive && totals.length > 3
@@ -63,7 +64,7 @@ export function SolveCountFilter({ run, groups, onChange }: {
       }}>
       <DropdownTrigger
         aria-label={t("compareWith")}
-        aria-description={all ? label : `${label} · ${t("teamCount", { count })}`}
+        aria-description={all ? label : `${label} · ${t(run.comparison ? "entryCount" : "teamCount", { count })}`}
         aria-haspopup="menu"
         aria-expanded={open}
         className="w-full min-w-0"
@@ -71,7 +72,7 @@ export function SolveCountFilter({ run, groups, onChange }: {
         onClick={() => setOpen(value => !value)}
       >
         <span className="min-w-0 flex-1 truncate text-left" title={label}>{compact}</span>{" "}
-        {!all && <span className="text-xs font-normal tabular-nums text-zinc-400">{t("teamCount", { count })}</span>}
+        {!all && <span className="text-xs font-normal tabular-nums text-zinc-400">{t(run.comparison ? "entryCount" : "teamCount", { count })}</span>}
         <ChevronDown className="size-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
       </DropdownTrigger>
       {open && (
@@ -86,8 +87,8 @@ export function SolveCountFilter({ run, groups, onChange }: {
                 <span className="w-4 text-blue-300">
                   {checked && <Check className="size-3.5" aria-hidden="true" />}
                 </span>
-                <span className="flex-1">{total === null ? t("allTeams", { count: peers }) : t("exactSolves", { count: total })}</span>{" "}
-                {total !== null && <span className="text-xs tabular-nums text-zinc-400">{t("teamCount", { count: peers })}</span>}
+                <span className="flex-1">{total === null ? t(allLabel, { count: peers }) : t("exactSolves", { count: total })}</span>{" "}
+                {total !== null && <span className="text-xs tabular-nums text-zinc-400">{t(run.comparison ? "entryCount" : "teamCount", { count: peers })}</span>}
               </DropdownItem>
             );
           })}

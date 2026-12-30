@@ -9,7 +9,7 @@ import {
   type OnChangeFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterSelectMenu } from "./FilterSelectMenu.js";
@@ -78,6 +78,7 @@ export function TrainingContestsTable({
       ),
     [rows, participation, judgeSourceFilters, search],
   );
+  const showHistory = filteredRows.some((row) => row.simulated);
   const columns = useMemo<Array<ColumnDef<CombinedContestRow>>>(
     () => [
       {
@@ -85,21 +86,7 @@ export function TrainingContestsTable({
         header: contestsT("columns.contest"),
         sortingFn: (a, b) =>
           compareText(a.original.name, b.original.name, locale),
-        cell: ({ row: { original } }) => original.simulated ? (
-          <div className="flex items-center gap-2">
-            <a
-              href={`/contests/${original.judge}/${encodeURIComponent(original.judgeId)}`}
-              className="break-words font-medium text-zinc-100 underline-offset-2 hover:text-blue-300 hover:underline"
-            >
-              {original.name}
-            </a>
-            <a href={original.link} target="_blank" rel="noreferrer"
-              aria-label={contestsT("openJudge", { name: original.name })}
-              className="shrink-0 text-zinc-500 hover:text-zinc-200">
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </a>
-          </div>
-        ) : (
+        cell: ({ row: { original } }) => (
           <a
             href={original.link}
             target="_blank"
@@ -109,6 +96,20 @@ export function TrainingContestsTable({
             {original.name}
           </a>
         ),
+      },
+      {
+        id: "history",
+        header: contestsT("columns.actions"),
+        cell: ({ row: { original } }) => original.simulated ? (
+          <a
+            href={`/contests/${original.judge}/${encodeURIComponent(original.judgeId)}`}
+            aria-label={contestsT("openHistory", { name: original.name })}
+            className="-my-1 inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm font-medium text-blue-300 hover:text-blue-200 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+          >
+            {contestsT("history")}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </a>
+        ) : null,
       },
       {
         accessorKey: "judge",
@@ -201,7 +202,7 @@ export function TrainingContestsTable({
   const table = useReactTable({
     data: filteredRows,
     columns,
-    state: { sorting },
+    state: { sorting, columnVisibility: { history: showHistory } },
     onSortingChange: setSorting,
     getRowId: (row) => row.key,
     getCoreRowModel: getCoreRowModel(),
@@ -246,8 +247,8 @@ export function TrainingContestsTable({
           rows={visibleRows}
           estimateSize={58}
           getRowKey={(row) => row.id}
-          gridTemplateColumns="2.75rem minmax(16rem, 1fr) 6rem 9rem 7rem minmax(10rem, 20%)"
-          minWidthClassName="min-w-[800px]"
+          gridTemplateColumns={`2.75rem minmax(0, 1fr) ${showHistory ? "7rem " : ""}6rem 9rem 7rem minmax(10rem, 20%)`}
+          minWidthClassName={showHistory ? "min-w-[51rem] sm:min-w-[58rem]" : "min-w-[800px]"}
           headerGroups={table
             .getHeaderGroups()
             .map((group) =>

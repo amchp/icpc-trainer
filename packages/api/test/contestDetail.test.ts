@@ -20,9 +20,9 @@ it("loads standings only for authenticated, simulated profile contests and never
         await attachJudgeUser(database, other.id, user.id, USER_TYPES.Friend);
         const contest = await database.db.insert(schema.contests)
           .values({ judge, judgeId: "42", link: "https://example.org", name: "Cup", ...times }).returning().get();
+        const friend = await database.db.insert(schema.users).values({ judge, username: "friend", ...times }).returning().get();
+        await attachJudgeUser(database, viewer.id, friend.id, USER_TYPES.Friend);
         if (judge === JUDGES.Codeforces) {
-          const friend = await database.db.insert(schema.users).values({ judge, username: "friend", ...times }).returning().get();
-          await attachJudgeUser(database, viewer.id, friend.id, USER_TYPES.Friend);
           const problem = await database.db.insert(schema.problems).values({
             judge, judgeId: "42A", contestId: contest.id, link: "https://example.org/problem/A", rating: 0, solves: 1, ...times
           }).returning().get();
@@ -34,6 +34,23 @@ it("loads standings only for authenticated, simulated profile contests and never
             userId: user.id, judgeId: "3", judgeProblemId: "42A", problemName: "A", submittedAt: now,
             status: SUBMISSION_STATUSES.WA, isPending: true
           });
+        } else {
+          const tasks = await database.db.insert(schema.problems).values(["A", "B", "C"].map((name, index) => ({
+            judge, judgeId: String(index + 1), contestId: contest.id, name,
+            link: `https://qoj.ac/problem/${index + 1}`, rating: 0, solves: 5, ...times
+          }))).returning();
+          const event = { judgeId: "52", judgeProblemId: "1", judgeContestId: "42", problemName: "A", submittedAt: now, status: SUBMISSION_STATUSES.RTE };
+          await database.db.insert(schema.judgeSubmissionHistory).values([
+            { ...event, userId: user.id }, { ...event, userId: friend.id, judgeId: "53" },
+            { ...event, userId: user.id, judgeId: "54", judgeContestId: "123" }
+          ]);
+          const record = { judge, userId: user.id, submittedAt: new Date(0), ...times };
+          await database.db.insert(schema.submissions).values([
+            { ...record, judgeId: "profile-ac-1", problemId: tasks[0]!.id, status: SUBMISSION_STATUSES.AC },
+            { ...record, judgeId: "profile-tried-1", problemId: tasks[0]!.id, status: SUBMISSION_STATUSES.WA },
+            { ...record, judgeId: "profile-tried-2", problemId: tasks[1]!.id, status: SUBMISSION_STATUSES.WA },
+            { ...record, judgeId: "profile-ac-3", problemId: tasks[2]!.id, status: SUBMISSION_STATUSES.AC, userId: friend.id }
+          ]);
         }
         await database.db.insert(schema.userContestStates).values({
           contestId: contest.id, userId: user.id, simulated: true, distinctProblemCount: 2,
@@ -41,15 +58,27 @@ it("loads standings only for authenticated, simulated profile contests and never
         });
       }
       const contestTimeline = vi.fn(async () => ({ state: "practice" as const }));
-      const judges = { validateCredentials: async () => {}, contestTimeline };
+      const qojTimeline = vi.fn(async () => ({ state: "totals" as const }));
+      const judges = { validateCredentials: async () => {}, contestTimeline, qojTimeline };
       const input = { judge: JUDGES.Codeforces, judgeId: "42" };
       await expect(appRouter.createCaller({database, judges}).contestFinder.detail(input)).rejects.toMatchObject({code:"UNAUTHORIZED"});
       await expect(appRouter.createCaller({database, judges, appUser:other}).contestFinder.detail(input)).rejects.toMatchObject({code:"NOT_FOUND"});
       const api = appRouter.createCaller({ database, judges, appUser: viewer });
-      expect((await api.contestFinder.detail({...input,judge:JUDGES.Qoj})).timeline.state).toBe("totals");
+      expect(await api.contestFinder.detail({...input,judge:JUDGES.Qoj})).toMatchObject({
+        timeline: { state: "totals" },
+        catalog: [
+          { name: "A", progress: "accepted", solves: 5 },
+          { name: "B", progress: "tried" },
+          { name: "C", progress: null }
+        ]
+      });
       expect(contestTimeline).not.toHaveBeenCalled();
+      expect(qojTimeline).toHaveBeenCalledWith(expect.objectContaining({
+        submissions: [{ id: "52", handle: "handle", problemId: "1", submittedAt: now, verdict: "RTE" }]
+      }));
       await api.contestFinder.detail(input);
       expect(contestTimeline).toHaveBeenCalledWith({ appUserId: viewer.id, contestId: "42", profiles: ["handle"],
+        friendSubmissions: [{ id: "2", handle: "friend", problemId: "42A", submittedAt: now, verdict: "TLE" }],
         submissions: [{ id: "1", handle: "handle", problemId: "42A", submittedAt: now, verdict: "TLE" }]
       });
     });

@@ -513,12 +513,17 @@ describe("combined Contests", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(screen.getByRole("searchbox")).toHaveValue("");
     selectContestScope("Not participated");
-    expect(screen.getByRole("link", { name: "Discover contest" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Discover contest" })).toHaveAttribute("href", finder[0]!.link);
+    expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open history/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Profiles contest" })).not.toBeInTheDocument();
     selectContestScope("Participated");
-    expect(screen.getByRole("link", { name: "Profiles contest" })).toHaveAttribute("href", "/contests/qoj/200");
-    expect(screen.getByRole("link", { name: "Open Profiles contest on the judge" }))
-      .toHaveAttribute("href", "https://qoj.ac/contest/200");
+    const title = screen.getByRole("link", { name: "Profiles contest" });
+    expect(title).toHaveAttribute("href", "https://qoj.ac/contest/200");
+    expect(title).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open history for Profiles contest" }))
+      .toHaveAttribute("href", "/contests/qoj/200");
     expect(
       screen.queryByRole("link", { name: "Discover contest" }),
     ).not.toBeInTheDocument();
@@ -542,6 +547,8 @@ describe("combined Contests", () => {
       .getByRole("link", { name: "Discover contest" })
       .closest('[role="row"]')! as HTMLElement;
     expect(within(row).getByText("Simulated")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Open history for Discover contest" }))
+      .toHaveAttribute("href", "/contests/codeforces/100");
     expect(within(row).getByText("alice")).toBeInTheDocument();
   });
 });

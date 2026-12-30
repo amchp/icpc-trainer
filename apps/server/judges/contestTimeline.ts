@@ -3,6 +3,15 @@ import { summarizeSolveTimes } from "@icpc-trainer/shared";
 import type { CodeforcesStandings } from "./codeforces.js";
 
 type Row = CodeforcesStandings["rows"][number];
+type Outcome = { solved: boolean | null; elapsed: number | null };
+export interface TimelineEntry {
+  members: string[];
+  profile?: string;
+  start?: number;
+  virtual: boolean;
+  results: Outcome[];
+}
+type Task = { index: string; name: string; id: string; link?: string };
 
 function result(row: Row, index: number, duration: number) {
   const cell = row.problemResults[index];
@@ -18,11 +27,11 @@ function result(row: Row, index: number, duration: number) {
   };
 }
 
-function collect(rows: Row[], index: number, duration: number) {
+function collect(rows: TimelineEntry[], index: number) {
   const times: number[] = [];
   let known = 0, solves = 0;
   for (const row of rows) {
-    const cell = result(row, index, duration);
+    const cell = row.results[index]!;
     if (cell.solved !== null) known++;
     if (cell.solved) solves++;
     if (cell.elapsed !== null) times.push(cell.elapsed);
@@ -30,22 +39,17 @@ function collect(rows: Row[], index: number, duration: number) {
   return { known, solves, times };
 }
 
-function countSolved(row: Row, problemCount: number, duration: number): number | null {
-  let total = 0;
-  for (let i = 0; i < problemCount; i++) {
-    const { solved } = result(row, i, duration);
-    if (solved === null) return null;
-    if (solved) total++;
-  }
-  return total;
+function countSolved(row: TimelineEntry): number | null {
+  if (row.results.some(r => r.solved === null)) return null;
+  return row.results.filter(r => r.solved).length;
 }
 
 export function analyzeStandings(
   standings: CodeforcesStandings, profiles: readonly string[],
-  { now = Date.now() / 1000, submissions = [] }: { now?: number; submissions?: readonly TimelineSubmission[] } = {}
+  { now = Date.now() / 1000, submissions = [], friendSubmissions }: { now?: number; submissions?: readonly TimelineSubmission[]; friendSubmissions?: readonly TimelineSubmission[] } = {}
 ): ContestTimeline {
   const { contest, rows, problems } = standings;
-  if (contest.type !== "ICPC") return { state: "unsupported" };
+  if (contest.type !== "ICPC" && !(friendSubmissions && contest.type === "CF")) return { state: "unsupported" };
   if (contest.phase !== "FINISHED" || contest.frozen !== false) return { state: "unfinished" };
   const duration = contest.durationSeconds;
   if (!duration || !Number.isSafeInteger(duration) || duration < 1) return { state: "unavailable" };
@@ -70,22 +74,58 @@ export function analyzeStandings(
     if (!previous || previous.start > start) entries.set(key, { row, members, virtual, profile, start });
   }
 
-  const field = [...entries.values()];
+  const tasks = problems.map(p => ({ ...p, id: `${contest.id}${p.index}` }));
+  const field: TimelineEntry[] = [];
+  const byHandle = Map.groupBy([...submissions, ...friendSubmissions ?? []], s => s.handle.toLowerCase());
+  for (const entry of entries.values()) {
+    const { start, row, ...party } = entry;
+    if (!friendSubmissions) {
+      field.push({ ...party, start, results: tasks.map((_, i) => result(row, i, duration)) });
+      continue;
+    }
+    // Regular rounds expose only official standings. A score can include bonuses
+    // or hacks, so use the first actual synced AC for the clock.
+    if (party.virtual || !start) continue;
+    const times = new Map<string, number>();
+    let participated = false;
+    for (const member of party.members) {
+      for (const attempt of byHandle.get(member) ?? []) {
+        const time = attempt.submittedAt.getTime() / 1000 - start;
+        if (!(time >= 0 && time < duration)) continue;
+        participated = true;
+        if (attempt.verdict === "AC") times.set(attempt.problemId, Math.min(times.get(attempt.problemId) ?? Infinity, time));
+      }
+    }
+    if (!participated && !party.profile) continue;
+    field.push({ ...party, start, results: tasks.map(({ id }, i) => {
+      const cell = row.problemResults[i];
+      if (cell?.type !== "FINAL" || cell.points === undefined) return { solved: null, elapsed: null };
+      return { solved: cell.points > 0, elapsed: cell.points > 0 ? times.get(id) ?? null : null };
+    }) });
+  }
+  if (!field.some(e => e.profile)) return { state: practice ? "practice" : "unmatched" };
+  return buildTimeline(field, tasks, duration, submissions, friendSubmissions ? "friends" : undefined);
+}
+
+export function buildTimeline(
+  field: TimelineEntry[], problems: Task[], duration: number, submissions: readonly TimelineSubmission[],
+  comparison?: ContestRun["comparison"]
+): ContestTimeline {
   const runs: ContestRun[] = [];
   for (const own of field) {
     if (!own.profile) continue;
     const size = own.members.length;
     const peers = field.filter(p => !p.profile && p.virtual === own.virtual
-      && !p.members.some(handle => own.members.includes(handle))).map(p => p.row);
+      && !p.members.some(handle => own.members.includes(handle)));
     // A missing result prevents an exact total, but known cells still count in All teams.
-    const groups = Map.groupBy(peers, row => countSolved(row, problems.length, duration));
+    const groups = Map.groupBy(peers, countSolved);
     const bySolved: ContestRun["bySolved"] = [];
     for (const [total, group] of groups) {
       if (total === null) continue;
       bySolved.push({
         total, peers: group.length,
         stats: Object.fromEntries(problems.map(({ index }, i) => {
-          const { solves, times } = collect(group, i, duration);
+          const { solves, times } = collect(group, i);
           // Sort each problem independently so entries cannot be linked by row order.
           return [index, { solves, times: times.sort((a, b) => a - b) }];
         }))
@@ -95,7 +135,7 @@ export function analyzeStandings(
     // A team submission can be synced through more than one linked profile.
     const attemptsByProblem = new Map<string, NonNullable<TimelineProblem["attempts"]>>();
     const seen = new Set<string>();
-    if (Number.isSafeInteger(own.start) && own.start > 0) {
+    if (own.start && Number.isSafeInteger(own.start) && own.start > 0) {
       for (const submission of submissions) {
         if (!own.members.includes(submission.handle.toLowerCase()) || seen.has(submission.id)) continue;
         const elapsed = submission.submittedAt.getTime() / 1000 - own.start;
@@ -106,19 +146,19 @@ export function analyzeStandings(
         attemptsByProblem.set(submission.problemId, attempts);
       }
     }
-    const timeline = problems.map(({ index, name }, i): TimelineProblem => {
-      const { known, solves, times } = collect(peers, i, duration);
-      const ownResult = result(own.row, i, duration);
-      const attempts = (attemptsByProblem.get(`${contest.id}${index}`) ?? [])
+    const timeline = problems.map(({ index, name, id, link }, i): TimelineProblem => {
+      const { known, solves, times } = collect(peers, i);
+      const ownResult = own.results[i]!;
+      const attempts = (attemptsByProblem.get(id) ?? [])
         .filter(a => a.verdict !== "AC" || ownResult.solved === true)
         .sort((a, b) => a.elapsed - b.elapsed);
       // Standings are authoritative even when the local sync is incomplete.
       const elapsed = ownResult.elapsed ?? attempts.find(a => a.verdict === "AC")?.elapsed ?? null;
-      return { index, name, solved: ownResult.solved, elapsed, attempts, known, solves, ...summarizeSolveTimes(times) };
+      return { index, name, link, solved: ownResult.solved, elapsed, attempts, known, solves, ...summarizeSolveTimes(times) };
     });
     timeline.sort((a, b) => (a.elapsed ?? Infinity) - (b.elapsed ?? Infinity));
-    runs.push({ profile: own.profile, size, virtual: own.virtual, peers: peers.length, problems: timeline, bySolved });
+    runs.push({ comparison, profile: own.profile, size, virtual: own.virtual, peers: peers.length, problems: timeline, bySolved });
   }
-  if (!runs.length) return { state: practice ? "practice" : "unmatched" };
+  if (!runs.length) return { state: "unmatched" };
   return { state: "ready", duration, runs: runs.sort((a,b) => b.size - a.size) };
 }
