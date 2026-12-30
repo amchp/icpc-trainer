@@ -1,0 +1,24 @@
+{
+  "name": "@icpc-trainer/review",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "diff": "8.0.4",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@icpc-trainer/tsconfig": "workspace:*",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "26.0.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.9"
+  }
+}

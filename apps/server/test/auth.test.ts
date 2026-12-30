@@ -68,10 +68,20 @@ describe("Clerk server auth", () => {
     });
   });
 
+  it("rejects a verified subject without a Clerk session on the app API", async () => {
+    await withDatabase(async database => {
+      clerkMocks.verifyToken.mockResolvedValue({ sub: "user_123", scope: "practice_read" });
+      const identity = await appUserFromHttpRequest({
+        config: { jwtKey: "jwt-key", authorizedParties: [] }, database
+      }, requestWithAuthorization("Bearer access-token"));
+      expect(identity).toBeUndefined();
+    });
+  });
+
   it("upserts WebSocket users with metadata from JWT claims", async () => {
     await withDatabase(async (database) => {
       clerkMocks.verifyToken.mockResolvedValue({
-        sub: "user_123",
+        sid: "sess_test", sub: "user_123",
         email: "user@example.com",
         name: "Example User",
         picture: "https://example.com/avatar.png"
@@ -96,7 +106,7 @@ describe("Clerk server auth", () => {
 
   it("does not reset the saved locale during authenticated profile upserts", async () => {
     await withDatabase(async (database) => {
-      clerkMocks.verifyToken.mockResolvedValue({ sub: "user_locale", name: "First Name" });
+      clerkMocks.verifyToken.mockResolvedValue({ sid: "sess_test", sub: "user_locale", name: "First Name" });
       const first = await appUserFromConnectionParams({
         config: { jwtKey: "jwt-key", authorizedParties: [] },
         database
@@ -107,7 +117,7 @@ describe("Clerk server auth", () => {
         .set({ preferredLocale: APP_LOCALES.Spanish })
         .where(eq(appUsers.id, first.id))
         .run();
-      clerkMocks.verifyToken.mockResolvedValue({ sub: "user_locale", name: "Updated Name" });
+      clerkMocks.verifyToken.mockResolvedValue({ sid: "sess_test", sub: "user_locale", name: "Updated Name" });
 
       const updated = await appUserFromConnectionParams({
         config: { jwtKey: "jwt-key", authorizedParties: [] },
@@ -128,7 +138,7 @@ describe("Clerk server auth", () => {
         database
       };
       clerkMocks.verifyToken.mockResolvedValue({
-        sub: "user_profile",
+        sid: "sess_test", sub: "user_profile",
         email: "person@example.com",
         name: "Person",
         picture: "https://example.com/avatar.png"
@@ -136,7 +146,7 @@ describe("Clerk server auth", () => {
       const first = await appUserFromConnectionParams(dependencies, { token: "first" });
       expect(first).toBeDefined();
 
-      clerkMocks.verifyToken.mockResolvedValue({ sub: "user_profile" });
+      clerkMocks.verifyToken.mockResolvedValue({ sid: "sess_test", sub: "user_profile" });
       const repeated = await appUserFromHttpRequest(dependencies, requestWithAuthorization("Bearer next"));
       expect(repeated).toEqual(first);
 

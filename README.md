@@ -39,6 +39,53 @@ Fill `.env.local` with Clerk test or development keys, `ICPC_TRAINER_CREDENTIAL_
 
 `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_PUBLISHABLE_KEY` are both accepted for the public Clerk key; the value is intentionally available to the Vite frontend. `CLERK_SECRET_KEY` is a backend secret and is also required by the Playwright setup so it can create or reuse the e2e test user through Clerk's Backend API.
 
+## Review practice code with an agent
+
+Use the [ICPC review skill](.agents/skills/icpc-review/SKILL.md) to compare drafts, trace a bug and check your synced judge history. Both servers support [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) and clients that still open with `initialize`. You can use either server independently.
+
+### Connect to Trainer
+
+Open **Judges → Show MCP connection**. Copy the URL into your MCP client's Streamable HTTP settings. Follow the browser sign-in and approve `practice_read` for a client you trust. Let the client manage its OAuth tokens. Never paste tokens or judge credentials into chat.
+
+The hosted `judge_attempts` tool queries your current Trainer profiles each time. It returns handles, problem IDs and titles, verdicts and timestamps. Use `judge`, `profile` and `problem` to narrow the results, then follow `nextOffset` for more. Offsets must be multiples of 50. Results are ordered newest first, with up to 50 per page and 10,000 per filter. If `truncated` is true, narrow the filters. Results reflect the last judge sync. Pending attempts, undated summaries, friends, journal entries and credentials are excluded. This tool cannot submit solutions or trigger sync.
+
+### Add local code and editor history
+
+After `pnpm install`, run `pnpm --filter @icpc-trainer/review build`. Add the `.agents/skills/icpc-review` directory to your agent's skills if it cannot discover this checkout. Configure the local stdio server with a dedicated solutions directory. To compare VS Code saves, include the optional `--history` path. Pass the practice folder as opened in VS Code, including any symlink in its path. The server matches that path and the resolved root. Moved files and discarded saves may be missing. Check the warnings from `list_solutions` for unreadable folders.
+
+Example configuration for a client that accepts `mcpServers`. Replace the URL and absolute paths with your own.
+
+```json
+{
+  "mcpServers": {
+    "icpc-trainer": {
+      "type": "http",
+      "url": "https://api.example.com/mcp"
+    },
+    "icpc-review": {
+      "command": "node",
+      "args": [
+        "/path/to/icpc-trainer/packages/review/dist/index.js",
+        "--practice", "/path/to/Practice",
+        "--history", "/path/to/Code/User/History"
+      ]
+    }
+  }
+}
+```
+
+Try “Use $icpc-review to compare my latest saves for Pairs.cpp and show me the smallest input that exposes the bug.” A local review works without a submission or Trainer account.
+
+The local server reads C, C++, Go, Java, Kotlin, Python and Rust files up to 128 KiB. It skips symlinks, hidden source paths and `node_modules`. It reads up to five tests from each of up to three matching Competitive Programming Helper files (128 KiB each). It never runs solutions or uploads files to Trainer. Your MCP client may send tool results to its model provider. Choose a local model for fully offline analysis.
+
+### Enable the hosted server
+
+The API serves the endpoint only when `ICPC_TRAINER_MCP_URL` and the Clerk secret and publishable keys are configured. Set the URL to the canonical public HTTPS API origin followed by `/mcp`. Local development can use `http://127.0.0.1:3774/mcp` with `pnpm dev`. Route `/mcp` and `/.well-known/oauth-protected-resource/mcp` to the API. Keep the public URL stable because it is the required token audience.
+
+In [Clerk OAuth settings](https://clerk.com/docs/guides/ai/mcp/build-mcp-server), enable **Include Audience**. Create a custom scope named `practice_read` for reading synced submissions. Allow that scope for the intended OAuth applications. For clients that register themselves, enable the appropriate Clerk client registration method and include the scope in **Allowed scopes for dynamic clients**. Require user consent. The client must support OAuth with PKCE and send the exact MCP URL as the resource. To disconnect, remove the connection in the client and revoke its grant in Clerk. An issued JWT may remain valid until expiry.
+
+The API accepts only OAuth access tokens for this resource and scope. Browser requests with an Origin must come from the API origin or a trusted origin in `CLERK_ALLOWED_ORIGINS`. Each API process allows 30 requests per signed-in user and 240 per immediate network peer in a rolling minute. A 429 response includes `Retry-After` in seconds. Request bodies are capped at 16 KiB and batches are rejected. Forwarded IP headers are ignored. Reverse proxies share the peer budget. For multiple replicas or shared ingress, enforce a deployment-wide limit at the gateway as well.
+
 ## Commands
 
 ```bash

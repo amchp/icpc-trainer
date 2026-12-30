@@ -14,6 +14,10 @@ type TrpcInstance = ReturnType<typeof initTRPC.context<ApiContext>>["create"] ex
 
 export const createAccountRouter = (t: TrpcInstance) =>
   t.router({
+    reviewUrl: t.procedure.query(({ ctx }) => {
+      requireAppUser(ctx.appUser);
+      return ctx.reviewUrl ?? null;
+    }),
     dataStatus: t.procedure.query(({ ctx }) => getAccountDataStatus(ctx.database, requireAppUser(ctx.appUser).id)),
     locale: t.procedure.query(async ({ ctx }): Promise<{ locale: AppLocale | null }> => {
       const appUser = requireAppUser(ctx.appUser);

@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Loader2, Plus, X } from "lucide-react";
+import { Copy, Loader2, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,6 +21,29 @@ export function AccountPage(): React.JSX.Element {
   const toaster = useToaster();
   const [clearing, setClearing] = useState<JudgeProvider | "all" | null>(null);
   const missingJudges = judgeConfigs.filter((judge) => !credentialStatus[judge.id].saved);
+
+  const [reviewUrl, setReviewUrl] = useState<string | null>();
+  const [connecting, setConnecting] = useState(false);
+
+  const showConnection = async () => {
+    setConnecting(true);
+    try {
+      setReviewUrl(await trpc.account.reviewUrl.query());
+    } catch (error) {
+      toaster.error({ title: t("reviewError"), description: localizedErrorMessage(error) });
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const copyUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toaster.success({ title: t("reviewCopied") });
+    } catch {
+      toaster.error({ title: t("reviewCopyError") });
+    }
+  };
 
   const clearJudge = async (judge: JudgeProvider): Promise<void> => {
     setClearing(judge);
@@ -114,6 +137,31 @@ export function AccountPage(): React.JSX.Element {
             })}
           </div>
         </div>
+      </section>
+      <section className="flex flex-col items-start gap-4 border-t border-zinc-800 py-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="max-w-xl">
+          <h2 className="text-sm font-semibold text-zinc-100">{t("reviewTitle")}</h2>
+          <p className="mt-1 text-sm text-zinc-400">{t("reviewDescription")}</p>
+        </div>
+        {reviewUrl === undefined ? (
+          <Button type="button" variant="secondary" disabled={connecting} onClick={() => void showConnection()}>
+            {connecting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            {t("reviewConnect")}
+          </Button>
+        ) : reviewUrl === null ? (
+          <p role="status" className="text-sm text-zinc-400">{t("reviewDisabled")}</p>
+        ) : (
+          <div className="min-w-0 space-y-2 text-sm">
+            <p className="text-zinc-300">{t("reviewInstructions")}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="select-all break-all text-emerald-300">{reviewUrl}</code>
+              <Button type="button" variant="secondary" onClick={() => void copyUrl(reviewUrl)}>
+                <Copy className="size-4" aria-hidden="true" />
+                {t("reviewCopy")}
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
     </main>
   );
