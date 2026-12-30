@@ -123,10 +123,11 @@ describe("AppHeader", () => {
     const practice = screen.getByRole("menu", { name: "Practice" });
     expect(within(practice).getAllByRole("menuitem").map((item) => item.getAttribute("href"))).toEqual([
       "/find-problems",
-      "/contests"
+      "/contests",
+      "/revisit"
     ]);
     expect(within(practice).queryByText(/waiting/)).not.toBeInTheDocument();
-    expect(within(practice).getByRole("menuitem", { name: /Problems/ })).toHaveAttribute("aria-current", "page");
+    expect(within(practice).getByRole("menuitem", { current: "page" })).toHaveAttribute("href", "/find-problems");
 
     fireEvent.click(within(nav).getByRole("button", { name: "Learn" }));
     expect(screen.queryByRole("menu", { name: "Practice" })).not.toBeInTheDocument();

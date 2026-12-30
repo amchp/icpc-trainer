@@ -15,11 +15,13 @@ import type { CompleteSnapshot } from "./problemSnapshot.js";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { invalidateAfterJudgeSync, queryKeys } from "./queryKeys.js";
 import { defaultProblemFilters } from "./trainingFilters.js";
+import { RevisitPage } from "./RevisitPage.js";
 import { ProblemsPage } from "./ProblemsPage.js";
 import { HomePage } from "./HomePage.js";
 import { TrainingContestsPage } from "./TrainingContestsPage.js";
 
 const api = vi.hoisted(() => ({
+  revisits: vi.fn(), recordRevisit: vi.fn(),
   journal: vi.fn(),
   readEntry: vi.fn(),
   saveEntry: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock("./trpc.js", () => ({
   trpc: {
     privateProblems: { list: { query: api.privateList }, add: { mutate: api.add }, edit: { mutate: api.edit } },
     problemJournal: {
+      revisits: { query: api.revisits }, recordRevisit: { mutate: api.recordRevisit },
       index: { query: api.journal }, read: { query: api.readEntry },
       save: { mutate: api.saveEntry }, firstSolves: { query: api.firstSolves }
     },
@@ -687,4 +690,39 @@ it("reviews missing entries in filtered table order, keeping skipped solves for 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(logged).toEqual([52, 51, 50]);
   expect(button("Add journal entry for A. Shared problem")).toBeInTheDocument();
+});
+
+it("ranks hard journal solves using the practice estimate and keeps notes hidden until requested", async () => {
+  const now = Date.now();
+  const problems = [1000, 1200, 1300, 1600, 1900].map((rating, i) =>
+    [i, 1, `${i}A`, `Rated ${rating}`, problem.problemLink, []]);
+  api.snapshot.mockResolvedValue({
+    ...snapshot, catalog: { ...snapshot.catalog, problems },
+    statistics: [1000, 1200, 1300, 1600, 1900].map(rating => [rating, 50]),
+    personal: { ...snapshot.personal, attempted: "Hw==", solved: "Hw==", friendCounts: [0, 0, 0, 0, 0],
+      practice: { runs: [], participants: {}, solves: {} } }
+  });
+  const entries = [2, 3, 4].map(id => ({ id, solvedAt: now - 90 * 86400000, editorial: true, recurring: false, state: null }));
+  api.revisits.mockResolvedValueOnce(entries).mockResolvedValue(entries.map(entry => entry.id === 3
+    ? { ...entry, state: { at: now, reviews: ["hint"] } } : entry));
+  api.recordRevisit.mockResolvedValue({ at: now, reviews: ["hint"] });
+  api.readEntry.mockResolvedValue({ note: "Check the last edge." });
+  mount(<RevisitPage />);
+  const score = await screen.findByRole("button", { name: /Explain revisit score 95 for A. Rated 1600/ });
+  expect(screen.queryByText("A. Rated 1300")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("Rated 1600");
+  fireEvent.click(screen.getByRole("button", { name: /Score, sorted descending/ }));
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("Rated 1900");
+  fireEvent.click(score);
+  expect(screen.getByText(/95 \/ 100/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Review from memory" }));
+  expect(screen.getByRole("link", { name: "Open statement" })).toHaveAttribute("href", problem.problemLink);
+  expect(api.readEntry).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Reveal journal note" }));
+  await screen.findByText("Check the last edge.");
+  fireEvent.click(screen.getByRole("button", { name: "With a hint" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save review" }));
+  await screen.findByRole("button", { name: "Undo" });
+  expect(api.recordRevisit).toHaveBeenCalledWith({ problemId: 3, expectedAt: null, action: "hint" });
+  expect(screen.getAllByText("Ready")).toHaveLength(1);
 });

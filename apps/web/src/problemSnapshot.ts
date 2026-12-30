@@ -86,7 +86,7 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
       : contestOrder.get(a.id)! - contestOrder.get(b.id)! || a.rating - b.rating) ||
     compare(a.problemJudgeId, b.problemJudgeId) || a.id - b.id);
   const byKey = new Map(rows.map(row => [problemKey(row), row]));
-  return { rows, byKey };
+  return { rows, byKey, level };
 }
 
 export function applyReviews(index: ReturnType<typeof indexProblems>, manual: Record<number, UpsolvingManualProblemStatus>) {

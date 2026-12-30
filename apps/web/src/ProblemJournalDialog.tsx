@@ -46,7 +46,7 @@ export default function ProblemJournalDialog({ problems, onClose }: Props) {
     mutationFn: (value: JournalEntry | null) =>
       trpc.problemJournal.save.mutate({ problemId: problem.id, entry: value }),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.journal, exact: true });
+      void client.invalidateQueries({ queryKey: queryKeys.journal });
       advance();
     },
     gcTime: 0

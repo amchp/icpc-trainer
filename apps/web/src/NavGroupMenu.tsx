@@ -6,6 +6,7 @@ import {
   Compass,
   Crosshair,
   History,
+  Repeat2,
   Sparkles,
   Trophy,
   UserPlus,
@@ -21,6 +22,7 @@ import { cn } from "./lib.js";
 
 export const navIcons: Record<string, LucideIcon> = {
   [appPaths.findProblems]: Crosshair,
+  [appPaths.revisits]: Repeat2,
   [appPaths.upsolving]: History,
   [appPaths.contestFinder]: Compass,
   [appPaths.contests]: CalendarClock,

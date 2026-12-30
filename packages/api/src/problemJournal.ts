@@ -1,5 +1,7 @@
 import { type DatabaseService, schema } from "@icpc-trainer/db";
-import { JOURNAL_REASONS, SUBMISSION_STATUSES, USER_TYPES } from "@icpc-trainer/shared";
+import {
+  JOURNAL_MISTAKES, JOURNAL_REASONS, REVISIT_OUTCOMES, SUBMISSION_STATUSES, USER_TYPES, revisitDue
+} from "@icpc-trainer/shared";
 import { TRPCError, type initTRPC } from "@trpc/server";
 import { and, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -43,6 +45,25 @@ const completedProblem = (database: DatabaseService, owner: number) => or(
   )
 );
 
+// Count each mistake at most once per dated solve, regardless of the number of acceptances.
+async function revisitCandidates(database: DatabaseService, owner: number) {
+  const rows = await database.db.select({
+    id: journal.problemId, reasons: journal.reasons, state: journal.revisit,
+    solvedAt: sql<number>`min(${submissions.submittedAt})`
+  }).from(journal)
+    .innerJoin(problems, eq(problems.id, journal.problemId))
+    .innerJoin(submissions, eq(submissions.problemId, journal.problemId))
+    .where(and(eq(journal.appUserId, owner), isNull(problems.appUserId),
+      accessibleProblem(database, owner), profileAcceptances(database, owner)))
+    .groupBy(journal.problemId);
+  const repeated = JOURNAL_MISTAKES.filter(reason => rows.filter(row => row.reasons.includes(reason)).length > 1);
+  return rows.flatMap(({ reasons, ...row }) => {
+    const editorial = reasons.includes("editorial");
+    const recurring = repeated.some(reason => reasons.includes(reason));
+    return editorial || recurring ? [{ ...row, editorial, recurring }] : [];
+  });
+}
+
 export const createProblemJournalRouter = (t: TrpcInstance) => t.router({
   // Leave note content out of the table query and the shared problem catalog.
   index: t.procedure.query(async ({ ctx }) => {
@@ -77,6 +98,38 @@ export const createProblemJournalRouter = (t: TrpcInstance) => t.router({
     const values = { ...input.entry, updatedAt: new Date() };
     await db.insert(journal).values({ appUserId, problemId: problem.id, createdAt: values.updatedAt, ...values })
       .onConflictDoUpdate({ target: [journal.appUserId, journal.problemId], set: values }).run();
+  }),
+  revisits: t.procedure.query(({ ctx }) => revisitCandidates(ctx.database, requireAppUser(ctx.appUser).id)),
+  recordRevisit: t.procedure.input(z.object({
+    problemId, expectedAt: z.number().int().nullable(), action: z.enum([...REVISIT_OUTCOMES, "defer", "undo"])
+  })).mutation(async ({ ctx, input }) => {
+    const owner = requireAppUser(ctx.appUser).id;
+    const row = (await revisitCandidates(ctx.database, owner)).find(item => item.id === input.problemId);
+    if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+    const { state } = row;
+    const conflict = new TRPCError({ code: "CONFLICT", message: "Review is no longer available." });
+    if ((state?.at ?? null) !== input.expectedAt) throw conflict;
+
+    let next: typeof state;
+    if (input.action === "undo") {
+      if (state?.previous === undefined) throw conflict;
+      next = state.previous;
+    } else {
+      const at = Date.now();
+      const due = revisitDue(row.solvedAt, state);
+      if (due === null || at < due) throw conflict;
+      const reviews = state?.reviews ?? [];
+      next = {
+        at, reviews: input.action === "defer" ? reviews : [...reviews, input.action],
+        previous: state ? { at: state.at, reviews } : null
+      };
+    }
+    // Compare and set so two open tabs cannot both count the same discussion.
+    const changed = await ctx.database.db.update(journal).set({ revisit: next })
+      .where(and(ownerKey(owner, input.problemId), state ? eq(journal.revisit, state) : isNull(journal.revisit)))
+      .returning({ id: journal.problemId }).get();
+    if (!changed) throw conflict;
+    return next;
   }),
   firstSolves: t.procedure.query(async ({ ctx }) => {
     const owner = requireAppUser(ctx.appUser).id;

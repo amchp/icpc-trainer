@@ -72,5 +72,5 @@ export function useProblemSnapshot() {
     },
     onError: error => toaster.error({ title: t("saveStatusError"), description: localizedErrorMessage(error) })
   });
-  return { query, rows, mutation, catalog: catalog.data, upsolving: upsolving.data };
+  return { query, rows, level: index?.level, mutation, catalog: catalog.data, upsolving: upsolving.data };
 }
