@@ -57,6 +57,8 @@ pnpm test:e2e
 
 `pnpm catalog:sync` refreshes the shared Contest Finder catalog for all judges and imports regular Codeforces contest/problem rows. Run it from cron or your scheduler once per day so user-triggered friend submission syncs only update friend participation. Schedulers can also call `POST /internal/tasks/catalog-sync` with `Authorization: Bearer $TASK_TOKEN`.
 
+For local historical re-syncs and offline rating comparisons, see [Contest standings replay](docs/standings-replay.md).
+
 The daily QOJ import uses [QOJ’s contest list](https://qoj.ac/contests). Users can opt in to shared catalog imports when connecting QOJ. The job tries up to five opted-in sessions, newest first, and stops at the first successful import. With no eligible sessions it makes one anonymous request. A browser challenge, rate limit, or outage stops the import and preserves the previous catalog.
 
 Personal syncs use only the current user's QOJ session. When QOJ explicitly rejects a saved login during a sync or catalog import, the app erases that session, disconnects QOJ, and asks its owner to reconnect with fresh cookies. Profiles and training history are preserved. Reconnecting requires a new opt-in for shared imports.

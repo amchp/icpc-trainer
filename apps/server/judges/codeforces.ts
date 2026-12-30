@@ -276,7 +276,7 @@ const requestCodeforcesApi = async <T>(url: string): Promise<T> => {
   }
 };
 
-const requestCodeforcesWithAuth = <T>(
+export const requestCodeforcesWithAuth = <T>(
   method: string,
   params: Record<string, CodeforcesRequestParam> | undefined,
   auth: Required<CodeforcesAuth>
@@ -286,7 +286,7 @@ const requestCodeforcesWithAuth = <T>(
     catch: toCodeforcesApiError
   });
 
-const requestCodeforcesPublic = <T>(
+export const requestCodeforcesPublic = <T>(
   method: string,
   params: Record<string, CodeforcesRequestParam> = {}
 ): Effect.Effect<T, CodeforcesApiError> =>
