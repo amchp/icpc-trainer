@@ -30,7 +30,7 @@ export const training = {
     reasons: {
       smooth: "Sin dificultad", missedCase: "Caso omitido", misread: "Leí mal", approach: "Enfoque incorrecto",
       editorial: "Leí el editorial",
-      bug: "Error de código", time: "Faltó tiempo", handoff: "Cambio de turno"
+      bug: "Error de código", time: "Faltó tiempo"
     }
   },
   problemsTitle: "Problemas",

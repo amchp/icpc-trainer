@@ -613,12 +613,11 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   expect(screen.queryByRole("option")).not.toBeInTheDocument();
   fireEvent.keyDown(tags, { key: "Enter" });
   fireEvent.blur(tags);
-  fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Coding bug" }));
   fireEvent.click(screen.getByRole("button", { name: "Solo" }));
   expect(screen.getByRole("checkbox", { name: "Coding bug" })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Team" }));
-  expect(screen.getByRole("checkbox", { name: "Handoff" })).not.toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: "Handoff" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Smooth solve" }));
   expect(screen.getByRole("checkbox", { name: "Coding bug" })).not.toBeChecked();
   fireEvent.click(screen.getByText("Add a note (optional)"));
@@ -627,7 +626,6 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   fireEvent.change(note, { target: { value: "Read the sample twice." } });
   fireEvent.click(screen.getByRole("checkbox", { name: "Read the editorial" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Misread" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
   api.saveEntry.mockRejectedValueOnce(new Error("temporary")).mockResolvedValueOnce(undefined);
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText(/Couldn’t save changes/)).toBeInTheDocument();
@@ -635,7 +633,7 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   await screen.findByRole("button", { name: "Edit journal entry for A. Shared problem" });
   expect(api.saveEntry).toHaveBeenCalledWith({
     problemId: 7,
-    entry: { context: "team", reasons: ["editorial", "misread", "handoff"], tags: ["dp"], note: "Read the sample twice." }
+    entry: { context: "team", reasons: ["editorial", "misread"], tags: ["dp"], note: "Read the sample twice." }
   });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");

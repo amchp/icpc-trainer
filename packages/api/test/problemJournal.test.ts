@@ -1,12 +1,13 @@
 import { DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES } from "@icpc-trainer/shared";
+import { sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { appRouter, type JournalEntry } from "../src/index.js";
 import { attachJudgeUser, createTestAppUser } from "./testAppUser.js";
 
 const entry: JournalEntry = {
-  context: "team", reasons: ["handoff", "bug", "editorial"], note: "We switched too soon.",
+  context: "team", reasons: ["bug", "editorial"], note: "We missed an index.",
   tags: ["graphs"]
 };
 
@@ -43,8 +44,7 @@ it("isolates journal entries even on a shared profile and counts only the first 
       expect(await a.firstSolves()).toEqual({ [id]: timestamp.getTime() + 1000 });
       await expect(appRouter.createCaller({ database, judges }).problemJournal.index()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
       await expect(a.save({ problemId: hidden.id, entry })).rejects.toMatchObject({ code: "NOT_FOUND" });
-      await expect(a.save({ problemId: id, entry: { ...entry, context: "solo" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-      for (const reasons of [[], ["misread", "misread"], ["smooth", "bug"], ["smooth", "editorial"], ["unsure"]] as JournalEntry["reasons"][]) {
+      for (const reasons of [[], ["misread", "misread"], ["smooth", "bug"], ["smooth", "editorial"], ["unsure"], ["handoff"]] as JournalEntry["reasons"][]) {
         await expect(a.save({ problemId: id, entry: { ...entry, reasons } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       }
       for (const tag of ["custom", "hidden"]) {
@@ -55,7 +55,8 @@ it("isolates journal entries even on a shared profile and counts only the first 
       expect(await b.read(id)).toBeNull();
       await b.save({ problemId: id, entry: null });
       expect(await a.read(id)).toEqual(entry);
-      await db.update(schema.problemJournal).set({ tags: ["legacy"] });
+      await db.update(schema.problemJournal).set({ tags: ["legacy"], reasons: sql`'["handoff"]'` });
+      expect(await a.read(id)).toEqual({ ...entry, reasons: [], tags: ["legacy"] });
       const retained = { ...entry, reasons: ["editorial"], tags: ["legacy"] } satisfies JournalEntry;
       await a.save({ problemId: id, entry: retained });
       expect(await a.read(id)).toEqual(retained);

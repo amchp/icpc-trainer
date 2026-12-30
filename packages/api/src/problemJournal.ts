@@ -20,7 +20,7 @@ const entry = z.object({
   context: z.enum(["solo", "team"]),
   tags: selectedTags,
   note: z.string().trim().max(280)
-}).refine(value => !value.reasons.includes("handoff") || value.context === "team");
+});
 
 export type JournalEntry = z.output<typeof entry>;
 
@@ -59,7 +59,8 @@ export const createProblemJournalRouter = (t: TrpcInstance) => t.router({
       note: journal.note
     }).from(journal).innerJoin(problems, eq(problems.id, journal.problemId))
       .where(and(ownerKey(owner, input), completedProblem(ctx.database, owner))).get();
-    return row ?? null;
+    // Keep notes and tags editable when an older entry only had a retired choice.
+    return row ? { ...row, reasons: row.reasons.filter(reason => JOURNAL_REASONS.includes(reason)) } : null;
   }),
   save: t.procedure.input(z.object({ problemId, entry: entry.nullable() })).mutation(async ({ ctx, input }) => {
     const appUserId = requireAppUser(ctx.appUser).id;
