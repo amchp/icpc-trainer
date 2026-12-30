@@ -64,6 +64,8 @@ Use the [ICPC review skill](.agents/skills/icpc-review/SKILL.md) with the read-o
 }
 ```
 
+**Authentication and protocol.** Sign in to Trainer with Clerk to download a snapshot. The app checks your session and selects submissions from your profiles. The downloaded file remains readable after sign-out. Delete it when you finish reviewing. The agent launches the server locally and communicates over stdio using [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning). Older clients can still open with `initialize`. The server needs no login, session token or database credentials. Only connect clients you trust with the selected files.
+
 Try “Use $icpc-review to compare my latest saves for Pairs.cpp and show me the smallest input that exposes the bug.” For a broader review, ask for recurring mistakes across distinct problems, including local drafts.
 
 The server reads C, C++, Go, Java, Kotlin, Python and Rust files up to 128 KiB. It skips symlinks, hidden source paths and `node_modules`. It reads up to five tests from each of up to three matching CPH files (128 KiB each). It never runs solutions, uploads files or listens on a network port. Your MCP client may send tool results to its model provider. Choose a local model for fully offline analysis.

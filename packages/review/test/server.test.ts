@@ -2,10 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterAll, afterEach, expect, it } from "vitest";
-import { reviewServer } from "../src/server.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { afterAll, afterEach, expect, it, onTestFinished } from "vitest";
+import { serveReview } from "../src/server.js";
 
 const temp = mkdtempSync(join(tmpdir(), "icpc-review-"));
 const root = join(temp, "practice");
@@ -13,11 +12,18 @@ const history = join(temp, "history");
 const trainer = join(temp, "review.json");
 const file = "A pairs.cpp";
 
-async function connect(withTrainer = false) {
-  const client = new Client({ name: "test", version: "1" });
+async function connect({ withTrainer = false, legacy = false } = {}) {
+  const client = new Client({ name: "test", version: "1" }, {
+    versionNegotiation: { mode: legacy ? "legacy" : { pin: "2026-07-28" } }
+  });
   const [agent, server] = InMemoryTransport.createLinkedPair();
-  await reviewServer(root, history, withTrainer ? trainer : undefined).connect(server);
+  const handle = serveReview({ practice: root, history, trainer: withTrainer ? trainer : undefined }, { transport: server });
+  onTestFinished(async () => {
+    await client.close();
+    await handle.close();
+  });
   await client.connect(agent);
+  expect(client.getNegotiatedProtocolVersion()).toBe(legacy ? "2025-11-25" : "2026-07-28");
   return async (name: string, args = {}) => {
     const reply = await client.callTool({ name, arguments: args });
     if (reply.isError) return "error";
@@ -39,6 +45,13 @@ afterEach(() => {
   for (const path of [root, history, trainer]) rmSync(path, { recursive: true, force: true });
 });
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
+
+it("serves clients that still open with initialize", async () => {
+  mkdirSync(root, { recursive: true });
+  mkdirSync(history);
+  const call = await connect({ legacy: true });
+  expect((await call("list_solutions")).items).toEqual([]);
+});
 
 it("compares real edits before any submission and keeps current-only drafts visible", async () => {
   mkdirSync(root, { recursive: true });
@@ -93,7 +106,7 @@ it("keeps identical judge IDs separate and reports incomplete snapshots", async 
   writeFileSync(join(root, ".cph", "." + file + "_" + "b".repeat(32) + ".prob"), JSON.stringify({
     tests, url: "https://codeforces.com/problemset/problem/21/B2"
   }));
-  const call = await connect(true);
+  const call = await connect({ withTrainer: true });
   const local = await call("local_examples", { file });
   expect(local).toEqual(expect.arrayContaining([
     { match: { judge: "qoj", problem: "21" }, tests },

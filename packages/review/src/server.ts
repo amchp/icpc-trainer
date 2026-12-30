@@ -1,4 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { serveStdio, type ServeStdioOptions } from "@modelcontextprotocol/server/stdio";
 import { createTwoFilesPatch } from "diff";
 import { z } from "zod";
 import { examples } from "./examples.js";
@@ -33,7 +34,14 @@ function result(read: () => unknown) {
   }
 }
 
-export function reviewServer(directory: string, history?: string, trainer?: string) {
+export function serveReview(
+  paths: { practice: string; history?: string; trainer?: string },
+  options?: ServeStdioOptions
+) {
+  return serveStdio(() => reviewServer(paths.practice, paths.history, paths.trainer), options);
+}
+
+function reviewServer(directory: string, history?: string, trainer?: string) {
   const server = new McpServer({ name: "icpc-review", version: "1.0.0" });
   let solutions = indexPractice(directory, history);
   function find(name: string) {
