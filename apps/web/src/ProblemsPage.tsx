@@ -10,7 +10,9 @@ import { Card, Skeleton } from "./components/ui.js";
 import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { ConnectJudgePrompt } from "./ConnectJudgePrompt.js";
 import { AddProblem, usePrivateProblems } from "./PrivateProblems.js";
-import { PrivateTagOptions } from "./PrivateTagPicker.js";
+import { PrivateTagOptions } from "./PrivateTagField.js";
+import { applyTeam } from "./problemTeam.js";
+import { useProblemTeam } from "./ProblemTeamFilter.js";
 import { ProblemsTable } from "./ProblemsTable.js";
 import { useProblemSnapshot } from "./useProblemSnapshot.js";
 import { TrainingQueryNotice } from "./TrainingQueryNotice.js";
@@ -33,6 +35,8 @@ export function ProblemsPage({
   const judgeError = [lc.catalog, lc.progress, lc.imports, lc.reviews].find(source => source.isError);
   const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const { query, rows, catalog, upsolving, mutation } = useProblemSnapshot();
+  const team = useProblemTeam();
+  const visibleRows = useMemo(() => rows && team.combined ? applyTeam(rows, team.combined) : rows, [rows, team.combined]);
   const showCompleted = filters?.statusFilters.includes("solved") ?? false;
   const journal = useQuery({
     queryKey: queryKeys.journal,
@@ -45,7 +49,7 @@ export function ProblemsPage({
   const dates = useQuery({
     queryKey: queryKeys.firstSolves,
     queryFn: ({ signal }) => trpc.problemJournal.firstSolves.query(undefined, { signal }),
-    enabled: showCompleted,
+    enabled: showCompleted && !team.combined,
     staleTime: trainingStaleTime,
     retry: false
   });
@@ -77,6 +81,7 @@ export function ProblemsPage({
           <ConnectJudgePrompt feature="upsolving" className="mb-4" />
         ) : null}
         <TrainingQueryNotice query={{ ...query, isPartial: !rows }} label={t("problemsTitle")} />
+        {team.combined && team.query.isError && <TrainingQueryNotice query={{ ...team.query, isPartial: false }} label={t("team.label")} />}
         {showCompleted && <TrainingQueryNotice query={{ ...journal, isPartial: false }} label={t("journal.title")} />}
         {dates.isEnabled && <TrainingQueryNotice query={{ ...dates, isPartial: false }} label={t("journal.date")} />}
         {!rows && !catalog && !upsolving && query.isLoading ? (
@@ -85,13 +90,14 @@ export function ProblemsPage({
           </Card>
         ) : (
           <ProblemsTable
+            team={team}
             headerActions={headerActions}
             journal={showCompleted ? journal.data : undefined}
-            firstSolves={dates.data}
+            firstSolves={team.combined?.firstSolves ?? dates.data}
             privateRows={personal.rows}
             leetcode={lc.rows}
             onLeetcodeStatusChange={lc.reviews.data && lc.imports.data && lc.progress.isSuccess ? lc.mutation.mutate : undefined}
-            snapshotRows={rows}
+            snapshotRows={visibleRows}
             catalog={catalog}
             upsolving={upsolving?.rows ?? []}
             filters={filters}

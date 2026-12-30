@@ -21,6 +21,7 @@ export const problemKey = (
 export type SearchableUpsolvingProblemRow = UpsolvingProblemRow & {
   readonly displayProblemName: string;
   readonly searchText: string;
+  readonly statusLocked?: boolean;
 };
 
 export const tableGridTemplateColumns =
@@ -185,7 +186,7 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
     header: t("columns.actions"),
     cell: ({ row }) => {
       if (row.original.status === "solved" && journalAction) return journalAction(row.original);
-      return onStatusChange ? (
+      return onStatusChange && !row.original.statusLocked ? (
         <UpsolvingProblemActions problem={row.original} saving={saving} onChange={onStatusChange} />
       ) : null;
     }

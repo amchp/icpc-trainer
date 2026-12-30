@@ -17,6 +17,7 @@ export const queryKeys = {
   leetcodeImports: ["findProblems", "leetcodeImports"] as const,
   leetcodeProgress: ["findProblems", "leetcodeProgress"] as const,
   leetcodeCatalog: ["findProblems", "leetcode"] as const,
+  problemTeam: ["findProblems", "team"] as const,
   problemSnapshot: ["findProblems", "snapshot"] as const,
   findProblemsOverview: ["findProblems", "overview"] as const,
   friendsRoster: ["friends", "roster"] as const,
@@ -62,7 +63,7 @@ const invalidate = (queryClient: QueryClient, queryKeysToInvalidate: readonly Qu
     // A prefetch can otherwise commit pre-sync data after invalidation.
     if (
       queryKey === queryKeys.firstSolves || queryKey === queryKeys.journal ||
-      queryKey === queryKeys.problemSnapshot || queryKey === queryKeys.findProblemsOverview ||
+      queryKey === queryKeys.problemTeam || queryKey === queryKeys.problemSnapshot || queryKey === queryKeys.findProblemsOverview ||
       queryKey === queryKeys.upsolvingOverview
     ) {
       void queryClient.cancelQueries({ queryKey });
@@ -80,6 +81,7 @@ export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
     queryKeys.firstSolves,
     queryKeys.journal,
     queryKeys.problemSnapshot,
+    queryKeys.problemTeam,
     queryKeys.leaderboardRoot,
     queryKeys.profilesRoster,
     queryKeys.upsolvingContests,
@@ -107,6 +109,7 @@ export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): v
     queryKeys.firstSolves,
     queryKeys.journal,
     queryKeys.problemSnapshot,
+    queryKeys.problemTeam,
     queryKeys.leaderboardRoot,
     queryKeys.upsolvingContests,
     queryKeys.upsolvingOverview

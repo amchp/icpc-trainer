@@ -1,4 +1,9 @@
 export const training = {
+  team: {
+    label: "Team", choose: "Filter by team member",
+    hint: "Only submissions from checked profiles count toward problem status.",
+    selectAll: "Select all", done: "Done", empty: "Add a profile to filter submissions."
+  },
   practice: {
     label: "Score",
     explain: "Explain score {{score}} for {{problem}}",

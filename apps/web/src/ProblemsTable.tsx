@@ -13,7 +13,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { NotebookPen, Shuffle } from "lucide-react";
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
@@ -40,11 +40,12 @@ import {
   type ProblemFilters,
 } from "./trainingFilters.js";
 import ProblemJournalDialog, { type JournalProblem } from "./ProblemJournalDialog.js";
-import { PracticeScoreDialog } from "./PracticeScoreDialog.js";
+import { ProblemTeamFilter, type ProblemTeamState } from "./ProblemTeamFilter.js";
 import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
+const PracticeScoreDialog = lazy(() => import("./PracticeScoreDialog.js"));
 const newestFirst: SortingState = [{ id: "solvedAt", desc: true }];
 const byScore: SortingState = [{ id: "score", desc: true }];
 const byRating: SortingState = [{ id: "rating", desc: false }];
@@ -60,6 +61,7 @@ function journalProblem(row: CombinedProblemRow | PrivateProblem): JournalProble
 }
 
 export function ProblemsTable({
+  team,
   headerActions,
   journal,
   firstSolves,
@@ -75,6 +77,7 @@ export function ProblemsTable({
   onStatusChange,
   saving = false,
 }: {
+  readonly team?: ProblemTeamState;
   readonly headerActions?: HTMLDivElement | null;
   readonly journal?: ReadonlySet<number>;
   readonly firstSolves?: Record<number, number>;
@@ -286,6 +289,7 @@ export function ProblemsTable({
     setResetRevision((revision) => revision + 1);
     setSort(undefined);
     setJournalFilter("all");
+    team?.reset();
     setFilters(defaultProblemFilters);
   };
   return (
@@ -298,7 +302,11 @@ export function ProblemsTable({
         </Button>,
         headerActions
       )}
-      {selected && <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />}
+      {selected && (
+        <Suspense fallback={null}>
+          <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />
+        </Suspense>
+      )}
       <TableFilterBar
         searchQuery={filters.searchQuery}
         onSearchChange={(searchQuery) => patch({ searchQuery })}
@@ -310,6 +318,7 @@ export function ProblemsTable({
         onReset={resetFilters}
         actions={
           <>
+            {team && <ProblemTeamFilter team={team} />}
             {journal && <FilterField label={t("journal.title")} className="w-48">
               <FilterSelectMenu<JournalFilter> value={journalFilter}
                 triggerLabel={t("journal.filter")} menuLabel={t("journal.filter")}

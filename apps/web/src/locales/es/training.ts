@@ -1,4 +1,9 @@
 export const training = {
+  team: {
+    label: "Equipo", choose: "Filtrar por integrante del equipo",
+    hint: "Solo cuentan los envíos de los perfiles seleccionados para el estado de cada problema.",
+    selectAll: "Seleccionar todos", done: "Listo", empty: "Añade un perfil para filtrar los envíos."
+  },
   practice: {
     label: "Puntaje",
     explain: "Explicar el puntaje de {{score}} para {{problem}}",

@@ -5,7 +5,7 @@ import type { CombinedProblemRow } from "./combinedTrainingModel.js";
 import { Button } from "./components/ui.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 
-export function PracticeScoreDialog({ row, onClose }: {
+export default function PracticeScoreDialog({ row, onClose }: {
   readonly row: CombinedProblemRow;
   readonly onClose: () => void;
 }) {
