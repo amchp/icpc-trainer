@@ -6,7 +6,7 @@ import { appRouter, type JournalEntry } from "../src/index.js";
 import { attachJudgeUser, createTestAppUser } from "./testAppUser.js";
 
 const entry: JournalEntry = {
-  context: "team", reasons: ["handoff", "bug"], note: "We switched too soon.",
+  context: "team", reasons: ["handoff", "bug", "editorial"], note: "We switched too soon.",
   tags: ["graphs"]
 };
 
@@ -27,6 +27,7 @@ it("isolates journal entries even on a shared profile and counts only the first 
       const problem = { ...base, contestId: contest.id, name: "Pairs", judgeId: "1A", rating: 900, solves: 1, link: "#" };
       const { id } = await db.insert(schema.problems).values(problem).returning().get();
       const hidden = await db.insert(schema.problems).values({ ...problem, judge: JUDGES.Qoj }).returning().get();
+      await db.insert(schema.problemTags).values([{ problemId: id, tag: "graphs" }, { problemId: hidden.id, tag: "hidden" }]);
       const profile = await db.insert(schema.users).values({ ...base, username: "shared" }).returning().get();
       const friend = await db.insert(schema.users).values({ ...base, username: "friend" }).returning().get();
       for (const owner of [first, second]) await attachJudgeUser(database, owner.id, profile.id, USER_TYPES.Profile);
@@ -43,14 +44,22 @@ it("isolates journal entries even on a shared profile and counts only the first 
       await expect(appRouter.createCaller({ database, judges }).problemJournal.index()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
       await expect(a.save({ problemId: hidden.id, entry })).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(a.save({ problemId: id, entry: { ...entry, context: "solo" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-      for (const reasons of [[], ["misread", "misread"], ["smooth", "bug"], ["unsure"]] as JournalEntry["reasons"][]) {
+      for (const reasons of [[], ["misread", "misread"], ["smooth", "bug"], ["smooth", "editorial"], ["unsure"]] as JournalEntry["reasons"][]) {
         await expect(a.save({ problemId: id, entry: { ...entry, reasons } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      }
+      for (const tag of ["custom", "hidden"]) {
+        await expect(a.save({ problemId: id, entry: { ...entry, tags: ["graphs", tag] } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       }
       await a.save({ problemId: id, entry });
       expect(await b.index()).toEqual([]);
       expect(await b.read(id)).toBeNull();
       await b.save({ problemId: id, entry: null });
       expect(await a.read(id)).toEqual(entry);
+      await db.update(schema.problemJournal).set({ tags: ["legacy"] });
+      const retained = { ...entry, reasons: ["editorial"], tags: ["legacy"] } satisfies JournalEntry;
+      await a.save({ problemId: id, entry: retained });
+      expect(await a.read(id)).toEqual(retained);
+      await expect(b.save({ problemId: id, entry: retained })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       await a.save({ problemId: id, entry: { ...entry, reasons: ["smooth"] } });
       expect(await a.index()).toEqual([id]);
       expect((await a.read(id))?.reasons).toEqual(["smooth"]);

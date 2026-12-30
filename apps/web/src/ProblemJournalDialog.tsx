@@ -1,5 +1,5 @@
 import type { JournalEntry } from "@icpc-trainer/api";
-import { JOURNAL_MISTAKES, type JournalReason } from "@icpc-trainer/shared";
+import { JOURNAL_REASONS, type JournalReason } from "@icpc-trainer/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, UserRound, Users, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -146,7 +146,7 @@ function JournalForm({ dismiss, dismissLabel, saveLabel, initial, pending, faile
             {t("journal.solved")} <span className="text-xs font-normal text-zinc-400">{t("journal.multiple")}</span>
           </legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {JOURNAL_MISTAKES.filter(key => key !== "handoff" || context === "team").map(key => (
+            {JOURNAL_REASONS.filter(key => key !== "smooth" && (key !== "handoff" || context === "team")).map(key => (
               <label key={key} className={cn(choice(reasons.includes(key)),
                 "min-h-11 cursor-pointer touch-manipulation justify-start gap-2 has-focus-visible:ring-2 has-focus-visible:ring-blue-400")}>
                 <input type="checkbox" checked={reasons.includes(key)} onChange={() => toggleReason(key)}

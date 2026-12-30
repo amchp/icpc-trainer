@@ -421,7 +421,7 @@ it("requires a title and personal rating before saving and leaves the catalog ca
   };
   const link = "https://leetcode.com/problems/two-sum/description/";
   const details = { title: "Two Sum", rating: 1200, link, tags: ["binary search", "dp"], contestName: "Weekly Contest 10", contest: "https://leetcode.com/contest/weekly-contest-10/" };
-  api.snapshot.mockResolvedValue({ ...snapshot, catalog: { ...snapshot.catalog, tags: ["dp", "binary search", "hashing"] } });
+  api.snapshot.mockResolvedValue({ ...snapshot, catalog: { ...snapshot.catalog, tags: ["dp", "binary search", "hashing", "arrays"] } });
   api.catalog.mockResolvedValue(catalog);
   const row = { ...details, id: 52, completed: false, difficulty: null };
   api.add.mockResolvedValue(row);
@@ -527,7 +527,7 @@ it("requires a title and personal rating before saving and leaves the catalog ca
   fireEvent.click(screen.getByRole("button", { name: "Remove binary search" }));
   const editTags = screen.getByRole("combobox", { name: "My tags" });
   fireEvent.change(editTags, { target: { value: "arrays" } });
-  fireEvent.click(screen.getByRole("option", { name: "Add “arrays”" }));
+  fireEvent.click(screen.getByRole("option", { name: "arrays" }));
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByRole("button", { name: "Edit details" });
   expect(api.edit).toHaveBeenCalledWith({
@@ -610,6 +610,7 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   fireEvent.change(tags, { target: { value: "DP" } });
   fireEvent.click(screen.getByRole("option", { name: "dp" }));
   fireEvent.change(tags, { target: { value: "intervals" } });
+  expect(screen.queryByRole("option")).not.toBeInTheDocument();
   fireEvent.keyDown(tags, { key: "Enter" });
   fireEvent.blur(tags);
   fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
@@ -624,6 +625,7 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   const note = screen.getByRole("textbox", { name: "Add a note (optional)" });
   expect(note).toHaveValue("");
   fireEvent.change(note, { target: { value: "Read the sample twice." } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Read the editorial" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Misread" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Handoff" }));
   api.saveEntry.mockRejectedValueOnce(new Error("temporary")).mockResolvedValueOnce(undefined);
@@ -633,7 +635,7 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   await screen.findByRole("button", { name: "Edit journal entry for A. Shared problem" });
   expect(api.saveEntry).toHaveBeenCalledWith({
     problemId: 7,
-    entry: { context: "team", reasons: ["misread", "handoff"], tags: ["dp", "intervals"], note: "Read the sample twice." }
+    entry: { context: "team", reasons: ["editorial", "misread", "handoff"], tags: ["dp"], note: "Read the sample twice." }
   });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
