@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Loader2, Plus, X } from "lucide-react";
+import { Download, Loader2, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,6 +21,25 @@ export function AccountPage(): React.JSX.Element {
   const toaster = useToaster();
   const [clearing, setClearing] = useState<JudgeProvider | "all" | null>(null);
   const missingJudges = judgeConfigs.filter((judge) => !credentialStatus[judge.id].saved);
+
+  const [exporting, setExporting] = useState(false);
+
+  const downloadReview = async () => {
+    setExporting(true);
+    try {
+      const snapshot = await trpc.account.reviewSnapshot.query();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "icpc-review.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toaster.error({ title: t("reviewError"), description: localizedErrorMessage(error) });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const clearJudge = async (judge: JudgeProvider): Promise<void> => {
     setClearing(judge);
@@ -114,6 +133,16 @@ export function AccountPage(): React.JSX.Element {
             })}
           </div>
         </div>
+      </section>
+      <section className="flex flex-col items-start gap-4 border-t border-zinc-800 py-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="max-w-xl">
+          <h2 className="text-sm font-semibold text-zinc-100">{t("reviewTitle")}</h2>
+          <p className="mt-1 text-sm text-zinc-400">{t("reviewDescription")}</p>
+        </div>
+        <Button type="button" variant="secondary" disabled={exporting} onClick={() => void downloadReview()}>
+          {exporting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+          {t("reviewDownload")}
+        </Button>
       </section>
     </main>
   );

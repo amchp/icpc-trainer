@@ -12,6 +12,10 @@ export const judges = {
 
   title: "Jueces",
   subtitle: "Conecta o elimina cuentas de jueces",
+  reviewTitle: "Revisión local de código",
+  reviewDescription: "Descarga hasta 1000 envíos recientes con fecha y hora para tu agente de IA local. Incluye los nombres de usuario de tus perfiles, los identificadores y títulos de los problemas y los veredictos. Excluye credenciales, notas del diario y código fuente.",
+  reviewDownload: "Descargar JSON de revisión",
+  reviewError: "No se pudieron descargar los datos de revisión",
   connectTitle: "Conectar jueces",
   choose: "Elige un juez para conectarlo",
   saveCredentials: "Guarda credenciales para sincronizar {{judge}}",

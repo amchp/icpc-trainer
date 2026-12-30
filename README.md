@@ -39,6 +39,35 @@ Fill `.env.local` with Clerk test or development keys, `ICPC_TRAINER_CREDENTIAL_
 
 `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_PUBLISHABLE_KEY` are both accepted for the public Clerk key; the value is intentionally available to the Vite frontend. `CLERK_SECRET_KEY` is a backend secret and is also required by the Playwright setup so it can create or reuse the e2e test user through Clerk's Backend API.
 
+## Review practice code with a local agent
+
+Use the [ICPC review skill](.agents/skills/icpc-review/SKILL.md) with the read-only MCP server. The agent can compare saved code, inspect current drafts and trace bugs even if you never submitted the problem.
+
+1. After `pnpm install`, run `pnpm --filter @icpc-trainer/review build`. Add the `.agents/skills/icpc-review` directory to your agent's skills if it cannot discover this checkout.
+2. Configure a stdio MCP server in your client. Use absolute paths and replace the examples below. Only `--practice` is required. Choose a dedicated solution folder. Anyone using this connection can read its supported sources and matching Competitive Programming Helper (CPH) examples.
+3. To compare editor saves, add `--history` with the VS Code `User/History` directory. The server scans history indexes for exact local file paths. Moved files and discarded saves may be missing.
+4. To add verdicts, sync Trainer, open **Judges → Download review JSON**, then add `--trainer` with the downloaded file. Keep it private and outside source control. Replace it after syncing to refresh the data. It contains up to 1,000 recent finalized, timestamped submissions across your profiles, including handles, problem IDs, titles and verdicts. It omits friends, credentials, source and journal notes. Missing records are inconclusive.
+
+```json
+{
+  "mcpServers": {
+    "icpc-review": {
+      "command": "node",
+      "args": [
+        "/path/to/icpc-trainer/packages/review/dist/index.js",
+        "--practice", "/path/to/Practice",
+        "--history", "/path/to/Code/User/History",
+        "--trainer", "/path/to/icpc-review.json"
+      ]
+    }
+  }
+}
+```
+
+Try “Use $icpc-review to compare my latest saves for Pairs.cpp and show me the smallest input that exposes the bug.” For a broader review, ask for recurring mistakes across distinct problems, including local drafts.
+
+The server reads C, C++, Go, Java, Kotlin, Python and Rust files up to 128 KiB. It skips symlinks, hidden source paths and `node_modules`. It reads up to five tests from each of up to three matching CPH files (128 KiB each). It never runs solutions, uploads files or listens on a network port. Your MCP client may send tool results to its model provider. Choose a local model for fully offline analysis.
+
 ## Commands
 
 ```bash

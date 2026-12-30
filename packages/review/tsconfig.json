@@ -1,0 +1,10 @@
+{
+  "extends": "@icpc-trainer/tsconfig/base.json",
+  "include": ["src"],
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  }
+}

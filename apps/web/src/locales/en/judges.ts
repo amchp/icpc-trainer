@@ -12,6 +12,10 @@ export const judges = {
 
   title: "Judges",
   subtitle: "Connect or clear judge accounts",
+  reviewTitle: "Local code review",
+  reviewDescription: "Download up to 1,000 recent submissions with timestamps for your local AI agent. Includes your profile handles, problem IDs, titles and verdicts. Excludes credentials, journal notes and source code.",
+  reviewDownload: "Download review JSON",
+  reviewError: "Could not download review data",
   connectTitle: "Connect Judges",
   choose: "Choose a judge to connect",
   saveCredentials: "Save credentials for syncing {{judge}}",

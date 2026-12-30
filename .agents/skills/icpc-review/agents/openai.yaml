@@ -1,0 +1,4 @@
+interface:
+  display_name: "ICPC Practice Review"
+  short_description: "Compare local drafts and find recurring bugs"
+  default_prompt: "Use $icpc-review to compare my practice revisions, including unsubmitted drafts, and show me a bug with a small regression case."
