@@ -9,6 +9,7 @@ export interface ServerConfig {
   readonly port: number;
   readonly database: DatabaseConfig;
   readonly clerk: ClerkAuthConfig;
+  readonly mcpUrl?: string;
   readonly taskToken?: string;
 }
 
@@ -76,6 +77,7 @@ export const loadServerConfig = (rawEnv: NodeJS.ProcessEnv = process.env): Serve
       jwtKey: env.CLERK_JWT_KEY,
       authorizedParties: commaSeparatedValues(env.CLERK_ALLOWED_ORIGINS)
     },
+    mcpUrl: env.ICPC_TRAINER_MCP_URL,
     taskToken: env.TASK_TOKEN
   };
 };

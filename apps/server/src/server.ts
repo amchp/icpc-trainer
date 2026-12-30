@@ -22,6 +22,7 @@ import { createFriendSubmissionSyncService } from "./friendSubmissionSync.js";
 import { runContestFinderCatalogSyncJob } from "./contestFinderCatalogSync.js";
 import { createAsyncEventHub } from "./asyncEventHub.js";
 import { createJudgeCredentialValidation } from "./judgeCredentialValidation.js";
+import { createReviewEndpoint, isReviewPath } from "./reviewMcp.js";
 import { getPostHog } from "./posthog.js";
 import type { Analytics } from "@icpc-trainer/api";
 
@@ -66,14 +67,6 @@ const tokenMatches = (expected: string | undefined, actual: string | undefined):
   const expectedBytes = Buffer.from(expected);
   const actualBytes = Buffer.from(actual);
   return expectedBytes.byteLength === actualBytes.byteLength && timingSafeEqual(expectedBytes, actualBytes);
-};
-
-const urlPathname = (requestUrl: string | undefined, host: string | string[] | undefined): string | undefined => {
-  if (requestUrl === undefined) {
-    return undefined;
-  }
-
-  return new URL(requestUrl, `http://${Array.isArray(host) ? host[0] : host ?? "localhost"}`).pathname;
 };
 
 export const startServer = (
@@ -134,12 +127,14 @@ export const startServer = (
       captureException: (error, distinctId) => ph.captureException(error, distinctId)
     } : undefined;
 
+    const review = createReviewEndpoint(config, database);
     const apiContextForAppUser = (appUser: AppUser | undefined) => ({
       database,
       judges,
       credentialEvents,
       analytics,
       appUser,
+      reviewUrl: review ? config.mcpUrl : undefined,
       canManageClass: appUser !== undefined && CLASS_ADMIN_CLERK_USER_IDS.has(appUser.clerkUserId)
     });
 
@@ -156,6 +151,15 @@ export const startServer = (
     });
 
     const server = createServer((request, response) => {
+      const pathname = URL.parse(request.url ?? "/", "http://localhost")?.pathname;
+      if (isReviewPath(pathname)) {
+        if (!review) response.writeHead(404).end();
+        else void review(request, response).catch(() => {
+          if (!response.headersSent) response.writeHead(500);
+          response.end();
+        });
+        return;
+      }
       writeCorsHeaders(response);
 
       if (request.method === "OPTIONS") {
@@ -163,8 +167,6 @@ export const startServer = (
         response.end();
         return;
       }
-
-      const pathname = urlPathname(request.url, request.headers.host);
 
       if (pathname === "/health") {
         Effect.runPromise(database.healthCheck)
@@ -215,20 +217,10 @@ export const startServer = (
     const wsHandler = applyWSSHandler({
       wss,
       router: appRouter,
-      createContext: async ({ info }) => {
-        const appUser = await appUserFromConnectionParams(
-          { config: config.clerk, database },
-          info.connectionParams
-        );
-        return {
-          database,
-          judges,
-          credentialEvents,
-          analytics,
-          appUser,
-          canManageClass: appUser !== undefined && CLASS_ADMIN_CLERK_USER_IDS.has(appUser.clerkUserId)
-        };
-      }
+      createContext: async ({ info }) => apiContextForAppUser(await appUserFromConnectionParams(
+        { config: config.clerk, database },
+        info.connectionParams
+      ))
     });
 
     yield* Effect.async<void, Error>((resume) => {

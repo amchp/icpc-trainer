@@ -69,6 +69,7 @@ export interface ApiContext {
   readonly judges: JudgeCredentialValidationService & Partial<JudgeSyncService> & Partial<FriendSubmissionSyncService>;
   readonly credentialEvents?: CredentialStatusEventService;
   readonly appUser?: AppUser;
+  readonly reviewUrl?: string;
   readonly canManageClass?: boolean;
   readonly analytics?: Analytics;
 }

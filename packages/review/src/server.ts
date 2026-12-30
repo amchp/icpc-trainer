@@ -3,18 +3,7 @@ import { serveStdio, type ServeStdioOptions } from "@modelcontextprotocol/server
 import { createTwoFilesPatch } from "diff";
 import { z } from "zod";
 import { examples } from "./examples.js";
-import { indexPractice, readText, revision } from "./practice.js";
-
-const judge = z.enum(["codeforces", "qoj"]);
-const snapshot = z.object({
-  version: z.literal(1),
-  exportedAt: z.iso.datetime(),
-  truncated: z.boolean(),
-  attempts: z.array(z.object({
-    judge, problem: z.string(), name: z.string(), profile: z.string(),
-    status: z.enum(["AC", "WA", "TLE", "MLE", "RTE"]), submittedAt: z.iso.datetime()
-  })).max(1000)
-});
+import { indexPractice, revision } from "./practice.js";
 
 const annotations = { readOnlyHint: true, openWorldHint: false };
 const file = z.string().min(1).describe("Exact relative path from list_solutions");
@@ -30,18 +19,18 @@ function result(read: () => unknown) {
   } catch {
     // Never forward OS errors containing paths outside the practice folder.
     return { isError: true, content: [{ type: "text" as const,
-      text: "Could not read this file, revision or export. Check the configured paths, size limits and revision IDs." }] };
+      text: "Could not read this file or revision. Check the configured paths, size limits and revision IDs." }] };
   }
 }
 
 export function serveReview(
-  paths: { practice: string; history?: string; trainer?: string },
+  paths: { practice: string; history?: string },
   options?: ServeStdioOptions
 ) {
-  return serveStdio(() => reviewServer(paths.practice, paths.history, paths.trainer), options);
+  return serveStdio(() => reviewServer(paths.practice, paths.history), options);
 }
 
-function reviewServer(directory: string, history?: string, trainer?: string) {
+function reviewServer(directory: string, history?: string) {
   const server = new McpServer({ name: "icpc-review", version: "1.0.0" });
   let solutions = indexPractice(directory, history);
   function find(name: string) {
@@ -61,7 +50,7 @@ function reviewServer(directory: string, history?: string, trainer?: string) {
       .map(({ file, saves }) => ({
         file, saves: saves.length, firstSave: saves[0]?.time, lastSave: saves.at(-1)?.time
       }));
-    return { historyConfigured: Boolean(history), trainerConfigured: Boolean(trainer), ...page(rows, offset) };
+    return { historyConfigured: Boolean(history), ...page(rows, offset) };
   }));
 
   server.registerTool("list_revisions", {
@@ -90,15 +79,5 @@ function reviewServer(directory: string, history?: string, trainer?: string) {
     inputSchema: { file }, annotations
   }, ({ file }) => result(() => examples(find(file).path)));
 
-  server.registerTool("judge_attempts", {
-    description: "Optional Trainer snapshot. Filter by exact judge and problem ID. Missing records prove nothing about submissions.",
-    inputSchema: { judge: judge.optional(), problem: z.string().optional(), offset }, annotations
-  }, ({ judge, problem, offset }) => result(() => {
-    if (!trainer) return { configured: false };
-    const { attempts, exportedAt, truncated } = snapshot.parse(JSON.parse(readText(trainer, 2 * 1024 * 1024)));
-    const matches = attempts.filter(row =>
-      (judge === undefined || row.judge === judge) && (problem === undefined || row.problem === problem));
-    return { configured: true, exportedAt, truncated, ...page(matches, offset) };
-  }));
   return server;
 }

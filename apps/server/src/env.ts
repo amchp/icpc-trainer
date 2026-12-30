@@ -12,6 +12,12 @@ export const createServerEnv = (runtimeEnv: NodeJS.ProcessEnv = process.env) =>
   createEnv({
     server: {
       PORT: optionalPort,
+      ICPC_TRAINER_MCP_URL: z.preprocess(blankToUndefined, z.url().refine(value => {
+        const url = URL.parse(value);
+        if (!url) return false;
+        return (url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
+          && value === url.origin + "/mcp";
+      }, "Use the canonical HTTPS endpoint ending in /mcp. HTTP is limited to loopback.").optional()),
       ICPC_TRAINER_HOST: optionalTrimmedString,
       ICPC_TRAINER_PORT: optionalPort,
       ICPC_TRAINER_DATABASE_URL: optionalTrimmedString,

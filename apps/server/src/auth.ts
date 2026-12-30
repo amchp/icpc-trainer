@@ -114,6 +114,8 @@ const appUserFromBearerToken = async (
   try {
     const jwt = await verifyToken(token, clerkOptions(dependencies.config));
     const claims = jwt as Record<string, unknown>;
+    // OAuth access tokens for MCP must never authorize a full tRPC session.
+    if (!stringClaim(claims, "sid")) return undefined;
     const clerkUserId = stringClaim(claims, "sub");
     return clerkUserId === undefined
       ? undefined

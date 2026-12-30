@@ -9,15 +9,14 @@ import { serveReview } from "../src/server.js";
 const temp = mkdtempSync(join(tmpdir(), "icpc-review-"));
 const root = join(temp, "practice");
 const history = join(temp, "history");
-const trainer = join(temp, "review.json");
 const file = "A pairs.cpp";
 
-async function connect({ withTrainer = false, legacy = false } = {}) {
+async function connect({ legacy = false } = {}) {
   const client = new Client({ name: "test", version: "1" }, {
     versionNegotiation: { mode: legacy ? "legacy" : { pin: "2026-07-28" } }
   });
   const [agent, server] = InMemoryTransport.createLinkedPair();
-  const handle = serveReview({ practice: root, history, trainer: withTrainer ? trainer : undefined }, { transport: server });
+  const handle = serveReview({ practice: root, history }, { transport: server });
   onTestFinished(async () => {
     await client.close();
     await handle.close();
@@ -42,7 +41,7 @@ function saveIndex(folder: string, path: string, ids: string[]) {
 }
 
 afterEach(() => {
-  for (const path of [root, history, trainer]) rmSync(path, { recursive: true, force: true });
+  for (const path of [root, history]) rmSync(path, { recursive: true, force: true });
 });
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 
@@ -67,7 +66,6 @@ it("compares real edits before any submission and keeps current-only drafts visi
     .toContain("-return i <= n;\n+return i != n;");
   expect((await call("compare_revisions", { file, before: "a/new.cpp" })).patch).toContain("+return i < n;");
   expect((await call("read_solution", { file: "draft.py" })).source).toBe("print(1)");
-  expect(await call("judge_attempts")).toEqual({ configured: false });
 });
 
 it("rejects paths outside the inventory, cross-file saves, symlinks and unsafe history IDs", async () => {
@@ -88,31 +86,22 @@ it("rejects paths outside the inventory, cross-file saves, symlinks and unsafe h
   expect(await call("read_solution", { file })).toBe("error");
 });
 
-it("keeps identical judge IDs separate and reports incomplete snapshots", async () => {
+it("extracts judge IDs and examples without following old CPH paths", async () => {
   mkdirSync(root, { recursive: true });
   mkdirSync(history);
-  const time = new Date().toISOString();
   writeFileSync(join(root, file), "draft");
   mkdirSync(join(root, ".cph"));
   const tests = [{ input: "1", output: "2" }];
   writeFileSync(join(root, ".cph", "." + file + "_" + "a".repeat(32) + ".prob"), JSON.stringify({
     tests, srcPath: "/previous/private/path", url: "https://qoj.ac/contest/1/problem/21"
   }));
-  const row = { profile: "test", problem: "21", name: "Pairs", status: "WA", submittedAt: time };
-  writeFileSync(trainer, JSON.stringify({
-    version: 1, exportedAt: time, truncated: true,
-    attempts: [{ ...row, judge: "qoj" }, { ...row, judge: "codeforces" }]
-  }));
   writeFileSync(join(root, ".cph", "." + file + "_" + "b".repeat(32) + ".prob"), JSON.stringify({
     tests, url: "https://codeforces.com/problemset/problem/21/B2"
   }));
-  const call = await connect({ withTrainer: true });
+  const call = await connect();
   const local = await call("local_examples", { file });
   expect(local).toEqual(expect.arrayContaining([
     { match: { judge: "qoj", problem: "21" }, tests },
     { match: { judge: "codeforces", problem: "21B2" }, tests }
   ]));
-  expect(await call("judge_attempts", { judge: "qoj", problem: "21" })).toEqual({
-    configured: true, exportedAt: time, truncated: true, items: [{ ...row, judge: "qoj" }], nextOffset: null
-  });
 });

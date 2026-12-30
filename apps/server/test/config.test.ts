@@ -10,6 +10,14 @@ const env = (values: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
 });
 
 describe("loadServerConfig", () => {
+  it("restricts the MCP audience to canonical HTTPS URLs or loopback development", () => {
+    const configured = (url: string) => loadServerConfig(env({ ICPC_TRAINER_MCP_URL: url })).mcpUrl;
+    expect(configured("https://api.example/mcp")).toBe("https://api.example/mcp");
+    expect(configured("http://127.0.0.1:3773/mcp")).toBe("http://127.0.0.1:3773/mcp");
+    expect(() => configured("http://api.example/mcp")).toThrow();
+    expect(() => configured("https://api.example/mcp?key=example")).toThrow();
+  });
+
   it("defaults to the local libSQL database URL", () => {
     expect(loadServerConfig(env())).toEqual({
       host: "127.0.0.1",
