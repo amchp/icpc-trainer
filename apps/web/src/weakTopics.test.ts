@@ -1,56 +1,71 @@
 import { expect, it } from "vitest";
 
 import { compareTopics } from "./weakTopics.js";
+import { applyReviews, indexProblems, type CompleteSnapshot } from "./problemSnapshot.js";
 
-function problem(id: number, tags: string[], rating: number, status: "solved" | "new" | "attempted" | "in_progress") {
-  return { id, tags, rating, status, judge: "codeforces" as const, displayProblemName: String(id), problemLink: "#" };
+function problem(id: number, contestId: number, rating: number, tags = ["dp"]) {
+  return {
+    id, contestId, rating, tags, contestName: "Round", judge: "codeforces" as const,
+    inUpsolving: true, hasSubmission: false, status: "upsolved" as const,
+    displayProblemName: String(id), problemLink: "#"
+  };
 }
 
-it("matches the difficulty mix, counts a multi-tag problem once overall and excludes missing evidence", () => {
-  const rows = [
-    problem(1, ["dp", "math"], 1200, "solved"),
-    problem(2, ["dp"], 1600, "attempted"),
-    problem(3, ["dp"], 1600, "in_progress"),
-    problem(4, ["dp"], 1600, "attempted"),
-    problem(5, ["math"], 1200, "solved"),
-    problem(6, ["math"], 1200, "solved"),
-    problem(7, ["math"], 1600, "solved"),
-    problem(8, [], 1600, "attempted"),
-    problem(9, ["dp"], 0, "solved"),
-    problem(10, ["dp"], 1200, "in_progress")
-  ];
-  const activity = Object.fromEntries(rows.slice(0, 9).map(({ id }) => [id, id]));
-  const report = compareTopics(rows, activity);
-  expect(report).toMatchObject({ total: 7, solved: 4, untagged: 1, unrated: 1 });
-  // DP's expected rate is (100 + 25 + 25 + 25) / 4, not the overall 4/7.
-  expect(report.results[0]).toMatchObject({ tag: "dp", wins: 1, rate: 25, baseline: 44, gap: -19, level: undefined });
+it("uses Participated contests and distinguishes skipped problems from attempts through review edits", () => {
+  const snapshot: CompleteSnapshot = {
+    versions: { catalog: "1", statistics: "1", personal: "1" },
+    catalog: {
+      contests: { 1: "Participated", 2: "Solo" }, tags: ["dp", "math"],
+      problems: [
+        [1, 1, "1A", "Solved", "/a", [0]], [2, 1, "1B", "Attempted", "/b", [0]],
+        [3, 1, "1C", "Skipped", "/c", [0, 1]], [4, 2, "2A", "Solo attempt", "/d", [1]],
+        [5, 2, "2B", "Unseen", "/e", [1]]
+      ]
+    },
+    statistics: [[900, 60], [1400, 60], [2000, 60], [1200, 60], [800, 60]],
+    personal: {
+      attempted: btoa(String.fromCharCode(0b01011)), solved: btoa(String.fromCharCode(1)),
+      friendCounts: [0, 0, 0, 0, 0], simulated: [1], manual: {}, extraStatistics: [],
+      extra: { contests: {}, tags: [], problems: [] }
+    }
+  };
+  const rows = applyReviews(indexProblems(snapshot), { 2: "in_progress", 3: "review_later" });
+  const report = compareTopics(rows);
+  expect(report).toMatchObject({ total: 3, missed: 2, contests: 1 });
+  expect(report.results).toMatchObject([
+    { tag: "dp", total: 3, frequency: 1, misses: [{ id: 2, hasSubmission: true }, { id: 3, hasSubmission: false }] },
+    { tag: "math", total: 1, frequency: 1, misses: [{ id: 3 }] }
+  ]);
 });
 
-it("counts the full history for results and practice even when the only recent attempt failed", () => {
-  const rows = [
-    problem(1, ["dp"], 1200, "solved"),
-    problem(2, ["dp"], 1300, "solved"),
-    problem(3, ["dp"], 1400, "solved"),
-    problem(4, ["dp"], 1500, "attempted"),
-    problem(5, ["graphs"], 1300, "new"),
-    problem(6, ["dp"], 1200, "new"),
-    problem(7, ["dp"], 1500, "new")
-  ];
-  const report = compareTopics(rows, { 1: 1, 2: 2, 3: 3, 4: Date.now() });
-  expect(report).toMatchObject({ total: 4, solved: 3, sparse: true });
-  expect(report.results[0]).toMatchObject({
-    tag: "dp", rate: 75, gap: null, level: 1300,
-    search: { tags: "dp", minRating: 1100, maxRating: 1500, status: "upsolved" }
-  });
+it("ranks recurring misses ahead of several misses in a single contest and gives each contest one rating", () => {
+  const report = compareTopics([
+    problem(1, 1, 1600), problem(2, 1, 3300), problem(3, 2, 1800),
+    ...[4, 5, 6, 7].map(id => problem(id, 1, 2500, ["fft"])),
+    { ...problem(8, 3, 1300), status: "solved", hasSubmission: true },
+    problem(9, 2, 1700, []), problem(10, 2, 0), { ...problem(11, 4, 1000), judge: "qoj" }
+  ]);
+  expect(report).toMatchObject({ total: 8, missed: 7, untagged: 1, unrated: 1, contests: 3 });
+  expect(report.results).toMatchObject([
+    { tag: "dp", contests: 3, frequency: 2, level: 1700,
+      search: { tags: "dp", minRating: 1500, maxRating: 1900, status: "upsolved" } },
+    { tag: "fft", contests: 1, frequency: 1, level: 2500 }
+  ]);
 });
 
-it("shifts the practice range only when the topic has no new problems within 200 points", () => {
-  const solved = [1, 2, 3].map(id => problem(id, ["dp"], 1400, "solved"));
-  const search = (rating: number) => compareTopics(
-    [...solved, problem(4, ["dp"], rating, "new")], { 1: 1, 2: 2, 3: 3 }
-  ).results[0]!.search;
+it("uses the whole catalog for practice without counting other contests as misses", () => {
+  const search = (rating: number) => compareTopics([
+    { ...problem(1, 1, 1400), status: "attempted", hasSubmission: true },
+    { ...problem(2, 2, rating), inUpsolving: false, status: "new" }
+  ]).results[0]!.search;
   expect(search(1200)).toMatchObject({ minRating: 1200, maxRating: 1600 });
   expect(search(1600)).toMatchObject({ minRating: 1200, maxRating: 1600 });
   expect(search(1800)).toMatchObject({ minRating: 1600, maxRating: 2000 });
-  expect(search(0)).toMatchObject({ minRating: undefined, maxRating: undefined, status: undefined });
+  expect(search(0)).toMatchObject({ minRating: 1200, maxRating: 1600, status: undefined });
+});
+
+it("clears solved problems and gives no recommendations without eligible contests", () => {
+  expect(compareTopics([]).results).toEqual([]);
+  expect(compareTopics([{ ...problem(1, 1, 1200), status: "solved", hasSubmission: true }]))
+    .toMatchObject({ total: 1, missed: 0, results: [] });
 });

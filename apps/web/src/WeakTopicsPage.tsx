@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight, BookOpen, Boxes, ChartGantt, ChevronDown, ChevronRight,
@@ -9,12 +8,10 @@ import { useTranslation } from "react-i18next";
 
 import { appPaths, type GuideLabelKey } from "./appNavigation.js";
 import { Card } from "./components/ui.js";
-import { formatDate, formatPercent } from "./i18n/format.js";
+import { formatNumber } from "./i18n/format.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { cn } from "./lib.js";
-import { queryKeys, trainingStaleTime } from "./queryKeys.js";
 import { TrainingQueryNotice } from "./TrainingQueryNotice.js";
-import { trpc } from "./trpc.js";
 import { useProblemSnapshot } from "./useProblemSnapshot.js";
 import { compareTopics, type TopicResult } from "./weakTopics.js";
 
@@ -27,7 +24,7 @@ const guides = new Map<string, { page: GuideLabelKey & keyof typeof appPaths; ic
   ["brute force", { page: "bruteForce", icon: Boxes, color: "text-orange-300" }]
 ]);
 
-const columns = "grid grid-cols-[1fr_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_4rem_11rem] sm:px-5";
+const columns = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem] sm:px-5";
 const link = "inline-flex items-center gap-1.5 rounded text-blue-300 hover:underline focus-visible:ring-2 focus-visible:ring-blue-400";
 
 function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
@@ -37,7 +34,7 @@ function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
       className="inline-flex min-h-9 items-center justify-center gap-1.5 justify-self-end rounded-md border border-blue-500/35 bg-blue-500/10 px-2.5 text-xs font-medium whitespace-nowrap text-blue-300 hover:border-blue-400 hover:bg-blue-500/20 focus-visible:ring-2 focus-visible:ring-blue-400 sm:text-[13px]">
       <span className="flex flex-col items-center sm:flex-row sm:gap-1">
         {t("weak.practice")}
-        {topic.search.minRating !== undefined && <span className="tabular-nums">{topic.search.minRating}–{topic.search.maxRating}</span>}
+        <span className="tabular-nums">{topic.search.minRating}–{topic.search.maxRating}</span>
       </span>
       <span className="sr-only"> · {name}</span>
       <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -46,8 +43,8 @@ function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
 }
 
 function Evidence({ topic, name, close }: { topic: TopicResult; name: string; close: () => void }) {
-  const { t } = useTranslation(["training", "upsolving", "common"]);
-  const { locale } = useLocale();
+  const { t } = useTranslation(["training", "common"]);
+  const tried = topic.misses.filter(problem => problem.hasSubmission).length;
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   const guide = guides.get(topic.tag);
@@ -60,29 +57,30 @@ function Evidence({ topic, name, close }: { topic: TopicResult; name: string; cl
       </form>
       <div className="space-y-4 p-5">
         <div>
-          <p className="font-semibold">{t("weak.solved", { wins: topic.wins, total: topic.attempts.length })}</p>
-          {topic.gap !== null && <p className="mt-1 text-zinc-400">{t("weak.detail", { rate: topic.rate, baseline: topic.baseline })}</p>}
+          <p className="font-semibold">{t("weak.breakdown", { missed: topic.misses.length, contests: topic.frequency })}</p>
+          <p className="mt-1 text-zinc-400">{t("weak.detail", { tried, skipped: topic.misses.length - tried })}</p>
         </div>
         <div className="space-y-1 rounded-lg bg-zinc-900 p-3">
-          {topic.level === undefined ? t("weak.insufficient") : <>
-            <p className="font-medium text-zinc-100">{t("weak.level", { level: topic.level })}</p>
-            <p className="text-zinc-400">{t("weak.history", { total: topic.wins })}</p>
-          </>}
+          <p className="font-medium">{t("weak.level", { level: topic.level })}</p>
+          <p className="text-xs leading-relaxed text-zinc-400">{t("weak.estimate")}</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PracticeLink topic={topic} name={name} />
           {guide && <Link className={link} to={appPaths[guide.page]}><BookOpen className="size-4" />{t("weak.guide")}</Link>}
         </div>
-        <h3 className="font-medium">{t("weak.attempts")}</h3>
+        <h3 className="font-medium">{t("weak.unsolved")}</h3>
         <ul className="divide-y divide-zinc-800">
-          {topic.attempts.toSorted((a, b) => b.time - a.time).map(({ problem, time }) =>
+          {topic.misses.toSorted((a, b) =>
+            Math.abs(a.rating - topic.level) - Math.abs(b.rating - topic.level) || a.rating - b.rating
+          ).map(problem =>
             <li key={problem.id} className="flex items-center justify-between gap-2 py-2">
               <div className="min-w-0 break-words">
                 <a href={problem.problemLink} target="_blank" rel="noreferrer" className="hover:text-blue-300 hover:underline">{problem.displayProblemName}</a>
-                <p className="text-xs text-zinc-400">{formatDate(new Date(time), locale)} · {problem.rating}</p>
+                <p className="text-xs text-zinc-400">{problem.rating} · {problem.contestName}</p>
               </div>
-              {problem.status === "solved" ? <span className="text-xs text-emerald-300">{t("upsolving:status.solved")}</span>
-                : <span className="text-xs text-rose-300">{t("upsolving:status.attempted")}</span>}
+              <span className={cn("shrink-0 text-xs", problem.hasSubmission ? "text-amber-300" : "text-zinc-400")}>
+                {t(problem.hasSubmission ? "weak.tried" : "weak.skipped")}
+              </span>
             </li>)}
         </ul>
       </div>
@@ -96,8 +94,9 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
   const { locale } = useLocale();
   const [all, setAll] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const { results, sparse } = data;
-  const shown = all ? results : results.filter(topic => topic.gap !== null && topic.gap < 0);
+  const { results } = data;
+  const featured = results.slice(0, 6).filter(topic => topic.frequency >= 2);
+  const shown = all ? results : featured;
   const current = results.find(topic => topic.tag === selected);
   const title = (tag: string) => {
     const guide = guides.get(tag);
@@ -105,19 +104,21 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
   };
   return (
     <>
-      <p className="mb-5 text-sm text-zinc-400" role="status">{t("weak.summary", { solved: data.solved, total: data.total })}</p>
+      {data.total > 0 && <p className="mb-5 text-sm text-zinc-400" role="status">
+        {t("weak.summary", { missed: formatNumber(data.missed, locale), total: formatNumber(data.total, locale), contests: data.contests })}
+      </p>}
       <Card className="overflow-hidden">
         {!shown.length && <div className="space-y-2 p-5 text-sm">
-          <h2 className="font-semibold">{t(sparse ? "weak.sparse" : "weak.empty")}</h2>
-          {sparse && <p className="text-zinc-400">{t("weak.need")}</p>}
+          <h2 className="font-semibold">{t(results.length ? "weak.sparse" : data.total ? "weak.empty" : "weak.noData")}</h2>
+          {!data.total && <p className="text-zinc-400">{t("weak.need")}</p>}
           <Link className={link} to={appPaths.findProblems}>{t("weak.find")} <ArrowRight className="size-4" /></Link>
         </div>}
         {shown.length > 0 && <div className={cn(columns, "hidden bg-zinc-900 py-3 text-xs text-zinc-400 sm:grid")}>
-          <span>{t(all ? "weak.topic" : "weak.below")}</span><span>{t("weak.rate")}</span>
-          <span className="text-right">{t("weak.gap")}</span><span className="text-right">{t("weak.find")}</span>
+          <span>{t("weak.topic")}</span><span>{t("weak.frequency")}</span>
+          <span className="text-right">{t("weak.find")}</span>
         </div>}
         {shown.map(topic => {
-          const { tag, rate, gap, baseline } = topic;
+          const { tag, frequency, contests } = topic;
           const guide = guides.get(tag);
           const Icon = guide?.icon ?? Tag;
           const name = title(tag);
@@ -132,30 +133,24 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
                   <span className="flex items-center gap-1">
                     {name}<ChevronRight className="size-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
                   </span>
-                  <span className="mt-1 block text-xs font-normal text-zinc-400">{t("weak.solved", { wins: topic.wins, total: topic.attempts.length })}</span>
+                  <span className="mt-1 block text-xs font-normal text-zinc-400">{t("weak.missed", { missed: topic.misses.length, total: topic.total })}</span>
                 </span>
               </button>
-              <div className="flex items-center gap-2 text-xs tabular-nums max-sm:row-start-2">
-                {gap === null ? <span className="text-zinc-400">{t("weak.small")}</span> : <>
-                  <div className="relative h-2 flex-1 rounded-sm bg-zinc-800">
-                    <div className="h-full rounded-sm bg-blue-400" style={{ width: rate + "%" }} />
-                    <span className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-zinc-100" style={{ left: baseline + "%" }} />
-                  </div>
-                  <span className="w-9 text-right font-medium">{formatPercent(rate, locale)}</span>
-                </>}
+              <div className="flex items-center gap-3 text-xs tabular-nums max-sm:col-span-2 max-sm:row-start-2">
+                <div className="h-2 flex-1 rounded-sm bg-zinc-800" aria-hidden="true">
+                  <div className="h-full rounded-sm bg-blue-400" style={{ width: 100 * frequency / contests + "%" }} />
+                </div>
+                <span className="text-right text-zinc-300">
+                  {t("weak.ratio", { frequency, contests })}
+                </span>
               </div>
-              <span className={cn("text-right text-[13px] font-medium tabular-nums max-sm:row-start-2",
-                gap === null || !gap ? "text-zinc-400" : gap < 0 ? "text-rose-300" : "text-emerald-300")}>
-                {gap === null ? "—" : (gap > 0 ? "+" : "") + gap + " pp"}
-              </span>
               <PracticeLink topic={topic} name={name} />
             </div>
           );
         })}
-        {results.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 px-4 py-3 text-xs">
-          {!sparse && <span className="flex items-center gap-2 text-zinc-400"><i className="h-3 w-0.5 bg-zinc-100" />{t("weak.baseline")}</span>}
+        {results.length > featured.length && <div className="flex justify-center border-t border-zinc-800 px-4 py-3 text-xs">
           <button className={link} aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? t(sparse ? "weak.hide" : "weak.less") : t("weak.all", { count: results.length })}
+            {all ? t("weak.less") : t("weak.all", { count: results.length })}
             <ChevronDown className={cn("size-3.5", all && "rotate-180")} />
           </button>
         </div>}
@@ -176,19 +171,12 @@ function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
 export function WeakTopicsPage() {
   const { t } = useTranslation(["training", "shell"]);
   const { query, rows } = useProblemSnapshot();
-  const activity = useQuery({
-    queryKey: queryKeys.topicActivity,
-    queryFn: ({ signal }) => trpc.findProblems.topicActivity.query(undefined, { signal }),
-    staleTime: trainingStaleTime,
-    retry: false
-  });
-  const data = useMemo(() => rows && activity.data && compareTopics(rows, activity.data), [rows, activity.data]);
+  const data = useMemo(() => rows && compareTopics(rows), [rows]);
   const title = t("shell:nav.weakTopics");
   return (
     <main className="mx-auto w-full max-w-[904px] px-4 py-7 sm:px-8 sm:py-9">
       <h1 className="mb-2 text-2xl font-semibold tracking-tight">{title}</h1>
       <TrainingQueryNotice query={{ ...query, isPartial: !rows }} label={title} />
-      <TrainingQueryNotice query={{ ...activity, isPartial: !activity.data }} label={t("weak.attempts")} />
       {data && <Comparison data={data} />}
     </main>
   );

@@ -1,85 +1,76 @@
 import { JUDGE_SOURCE_FILTERS } from "@icpc-trainer/shared";
-import type { CombinedProblemRow } from "./combinedTrainingModel.js";
+import type { IndexedProblem } from "./problemSnapshot.js";
 import { median } from "./practiceScore.js";
 
 const practiceMargin = 200;
+type Problem = Pick<IndexedProblem, "id" | "judge" | "contestId" | "contestName" | "inUpsolving" |
+  "hasSubmission" | "tags" | "rating" | "status" | "displayProblemName" | "problemLink">;
+type Topic = {
+  tag: string;
+  total: number;
+  misses: Problem[];
+  contests: Set<number>;
+  lowestMiss: Map<number, number>;
+  available: Set<number>;
+};
 
-type Problem = Pick<CombinedProblemRow, "id" | "judge" | "tags" | "rating" | "status" | "displayProblemName" | "problemLink">;
-type Attempt = { problem: Problem; time: number };
-type Topic = { tag: string; attempts: Attempt[]; solves: number[]; available: Set<number> };
-
-export function compareTopics(rows: readonly Problem[], activity: Record<number, number>) {
+export function compareTopics(rows: readonly Problem[]) {
   const topics = new Map<string, Topic>();
-  const ratings = new Map<number, { solved: number; count: number }>();
-  let total = 0, solved = 0, untagged = 0, unrated = 0;
+  const contests = new Set<number>();
+  let total = 0, missed = 0, untagged = 0, unrated = 0;
 
-  // The snapshot has one row per problem across Profiles. Manual review states can
-  // mask "attempted", so use actual submission dates to decide what counts.
+  // Use the same Participated flag as Problems. Only those contests contribute
+  // evidence, but the full Codeforces catalog still supplies practice.
   for (const problem of rows) {
-    if (problem.judge !== "codeforces" || problem.id === undefined) continue;
-    const time = activity[problem.id];
-    if (problem.rating <= 0) {
-      if (time !== undefined) unrated++;
-      continue;
-    }
+    if (problem.judge !== "codeforces") continue;
+    const { contestId, rating, status, inUpsolving } = problem;
     if (!problem.tags.length) {
-      if (time !== undefined) untagged++;
+      if (inUpsolving) untagged++;
       continue;
     }
-    const accepted = problem.status === "solved";
-    if (time !== undefined) {
+    if (rating <= 0) {
+      if (inUpsolving) unrated++;
+      continue;
+    }
+    if (inUpsolving) {
+      contests.add(contestId);
       total++;
-      solved += Number(accepted);
-      const bucket = ratings.get(problem.rating) ?? { solved: 0, count: 0 };
-      bucket.count++;
-      bucket.solved += Number(accepted);
-      ratings.set(problem.rating, bucket);
+      if (status !== "solved") missed++;
     }
     for (const tag of problem.tags) {
       let topic = topics.get(tag);
       if (!topic) {
-        topic = { tag, attempts: [], solves: [], available: new Set() };
+        topic = { tag, total: 0, misses: [], contests: new Set(), lowestMiss: new Map(), available: new Set() };
         topics.set(tag, topic);
       }
-      if (time !== undefined) {
-        topic.attempts.push({ problem, time });
-        if (accepted) topic.solves.push(problem.rating);
-      } else if (problem.status === "new" || problem.status === "upsolved") {
-        topic.available.add(problem.rating);
-      }
+      if (status === "new" || status === "upsolved") topic.available.add(rating);
+      if (!inUpsolving) continue;
+      topic.total++;
+      topic.contests.add(contestId);
+      if (status === "solved") continue;
+      topic.misses.push(problem);
+      // Give each contest one vote, even when several hard tasks share a tag.
+      topic.lowestMiss.set(contestId, Math.min(rating, topic.lowestMiss.get(contestId) ?? Infinity));
     }
   }
 
-  const active = [...topics.values()].filter(topic => topic.attempts.length);
-  const sparse = active.filter(topic => topic.attempts.length >= 4).length < 2;
-  const results = active.map(({ tag, attempts, solves, available }) => {
-    const wins = solves.length;
-    const rate = Math.round(100 * wins / attempts.length);
-    // Match the topic's rating mix. A harder set of tasks alone shouldn't create a gap.
-    const expected = attempts.reduce((sum, { problem }) => {
-      const bucket = ratings.get(problem.rating)!;
-      return sum + bucket.solved / bucket.count;
-    }, 0);
-    const baseline = Math.round(100 * expected / attempts.length);
-    const gap = sparse || attempts.length < 4 ? null : rate - baseline;
-    const level = solves.length >= 3 ? Math.round(median(solves) / 100) * 100 : undefined;
-    const nearest = level === undefined ? undefined : [...available].sort((a, b) =>
-      Math.abs(a - level) - Math.abs(b - level) || a - b)[0];
-    // Keep the range centered on the estimate unless it would return no new problems.
-    const target = level !== undefined && nearest !== undefined && Math.abs(nearest - level) <= practiceMargin
-      ? level : nearest;
+  const results = [...topics.values()].filter(topic => topic.misses.length).map(topic => {
+    const { tag, misses, lowestMiss, available } = topic;
+    const frequency = lowestMiss.size;
+    const level = Math.round(median([...lowestMiss.values()]) / 100) * 100;
+    const nearest = [...available].sort((a, b) => Math.abs(a - level) - Math.abs(b - level) || a - b)[0];
+    const target = nearest !== undefined && Math.abs(nearest - level) > practiceMargin ? nearest : level;
     const search = {
       tags: tag,
       judges: [JUDGE_SOURCE_FILTERS.CodeforcesContest, JUDGE_SOURCE_FILTERS.CodeforcesGym].join(","),
       status: available.size ? "upsolved" : undefined,
-      minRating: target === undefined ? undefined : Math.max(1, target - practiceMargin),
-      maxRating: target === undefined ? undefined : target + practiceMargin
+      minRating: Math.max(1, target - practiceMargin),
+      maxRating: target + practiceMargin
     };
-    return { tag, attempts, wins, rate, baseline, gap, level, search };
+    return { tag, total: topic.total, contests: topic.contests.size, frequency, misses, level, search };
   });
-  results.sort((a, b) => (a.gap ?? Infinity) - (b.gap ?? Infinity) ||
-    b.attempts.length - a.attempts.length || a.tag.localeCompare(b.tag));
-  return { total, solved, untagged, unrated, sparse, results };
+  results.sort((a, b) => b.frequency - a.frequency || b.misses.length - a.misses.length || a.tag.localeCompare(b.tag));
+  return { total, missed, contests: contests.size, untagged, unrated, results };
 }
 
 export type TopicResult = ReturnType<typeof compareTopics>["results"][number];

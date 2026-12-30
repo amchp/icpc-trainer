@@ -102,7 +102,7 @@ export function ProblemsTable({
   const showDates = filters.statusFilters.includes("solved");
   const recent = showDates && filters.statusFilters.length === 1;
   const [sort, setSort] = useState<SortingState>();
-  // Topic practice opens the New filter, including when there are too few solves to set a rating.
+  // Topic practice opens the New filter when fresh problems are available.
   const topicPractice = filters.selectedTags.length > 0 && filters.statusFilters.length === 1 &&
     filters.statusFilters[0] === "upsolved";
   const defaultSort = recent ? newestFirst : filters.participation === "participated" || topicPractice ? byScore : byRating;

@@ -11,7 +11,6 @@ export const queryKeys = {
   privateProblems: ["privateProblems", "list"] as const,
   journal: ["findProblems", "journalIndex"] as const,
   journalEntry: (id: number) => ["findProblems", "journalEntry", id] as const,
-  topicActivity: ["findProblems", "topicActivity"] as const,
   firstSolves: ["findProblems", "firstSolves"] as const,
   problemSnapshot: ["findProblems", "snapshot"] as const,
   findProblemsOverview: ["findProblems", "overview"] as const,
@@ -57,7 +56,7 @@ const invalidate = (queryClient: QueryClient, queryKeysToInvalidate: readonly Qu
   for (const queryKey of queryKeysToInvalidate) {
     // A prefetch can otherwise commit pre-sync data after invalidation.
     if (
-      queryKey === queryKeys.topicActivity || queryKey === queryKeys.firstSolves || queryKey === queryKeys.journal ||
+      queryKey === queryKeys.firstSolves || queryKey === queryKeys.journal ||
       queryKey === queryKeys.problemSnapshot || queryKey === queryKeys.findProblemsOverview ||
       queryKey === queryKeys.upsolvingOverview
     ) {
@@ -73,7 +72,6 @@ export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
     queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
-    queryKeys.topicActivity,
     queryKeys.firstSolves,
     queryKeys.journal,
     queryKeys.problemSnapshot,
@@ -101,7 +99,6 @@ export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): v
     queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
-    queryKeys.topicActivity,
     queryKeys.firstSolves,
     queryKeys.journal,
     queryKeys.problemSnapshot,
