@@ -1,11 +1,34 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ContestTimeline } from "./ContestDetailPage.js";
+import { ContestDetail, ContestTimeline } from "./ContestDetailPage.js";
 import { getFirstUserRedirectUrl } from "./firstUserFlow.js";
+import { queryKeys } from "./queryKeys.js";
 import { router } from "./router.js";
 
 describe("contest detail", () => {
   afterEach(cleanup);
+  it("shows untimed QOJ progress and links to the contest's own submissions and standings", () => {
+    const client = new QueryClient();
+    const link = "https://qoj.ac/contest/1113";
+    client.setQueryData([...queryKeys.contestDetail, "qoj", "1113"], {
+      name: "Cup", link, timeline: { state: "totals" },
+      catalog: ["accepted", "tried", null].map((progress, i) => ({
+        name: `Task ${i}`, link: `${link}/problem/${i}`, solves: 5, progress
+      }))
+    });
+    render(<QueryClientProvider client={client}><ContestDetail judge="qoj" judgeId="1113" /></QueryClientProvider>);
+    for (const tab of ["submissions", "standings"]) {
+      const anchor = screen.getByRole("link", { name: `QOJ ${tab}` });
+      expect(anchor).toHaveAttribute("href", `${link}/${tab}`);
+      expect(anchor).toHaveAttribute("target", "_blank");
+    }
+    expect(screen.getByText(/include practice/)).toBeVisible();
+    expect(screen.getByRole("link", { name: /Task 0 · Accepted/ })).toHaveAttribute("href", `${link}/problem/0`);
+    expect(screen.getByRole("link", { name: /Task 1 · Tried/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Task 2 · No record/ })).toBeVisible();
+    expect(screen.queryByText("Peer median")).not.toBeInTheDocument();
+  });
   it("returns to the protected detail route after sign-in", async () => {
     await router.navigate({to: "/contests/$judge/$judgeId", params: {judge:"codeforces",judgeId:"42"}});
     expect(router.state.matches.at(-1)?.routeId).toBe("/app/contests/$judge/$judgeId");

@@ -186,7 +186,7 @@ export function ContestTimeline({ run, duration, contestLink }: {
   const ticks = Array.from({ length: 6 }, (_, i) => clock(Math.round(duration * i / 5)));
   const renderRow = (problem: TimelineProblem) =>
     <Track key={problem.index} problem={problem} duration={duration} peers={run.peers} groups={groups}
-      href={`${contestLink.replace(/\/$/, "")}/problem/${encodeURIComponent(problem.index)}`} />;
+      href={problem.link ?? `${contestLink.replace(/\/$/, "")}/problem/${encodeURIComponent(problem.index)}`} />;
   return (
     <section className="mt-7">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
@@ -217,20 +217,20 @@ export function ContestTimeline({ run, duration, contestLink }: {
         <div className="ct-row ct-head">
           <span>{t("solveOrder")}</span>
           <div className="ct-axis">{ticks.map((tick, i) => <span key={i}>{tick}</span>)}</div>
-          <span className="text-right">{t("peersSolved")}</span>
+          <span className="text-right">{t(run.comparison === "friends" ? "friendsSolved" : "peersSolved")}</span>
         </div>
         {timed.map(renderRow)}
         {rest.length > 0 && <div className="border-y border-zinc-800 px-4 py-2.5 text-xs text-zinc-400">{t("noTime")}</div>}
         {rest.map(renderRow)}
       </div>
       <p className="mt-3 text-xs leading-5 text-zinc-400">
-        {t("fieldNote")} {t("clockNote")} {t("rateNote")}
+        {t(run.comparison === "friends" ? "friendsNote" : run.comparison === "qoj" ? "qojNote" : "fieldNote")} {t("clockNote")} {t("rateNote")}
       </p>
     </section>
   );
 }
 
-function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj"; judgeId: string }) {
+export function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj"; judgeId: string }) {
   const { t } = useTranslation("contests");
   const query = useQuery({
     queryKey: [...queryKeys.contestDetail, judge, judgeId],
@@ -249,6 +249,17 @@ function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj"; judgeI
           {name} <ExternalLink className="inline size-4 text-zinc-400" aria-hidden="true" />
         </a>
       </h1>
+      {judge === "qoj" && (
+        <div className="my-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          {(["submissions", "standings"] as const).map(tab => (
+            <a key={tab} href={`https://qoj.ac/contest/${encodeURIComponent(judgeId)}/${tab}`}
+              target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-blue-300 hover:underline">
+              {t(`qoj.${tab}`)} <ExternalLink className="size-3.5" aria-hidden="true" />
+            </a>
+          ))}
+        </div>
+      )}
       {timeline.state === "ready" ? (
         <>
           {timeline.runs.map((run, i) => <ContestTimeline key={`${judgeId}-${run.profile}-${i}`} run={run} duration={timeline.duration} contestLink={link} />)}
@@ -256,18 +267,31 @@ function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj"; judgeI
         </>
       ) : (
         <>
-          <p className="my-5 text-zinc-400" role="status">{t(timeline.state)}{" "}
-            {timeline.state === "unavailable" && <button className="underline" disabled={query.isFetching}
+          <p className="my-5 text-zinc-400" role="status">{t(judge === "qoj" && timeline.state === "unavailable" ? "totals" : timeline.state)}{" "}
+            {(timeline.state === "unavailable" || timeline.state === "totals") && <button className="underline" disabled={query.isFetching}
               onClick={() => void query.refetch()}>{t("retry")}</button>}
           </p>
-          {catalog.length > 0 && <div className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-sm">
-            <div className="px-4 py-3 text-right text-zinc-400">{t("reported")}</div>
-            {catalog.map(p => <a key={p.link} href={p.link} target="_blank" rel="noopener noreferrer"
-              className="group flex justify-between gap-4 px-4 py-3">
-              <span className="underline-offset-4 group-hover:underline group-focus-visible:underline">{p.name}</span>
-              <span className="font-mono">{p.solves}</span>
-            </a>)}
-          </div>}
+          {catalog.length > 0 && (
+            <>
+              <p className="mb-3 text-sm text-zinc-400">{t("progressNote")}</p>
+              <div className="grid grid-cols-[minmax(0,1fr)_6rem_4rem] rounded-xl border border-zinc-800 text-sm sm:grid-cols-[minmax(0,1fr)_10rem_8rem]">
+                <div className="col-span-full grid grid-cols-subgrid items-center px-3 py-3 text-xs text-zinc-400">
+                  <span>{t("problem")}</span>
+                  <span>{t("profiles")}</span>
+                  <span className="text-right">{t("reported")}</span>
+                </div>
+                {catalog.map(p => <a key={p.link} href={p.link} target="_blank" rel="noopener noreferrer"
+                  aria-label={`${p.name} · ${t(p.progress ?? "noRecord")} · ${t("reported")} ${p.solves}`}
+                  className="group col-span-full grid grid-cols-subgrid items-center border-t border-zinc-800 px-3 py-3">
+                  <span className="break-words pr-2 underline-offset-4 group-hover:underline group-focus-visible:underline">{p.name}</span>
+                  <span className={p.progress === "accepted" ? "text-emerald-300" : "text-zinc-400"}>
+                    {t(p.progress ?? "noRecord")}
+                  </span>
+                  <span className="text-right font-mono">{p.solves}</span>
+                </a>)}
+              </div>
+            </>
+          )}
         </>
       )}
     </>

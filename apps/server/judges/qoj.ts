@@ -1,3 +1,6 @@
+import { parseQojHistory, virtualStart, contestDuration } from "./qojHistory.js";
+import { analyzeQoj } from "./qojTimeline.js";
+import type { TimelineSubmission } from "@icpc-trainer/api";
 import { AppUserIdTag, type CredentialStatusEventService, getQojCatalogSessions, getStoredQojCredentials } from "@icpc-trainer/api";
 import { type DatabaseService, DatabaseServiceTag } from "@icpc-trainer/db";
 import {
@@ -636,6 +639,40 @@ export const makeQojPlaygroundClient = (
   return {
     getContestCatalog,
 
+    timeline: ({ contestId, profiles, submissions, qojTasks = [] }: {
+      contestId: string; profiles: string[]; submissions: TimelineSubmission[];
+      qojTasks?: { id: string; name: string; link: string }[];
+    }) => Effect.gen(function* () {
+      const board = yield* requestQoj(`/contest/${contestId}/standings`, { locale: "en" });
+      const catalog = yield* requestQoj("/contests", { locale: "en" });
+      const duration = contestDuration(catalog, contestId);
+      if (!duration) return { state: "totals" } as const;
+      const starts = [];
+      for (const handle of profiles) {
+        const page = yield* requestQoj(`/user/profile/${encodeURIComponent(handle)}`, { locale: "en" });
+        starts.push({ handle, start: virtualStart(page, contestId) });
+      }
+      return analyzeQoj(board, contestId, duration, starts, qojTasks, submissions);
+    }),
+
+    history: (handle: string, known: Set<string>) => Effect.gen(function* () {
+      const records = new Map<string, JudgeSubmission>();
+      const seen = new Set<string>();
+      for (let page = 1; ; page++) {
+        const html = yield* requestQoj("/submissions", { submitter: handle, page, locale: "en" });
+        const batch = yield* Effect.try({
+          try: () => parseQojHistory(html, handle, page),
+          catch: () => new JudgeAPIError({ judgeId: "qoj", cause: "Unexpected submission history" })
+        });
+        for (const item of batch.records) records.set(item.judgeId, item);
+        if (!batch.more || batch.ids.some(id => known.has(id))) return [...records.values()];
+        if (page >= 500 || batch.ids.every(id => seen.has(id))) {
+          return yield* Effect.fail(new JudgeAPIError({ judgeId: "qoj", cause: "Incomplete QOJ submission history" }));
+        }
+        for (const id of batch.ids) seen.add(id);
+      }
+    }),
+
     getContests: (options?: GetContestsOptions) =>
       options?.userHandle !== undefined && options.userHandle.trim() !== ""
         ? requestProfile(options).pipe(Effect.map(parseProfileContestList))
@@ -695,7 +732,8 @@ export const makeQojPlaygroundClient = (
   };
 };
 
-export type QojPlaygroundClient = ReturnType<typeof makeQojPlaygroundClient>;
+type Client = ReturnType<typeof makeQojPlaygroundClient>;
+export type QojPlaygroundClient = Omit<Client, "timeline" | "history"> & Partial<Pick<Client, "history">>;
 
 export const makeQojCredentialValidator = (baseUrl = QOJ_BASE_URL): JudgeCredentialValidator => ({
   validateAuthentication: (input) => validateQojAuthentication(input, baseUrl)

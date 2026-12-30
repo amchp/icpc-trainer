@@ -111,3 +111,23 @@ describe("contest timeline", () => {
     expect(analyzeStandings(standings,["unrelated"]).state).toBe("unmatched");
   });
 });
+
+it("times regular rounds from synced ACs and includes only participating friend rosters", () => {
+  const official = (handle: string) => ({
+    ...entry([handle], 1, "CONTESTANT"), problemResults: [{ ...ac(1), points: 450 }, miss, miss]
+  });
+  const submission = (handle: string, seconds: number) => ({
+    handle, id: String(seconds), submittedAt: new Date(seconds * 1000), verdict: "AC" as const, problemId: "1A"
+  });
+  const result = analyzeStandings({
+    ...standings, contest: { ...standings.contest, type: "CF", startTimeSeconds: 100 },
+    rows: ["me", "friend", "outsider", "practice"].map(official)
+  }, ["me"], {
+    submissions: [submission("me", 220)],
+    friendSubmissions: [submission("friend", 210), submission("friend", 190), submission("practice", 400)]
+  });
+  if (result.state !== "ready") throw Error(result.state);
+  expect(result.runs[0]).toMatchObject({ comparison: "friends", peers: 1 });
+  expect(result.runs[0]?.problems[0]).toMatchObject({ median: 90, elapsed: 120, timed: 1 });
+  expect(JSON.stringify(result)).not.toContain('"friend"');
+});

@@ -75,6 +75,7 @@ export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
 
 export const invalidateAfterFriendSubmissionSync = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
+    queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
     queryKeys.problemSnapshot,
@@ -98,6 +99,7 @@ export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): v
 
 export const invalidateAfterFriendRosterChange = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
+    queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
     queryKeys.problemSnapshot,

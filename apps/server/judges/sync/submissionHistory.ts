@@ -53,28 +53,7 @@ export const fetchCodeforcesSubmissionHistory = (
     ...(knownSubmissionIds.size === 0 ? {} : { knownSubmissionIds })
   }));
 
-  yield* syncEffect(context, async () => {
-    const writes = chunks(fetched, SQLITE_BINDING_CHUNK_SIZE).map((batch) =>
-      database.db.insert(judgeSubmissionHistory).values(batch.map((submission) => ({
-        userId: user.id,
-        judgeId: submission.judgeId,
-        judgeContestId: submission.judgeContestId,
-        judgeProblemId: submission.judgeProblemId,
-        problemName: submission.problemName,
-        status: submission.verdict,
-        submittedAt: submission.submittedAt,
-        isPending: submission.isPending ?? false
-      }))).onConflictDoUpdate({
-        target: [judgeSubmissionHistory.userId, judgeSubmissionHistory.judgeId],
-        set: {
-          status: excludedColumn("status"), isPending: excludedColumn("is_pending"),
-          judgeProblemId: excludedColumn("judge_problem_id"), judgeContestId: excludedColumn("judge_contest_id"),
-          submittedAt: excludedColumn("submitted_at")
-        }
-      }));
-    const [first, ...rest] = writes;
-    if (first !== undefined) await database.db.batch([first, ...rest]);
-  });
+  yield* syncEffect(context, () => saveSubmissionHistory(database, user, fetched));
 
   // Include prior submissions for touched contests so incremental friend pages
   // cannot erase participation. A normal unchanged sync stops after the ID query.
@@ -98,3 +77,26 @@ export const fetchCodeforcesSubmissionHistory = (
   const skipped = history.filter(row => !row.isPending && !byId.has(row.judgeId)).length;
   return { fetched: fetched.length, skipped, submissions: [...byId.values()].filter(row => !row.isPending) };
 });
+
+export async function saveSubmissionHistory(database: DatabaseService, user: SyncUser, fetched: readonly JudgeSubmission[]) {
+  const writes = chunks(fetched, SQLITE_BINDING_CHUNK_SIZE).map((batch) =>
+    database.db.insert(judgeSubmissionHistory).values(batch.map((submission) => ({
+      userId: user.id,
+      judgeId: submission.judgeId,
+      judgeContestId: submission.judgeContestId,
+      judgeProblemId: submission.judgeProblemId,
+      problemName: submission.problemName,
+      status: submission.verdict,
+      submittedAt: submission.submittedAt,
+      isPending: submission.isPending ?? false
+    }))).onConflictDoUpdate({
+      target: [judgeSubmissionHistory.userId, judgeSubmissionHistory.judgeId],
+      set: {
+        status: excludedColumn("status"), isPending: excludedColumn("is_pending"),
+        judgeProblemId: excludedColumn("judge_problem_id"), judgeContestId: excludedColumn("judge_contest_id"),
+        submittedAt: excludedColumn("submitted_at")
+      }
+    }));
+  const [first, ...rest] = writes;
+  if (first !== undefined) await database.db.batch([first, ...rest]);
+}

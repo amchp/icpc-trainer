@@ -1,3 +1,4 @@
+import { saveSubmissionHistory } from "./submissionHistory.js";
 import {
   AppUserIdTag,
   type AppScopedJudgeSyncInput,
@@ -20,6 +21,7 @@ import {
   emptySummary,
   finalEvent,
   runJudgeOperation,
+  syncEffect,
   syncOperationErrorEvent,
   type SyncOperationError
 } from "./events.js";
@@ -72,6 +74,29 @@ const getUserSubmissions = (
     action: `submissions for user ${user.username}`,
     userHandle: user.username
   }, judge.getSubmissions({ userHandle: user.username }));
+
+// Keep one synthetic progress record per profile result for the existing
+// catalog. Store real attempts by submission ID independently for replay.
+const syncHistory = (database: DatabaseService, history: NonNullable<QojPlaygroundClient["history"]>, user: SyncUser,
+  snapshot: readonly JudgeSubmission[]) => Effect.gen(function* () {
+  const context = {
+    provider: "qoj" as const, phase: SYNC_OPERATION_PHASES.Submissions, step: JudgeSyncStep.Submissions,
+    action: "QOJ timed submission history", userHandle: user.username
+  };
+  const h = schema.judgeSubmissionHistory;
+  const saved = yield* syncEffect(context, () => database.db.select({
+    judgeId: h.judgeId, judgeProblemId: h.judgeProblemId, verdict: h.status, submittedAt: h.submittedAt
+  }).from(h).where(eq(h.userId, user.id)).all());
+  const fresh = yield* runJudgeOperation(database, context, history(user.username, new Set(saved.map(s => s.judgeId))));
+  yield* syncEffect(context, () => saveSubmissionHistory(database, user, fresh));
+  const first = new Map<string, Date>();
+  const changed = new Set(fresh.map(s => s.judgeId));
+  for (const s of [...saved.filter(s => !changed.has(s.judgeId)), ...fresh]) {
+    const key = s.judgeProblemId + ":" + s.verdict;
+    if (!first.has(key) || first.get(key)! > s.submittedAt) first.set(key, s.submittedAt);
+  }
+  return snapshot.map(s => ({ ...s, submittedAt: first.get(s.judgeProblemId + ":" + s.verdict) ?? s.submittedAt }));
+});
 
 const simulatedQojContestKeys = async (
   database: DatabaseService,
@@ -199,7 +224,19 @@ const runQojSyncProgram = (
         continue;
       }
 
-      userSyncData.push({ user, submissions: userSubmissionsResult.right, contests: uniqueUserContests });
+      let snapshot = userSubmissionsResult.right;
+      if (user.role === USER_TYPES.Profile && judge.history) {
+        const result = yield* Effect.either(syncHistory(database, judge.history, user, snapshot));
+        if (result._tag === "Right") snapshot = result.right;
+        else {
+          summary.errors++;
+          yield* emit(syncOperationErrorEvent(result.left, discoveryProgress.stepsTotal, discoveryProgress.stepsLeft()));
+          if (result.left.cause instanceof JudgeCredentialError) {
+            return yield* emit(finalEvent(provider, discoveryProgress.stepsTotal, summary));
+          }
+        }
+      }
+      userSyncData.push({ user, submissions: snapshot, contests: uniqueUserContests });
       yield* discoveryProgress.completeCurrent(user.username);
     }
 

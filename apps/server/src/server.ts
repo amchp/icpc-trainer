@@ -12,9 +12,9 @@ import { WebSocketServer } from "ws";
 import type { JudgeProvider } from "@icpc-trainer/shared";
 
 import { analyzeStandings } from "../judges/contestTimeline.js";
-import { getCodeforcesStandings, makeCodeforcesJudge } from "../judges/codeforces.js";
+import { getRegularStandings, getCodeforcesStandings, makeCodeforcesJudge } from "../judges/codeforces.js";
 import type { Judge } from "../judges/judges.js";
-import { makeQojJudge } from "../judges/qoj.js";
+import { makeQojJudge, makeQojPlaygroundClient } from "../judges/qoj.js";
 import { createJudgeSyncService } from "../judges/sync/sync.js";
 import { CLASS_ADMIN_CLERK_USER_IDS, type ServerConfig } from "./config.js";
 import { appUserFromConnectionParams, appUserFromHttpRequest } from "./auth.js";
@@ -100,12 +100,18 @@ export const startServer = (
       codeforces: makeCodeforcesJudge(database),
       qoj: makeQojJudge(database, { credentialEvents })
     };
+    const qojClient = makeQojPlaygroundClient({ credentialEvents });
     const judges: ApiContext["judges"] = {
-      contestTimeline: ({ appUserId, contestId, profiles, submissions }) => Effect.runPromise(
-        getCodeforcesStandings(contestId).pipe(
+      qojTimeline: input => Effect.runPromise(qojClient.timeline(input).pipe(
+        Effect.provideService(DatabaseServiceTag, database),
+        Effect.provideService(AppUserIdTag, input.appUserId),
+        Effect.catchAll(() => Effect.succeed({ state: "totals" } as const))
+      )),
+      contestTimeline: ({ appUserId, contestId, profiles, submissions, friendSubmissions }) => Effect.runPromise(
+        (friendSubmissions ? getRegularStandings(contestId) : getCodeforcesStandings(contestId)).pipe(
           Effect.provideService(DatabaseServiceTag, database),
           Effect.provideService(AppUserIdTag, appUserId),
-          Effect.map(standings => analyzeStandings(standings, profiles, { submissions })),
+          Effect.map(standings => analyzeStandings(standings, profiles, { submissions, friendSubmissions })),
           Effect.catchAll(() => Effect.succeed({ state: "unavailable" } as const))
         )
       ),

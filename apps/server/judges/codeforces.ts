@@ -481,6 +481,13 @@ const getRegularContests = (): Effect.Effect<ReadonlyArray<CodeforcesContest>, C
 const getProblemset = (): Effect.Effect<CodeforcesProblemset, CodeforcesApiError> =>
   requestCodeforcesPublic<CodeforcesProblemset>("problemset.problems");
 
+// Ordinary rounds only allow the anonymous, contestId-only form.
+export const getRegularStandings = (contestId: string) =>
+  requestCodeforcesPublic<CodeforcesStandings>("contest.standings", { contestId }).pipe(
+    Effect.filterOrFail(s => String(s.contest.id) === contestId, () => ({ comment: "Mismatched contest" })),
+    Effect.mapError(error => toJudgeError(contestId, "contest", error))
+  );
+
 export const getCodeforcesStandings = (contestId: string) =>
   Effect.gen(function* () {
     const request = makeCodeforcesRequester();
