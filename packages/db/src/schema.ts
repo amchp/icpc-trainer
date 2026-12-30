@@ -240,7 +240,10 @@ export const contestFields = sqliteTable("contest_fields", {
   startedAt: integer("started_at").notNull(),
   duration: integer("duration").notNull(),
   format: text("format").notNull(),
-  tasks: text("tasks", { mode: "json" }).$type<{ id: string; rating: number | null }[]>().notNull(),
+  // Keep the archived comparison separate from an explicitly published Cup estimate.
+  tasks: text("tasks", { mode: "json" }).$type<{
+    id: string; rating: number | null; publishedRating?: number
+  }[]>().notNull(),
   revision: text("revision").notNull(),
   capturedAt: integer("captured_at").notNull()
 });
@@ -263,7 +266,7 @@ export const fieldEntries = sqliteTable("field_entries", {
   outcomes: text("outcomes", { mode: "json" }).$type<(number | boolean | null)[]>().notNull()
 }, table => [primaryKey({ columns: [table.field, table.mode, table.roster] })]);
 
-// Local replay output only. Exact rosters and team proxies never feed solo history.
+// Internal replay snapshots. Exact rosters and team proxies never feed solo history.
 export const standingsRatings = sqliteTable("standings_ratings", {
   source: text("source", { enum: ["cup", "gym"] }).notNull(),
   model: text("model", { enum: ["baseline", "trial", "adaptive"] }).notNull(),

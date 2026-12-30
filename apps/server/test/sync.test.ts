@@ -236,6 +236,30 @@ describe("createJudgeSyncService", () => {
     });
   });
 
+  it("keeps published Cup ratings on QOJ sync while refreshing counts and unrated tasks", async () => {
+    await withDatabase(async (database) => {
+      await database.db.insert(schema.contestFields).values({
+        key: "qoj:3347", source: "cup", startedAt: 1000, duration: 18000, format: "ICPC",
+        tasks: [{ id: "17159", rating: 2100, publishedRating: 2200 }, { id: "17160", rating: 2500 }],
+        revision: "first", capturedAt: Date.now()
+      });
+      for (const solves of [20, 161]) {
+        await Effect.runPromise(upsertFetchedContest(database, JUDGES.Qoj, JUDGES.Qoj, {
+          judgeId: "3347", link: "https://qoj.ac/contest/3347", name: "Stage", participants: 242, stars: 4,
+          problems: ["17159", "17160"].map(judgeId => ({
+            judgeId, name: judgeId, link: `https://qoj.ac/contest/3347/problem/${judgeId}`, solves
+          }))
+        }));
+      }
+      expect(await database.db.select({
+        id: problems.judgeId, solves: problems.solves, rating: problems.rating
+      }).from(problems).orderBy(problems.judgeId)).toEqual([
+        { id: "17159", solves: 161, rating: 2200 },
+        { id: "17160", solves: 161, rating: 2100 }
+      ]);
+    });
+  });
+
   it("skips unchanged participation writes and preserves real submissions over placeholders", async () => {
     await withDatabase(async (database) => {
       const now = new Date("2026-01-01T00:00:00Z");

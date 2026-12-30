@@ -2,6 +2,12 @@
 
 The local job stores contest results for eligible Judge Users, including those without a Trainer account. It never adds Profiles, Friends, Class members, submissions or personal progress. It has no production mode. It leaves the catalog, live practice level and Friends bonus untouched.
 
+## Published problem ratings
+
+The local replay does not publish its results. A separate release can set `publishedRating` on selected Cup tasks in `contest_fields.tasks` and update the matching catalog rows together. Match by QOJ contest and problem ID. Only use a non-null candidate with a non-null display offset from earlier stages. Add the offset and round to the nearest hundred. This is an approximate team difficulty. Keep the archived `rating` unchanged for replay.
+
+QOJ sync uses an explicit judge rating first, then the published value, then its usual solve-count estimate. Replacing a standings snapshot clears the old publication on that field. Recompute and republish after a rejudge. Internal entrant ratings remain independent of profile levels and Friends.
+
 ## Try the public sample
 
 Use Node 24 and run from the repository root after installing dependencies and building the workspace.
