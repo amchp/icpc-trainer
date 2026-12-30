@@ -1,0 +1,61 @@
+import { JUDGE_SOURCE_FILTERS, median } from "@icpc-trainer/shared";
+import type { IndexedProblem } from "./problemSnapshot.js";
+
+const practiceMargin = 200;
+type Problem = Pick<IndexedProblem, "id" | "judge" | "contestId" | "contestName" | "inUpsolving" |
+  "hasSubmission" | "tags" | "rating" | "status" | "displayProblemName" | "problemLink">;
+type Topic = {
+  tag: string;
+  total: number;
+  misses: Problem[];
+  contests: Set<number>;
+  lowestMiss: Map<number, number>;
+};
+
+export function compareTopics(rows: readonly Problem[]) {
+  const topics = new Map<string, Topic>();
+  const contests = new Set<number>();
+  let total = 0, missed = 0;
+
+  // Follow the same per-problem participation flag as the Problems table.
+  for (const problem of rows) {
+    if (problem.judge !== "codeforces" || !problem.inUpsolving) continue;
+    const { contestId, rating, status } = problem;
+    if (!problem.tags.length || rating <= 0) continue;
+    contests.add(contestId);
+    total++;
+    if (status !== "solved") missed++;
+    for (const tag of problem.tags) {
+      let topic = topics.get(tag);
+      if (!topic) {
+        topic = { tag, total: 0, misses: [], contests: new Set(), lowestMiss: new Map() };
+        topics.set(tag, topic);
+      }
+      topic.total++;
+      topic.contests.add(contestId);
+      if (status === "solved") continue;
+      topic.misses.push(problem);
+      // Give each contest one vote, even when several hard tasks share a tag.
+      topic.lowestMiss.set(contestId, Math.min(rating, topic.lowestMiss.get(contestId) ?? Infinity));
+    }
+  }
+
+  const results = [...topics.values()].filter(topic => topic.misses.length).map(topic => {
+    const { tag, misses, lowestMiss } = topic;
+    misses.sort((a, b) => a.rating - b.rating || a.id - b.id);
+    const frequency = lowestMiss.size;
+    const level = Math.round(median([...lowestMiss.values()]) / 100) * 100;
+    const search = {
+      tags: tag,
+      judges: [JUDGE_SOURCE_FILTERS.CodeforcesContest, JUDGE_SOURCE_FILTERS.CodeforcesGym].join(","),
+      participation: "participated" as const,
+      defaultSort: "rating-asc" as const,
+      maxRating: level + practiceMargin
+    };
+    return { tag, total: topic.total, contests: topic.contests.size, frequency, misses, level, search };
+  });
+  results.sort((a, b) => a.search.maxRating - b.search.maxRating || a.tag.localeCompare(b.tag));
+  return { total, missed, contests: contests.size, results };
+}
+
+export type TopicResult = ReturnType<typeof compareTopics>["results"][number];

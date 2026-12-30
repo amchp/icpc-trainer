@@ -7,6 +7,7 @@ import type {
 import type { practiceScore } from "./practiceScore.js";
 import { judgeSearchText } from "./JudgeDisplay.js";
 import {
+  problemKey,
   toSearchableUpsolvingProblemRow,
   type SearchableUpsolvingProblemRow,
 } from "./upsolvingProblemTableModel.js";
@@ -19,9 +20,7 @@ export interface CombinedProblemRow extends SearchableUpsolvingProblemRow {
   readonly id?: number;
   readonly inCatalog: boolean;
 }
-export const problemKey = (
-  row: Pick<UpsolvingProblemRow, "judge" | "problemJudgeId">,
-): string => `${row.judge}:${row.problemJudgeId}`;
+export { problemKey };
 // React Query preserves unchanged input objects. Weak keys let removed pages and
 // signed-out users release the derived rows along with the underlying data.
 const catalogRows = new WeakMap<FindProblemRow, CombinedProblemRow>();

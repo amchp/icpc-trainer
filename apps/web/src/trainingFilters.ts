@@ -20,6 +20,7 @@ export type ProblemParticipation = "all" | "participated" | "not-participated";
 export type ContestParticipation = "all" | "participated" | "not-participated";
 export interface ProblemFilters extends UpsolvingFilterState {
   readonly participation: ProblemParticipation;
+  readonly defaultSort?: "rating-asc";
   readonly minRating?: number;
   readonly maxRating?: number;
   readonly selectedTags: readonly string[];
@@ -66,16 +67,19 @@ const rating = (value: unknown): number | undefined => {
 export interface ProblemSearch
   extends UpsolvingFilterSearch, FindProblemsFilterSearch {
   readonly participation?: ProblemParticipation;
+  readonly defaultSort?: ProblemFilters["defaultSort"];
 }
 export interface ContestSearch extends JudgeFilterSearch {
   readonly duration?: DurationLimit;
   readonly participation?: ContestParticipation;
 }
+const problemDefaultSort = (value: unknown) => value === "rating-asc" ? value : undefined;
 export const validateProblemSearch = (
   search: Record<string, unknown>,
 ): ProblemSearch => ({
   ...validateUpsolvingFilterSearch(search),
   ...validateFindProblemsFilterSearch(search),
+  defaultSort: problemDefaultSort(search.defaultSort),
   minRating: rating(search.minRating),
   maxRating: rating(search.maxRating),
   participation:
@@ -94,6 +98,7 @@ export const problemFilterUrlConfig: UrlFilterConfig<ProblemFilters> = {
   fromSearch: (search) => ({
     ...problemSources.fromSearch(search),
     participation: problemParticipation(search),
+    defaultSort: problemDefaultSort(search.defaultSort),
     minRating: rating(search.minRating),
     maxRating: rating(search.maxRating),
     selectedTags:
@@ -103,6 +108,7 @@ export const problemFilterUrlConfig: UrlFilterConfig<ProblemFilters> = {
   }),
   toSearch: (filters) => ({
     ...problemSources.toSearch(filters),
+    defaultSort: filters.defaultSort,
     participation: filters.participation === "all" ? undefined : filters.participation,
     // Remove the legacy parameter when editing or resetting an old shared link.
     view: undefined,

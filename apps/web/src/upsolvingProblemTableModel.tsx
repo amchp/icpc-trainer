@@ -14,6 +14,10 @@ export const upsolvingStatusFilterOptions = ["upsolved", "in_progress", "attempt
 export type UpsolvingStatusFilter = typeof upsolvingStatusFilterOptions[number];
 export const defaultUpsolvingStatusFilters: readonly UpsolvingStatusFilter[] = ["upsolved", "in_progress", "attempted", "review_later"];
 
+export const problemKey = (
+  row: Pick<UpsolvingProblemRow, "judge" | "problemJudgeId">,
+): string => `${row.judge}:${row.problemJudgeId}`;
+
 export type SearchableUpsolvingProblemRow = UpsolvingProblemRow & {
   readonly displayProblemName: string;
   readonly searchText: string;

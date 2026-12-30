@@ -1,8 +1,8 @@
 import type { ProblemCatalog, ProblemSnapshot, ProblemVersions } from "@icpc-trainer/api";
 import type { UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
 import { practiceLevel, practiceScore } from "./practiceScore.js";
-import { problemKey, type CombinedProblemRow } from "./combinedTrainingModel.js";
-import { toSearchableUpsolvingProblemRow } from "./upsolvingProblemTableModel.js";
+import type { CombinedProblemRow } from "./combinedTrainingModel.js";
+import { problemKey, toSearchableUpsolvingProblemRow } from "./upsolvingProblemTableModel.js";
 
 export type CompleteSnapshot = Required<ProblemSnapshot>;
 export type StoredCatalog = Pick<CompleteSnapshot, "catalog" | "statistics"> & {
@@ -25,7 +25,12 @@ export function mergeSnapshot(update: ProblemSnapshot, previous?: StoredCatalog 
   return { catalog, statistics, personal, versions };
 }
 
-type IndexedProblem = CombinedProblemRow & { id: number; simulated: boolean };
+export type IndexedProblem = CombinedProblemRow & {
+  id: number;
+  contestId: number;
+  simulated: boolean;
+  hasSubmission: boolean;
+};
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 // Build search strings once per snapshot. Manual edits only replace the affected row.
@@ -75,7 +80,7 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
         ? practiceScore(rating, level, signals.participants[contest], signals.solves[id],
           inUpsolving && status === "attempted" ? signals.upsolving?.[id] : undefined)
         : undefined;
-      rows.push({ ...row, id, inCatalog, inUpsolving, simulated: simulated.has(contest),
+      rows.push({ ...row, id, contestId: contest, hasSubmission: tried, inCatalog, inUpsolving, simulated: simulated.has(contest),
         ...(practice && { practice }),
         tags: tags.map(tag => source.tags[tag]!) });
       if (!inCatalog) contestOrder.set(id, simulated.get(contest)!);
@@ -93,7 +98,7 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
 }
 
 export function applyReviews(index: ReturnType<typeof indexProblems>, manual: Record<number, UpsolvingManualProblemStatus>) {
-  const result: CombinedProblemRow[] = [];
+  const result: IndexedProblem[] = [];
   for (const row of index.rows) {
     const status = manual[row.id];
     if (status && row.status !== "solved") {
