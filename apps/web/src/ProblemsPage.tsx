@@ -46,10 +46,8 @@ export function ProblemsPage({
     retry: false
   });
   // The snapshot already contains the complete Codeforces tag dictionary.
-  const tagOptions = useMemo(() => [
-    ...(query.data?.catalog.tags ?? catalog?.tags.map(tag => tag.name) ?? []),
-    ...personal.rows.flatMap(row => row.tags ?? [])
-  ], [query.data?.catalog.tags, catalog?.tags, personal.rows]);
+  const tagOptions = useMemo(() => query.data?.catalog.tags ?? catalog?.tags.map(tag => tag.name) ?? [],
+    [query.data?.catalog.tags, catalog?.tags]);
 
   return (
     <PrivateTagOptions value={tagOptions}>

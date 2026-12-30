@@ -29,7 +29,8 @@ export const training = {
     all: "All problems", missing: "To classify", filter: "Filter by journal",
     reasons: {
       smooth: "Smooth solve", missedCase: "Missed case", misread: "Misread", approach: "Wrong approach",
-      bug: "Coding bug", time: "Out of time", handoff: "Handoff"
+      editorial: "Read the editorial",
+      bug: "Coding bug", time: "Out of time"
     }
   },
   problemsTitle: "Problems",
@@ -93,10 +94,9 @@ export const training = {
     invalidContest: "Enter a full HTTP or HTTPS link to a contest.",
     tags: "My tags",
     toggleTags: "Toggle tag suggestions",
-    searchTags: "Search or add tags",
-    createTag: "Add “{{tag}}”",
+    searchTags: "Search tags",
     removeTag: "Remove {{tag}}",
-    noTags: "Type a tag to add it.",
+    noTags: "No matching tags.",
     tagLimit: "You can select up to 20 tags.",
     edit: "Edit details",
     submit: "Save problem",

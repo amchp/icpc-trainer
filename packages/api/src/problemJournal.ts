@@ -5,6 +5,7 @@ import { and, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { requireAppUser } from "./appUsers.js";
+import { selectedTags, validateCatalogTags } from "./catalogTags.js";
 import type { ApiContext } from "./index.js";
 import { accessibleProblem, rosterIds } from "./problemMetadata.js";
 
@@ -17,9 +18,9 @@ const entry = z.object({
     .refine(reasons => new Set(reasons).size === reasons.length)
     .refine(reasons => reasons.length === 1 || !reasons.includes("smooth")),
   context: z.enum(["solo", "team"]),
-  tags: z.array(z.string().trim().min(1).max(50)).max(20).transform(tags => [...new Set(tags)]),
+  tags: selectedTags,
   note: z.string().trim().max(280)
-}).refine(value => !value.reasons.includes("handoff") || value.context === "team");
+});
 
 export type JournalEntry = z.output<typeof entry>;
 
@@ -58,18 +59,21 @@ export const createProblemJournalRouter = (t: TrpcInstance) => t.router({
       note: journal.note
     }).from(journal).innerJoin(problems, eq(problems.id, journal.problemId))
       .where(and(ownerKey(owner, input), completedProblem(ctx.database, owner))).get();
-    return row ?? null;
+    // Keep notes and tags editable when an older entry only had a retired choice.
+    return row ? { ...row, reasons: row.reasons.filter(reason => JOURNAL_REASONS.includes(reason)) } : null;
   }),
   save: t.procedure.input(z.object({ problemId, entry: entry.nullable() })).mutation(async ({ ctx, input }) => {
     const appUserId = requireAppUser(ctx.appUser).id;
     const { db } = ctx.database;
-    const problem = await db.select({ id: problems.id }).from(problems)
+    const problem = await db.select({ id: problems.id, tags: journal.tags }).from(problems)
+      .leftJoin(journal, ownerKey(appUserId, input.problemId))
       .where(and(eq(problems.id, input.problemId), completedProblem(ctx.database, appUserId))).get();
     if (!problem) throw new TRPCError({ code: "NOT_FOUND", message: "Completed problem was not found." });
     if (!input.entry) {
       await db.delete(journal).where(ownerKey(appUserId, input.problemId)).run();
       return;
     }
+    await validateCatalogTags(ctx.database, input.entry.tags, problem.tags);
     const values = { ...input.entry, updatedAt: new Date() };
     await db.insert(journal).values({ appUserId, problemId: problem.id, createdAt: values.updatedAt, ...values })
       .onConflictDoUpdate({ target: [journal.appUserId, journal.problemId], set: values }).run();

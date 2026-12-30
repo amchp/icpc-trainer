@@ -43,7 +43,8 @@ it("keeps past private tags editable at the selection limit", () => {
   expect(screen.getByRole("option", { name: "graphs" })).toHaveAttribute("aria-disabled", "true");
   fireEvent.keyDown(input, { key: "Enter" });
   expect(screen.queryByRole("button", { name: "Remove graphs" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("option", { name: "practice 1" }));
+  expect(screen.queryByRole("option", { name: "practice 1" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove practice 1" }));
   fireEvent.click(screen.getByRole("option", { name: "graphs" }));
   expect(screen.getByRole("button", { name: "Remove graphs" })).toBeVisible();
   fireEvent.blur(input);

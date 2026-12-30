@@ -29,7 +29,8 @@ export const training = {
     all: "Todos", missing: "Por clasificar", filter: "Filtrar por diario",
     reasons: {
       smooth: "Sin dificultad", missedCase: "Caso omitido", misread: "Leí mal", approach: "Enfoque incorrecto",
-      bug: "Error de código", time: "Faltó tiempo", handoff: "Cambio de turno"
+      editorial: "Leí el editorial",
+      bug: "Error de código", time: "Faltó tiempo"
     }
   },
   problemsTitle: "Problemas",
@@ -94,10 +95,9 @@ export const training = {
     invalidContest: "Ingresa un enlace HTTP o HTTPS completo a un concurso.",
     tags: "Mis etiquetas",
     toggleTags: "Mostrar u ocultar etiquetas",
-    searchTags: "Buscar o añadir etiquetas",
-    createTag: "Añadir «{{tag}}»",
+    searchTags: "Buscar etiquetas",
     removeTag: "Quitar {{tag}}",
-    noTags: "Escribe una etiqueta para añadirla.",
+    noTags: "No hay etiquetas que coincidan.",
     tagLimit: "Puedes seleccionar hasta 20 etiquetas.",
     edit: "Editar detalles",
     submit: "Guardar problema",

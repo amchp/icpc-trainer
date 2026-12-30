@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Plus, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "./components/ui.js";
@@ -16,9 +16,9 @@ export function PrivateTagPicker({ selected, onChange }: {
   const { t } = useTranslation("training");
   const { locale } = useLocale();
   const tags = useContext(PrivateTagOptions);
-  const options = useMemo(() => [...new Set([...tags, ...selected])]
+  const options = useMemo(() => [...new Set(tags)]
     .filter(tag => tag.length <= 50)
-    .sort((a, b) => compareText(a, b, locale)), [tags, selected, locale]);
+    .sort((a, b) => compareText(a, b, locale)), [tags, locale]);
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -29,8 +29,6 @@ export function PrivateTagPicker({ selected, onChange }: {
   // Enter should pick "trees" before "segment trees" for an exact search.
   const exact = matches.findIndex(tag => tag.toLowerCase() === term);
   if (exact > 0) matches.unshift(...matches.splice(exact, 1));
-  const custom = term && !term.includes(",") && exact < 0 ? search.trim() : undefined;
-  if (custom) matches.push(custom);
   const active = open && matches[index] ? `${id}-${index}` : undefined;
   const full = selected.length >= maxTags;
 
@@ -104,11 +102,10 @@ export function PrivateTagPicker({ selected, onChange }: {
                   className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm break-all hover:bg-zinc-800",
                     i === index && "bg-zinc-800", checked && "text-blue-300", disabled && "cursor-default opacity-50")}
                   onClick={() => { if (!disabled) toggle(tag); }}>
-                  {tag === custom ? <Plus className="size-4 shrink-0" /> :
-                    <span className="grid size-4 shrink-0 place-items-center rounded border border-zinc-600">
-                      {checked && <Check className="size-3.5" />}
-                    </span>}
-                  {tag === custom ? t("private.createTag", { tag }) : tag}
+                  <span className="grid size-4 shrink-0 place-items-center rounded border border-zinc-600">
+                    {checked && <Check className="size-3.5" />}
+                  </span>
+                  {tag}
                 </li>
               );
             })}

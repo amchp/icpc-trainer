@@ -5,6 +5,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { requireAppUser } from "./appUsers.js";
+import { selectedTags, validateCatalogTags } from "./catalogTags.js";
 import type { ApiContext } from "./index.js";
 import { rosterIds } from "./problemMetadata.js";
 
@@ -16,7 +17,7 @@ const details = z.object({
   rating: z.number().int().positive(),
   contestName: z.string().trim().max(200).optional(),
   contest: z.string().trim().max(2048).refine(value => !value || !!parseContestLink(value)).optional(),
-  tags: z.array(z.string().trim().min(1).max(50)).max(20).default([]).transform(tags => [...new Set(tags)])
+  tags: selectedTags.default([])
 });
 const fields = {
   id: problems.id, title: problems.name, link: problems.link,
@@ -56,6 +57,7 @@ export const createPrivateProblemsRouter = (t: TrpcInstance) => t.router({
       )).get();
       if (publicRow) throw new TRPCError({ code: "CONFLICT" });
     }
+    await validateCatalogTags(ctx.database, input.tags);
     // The existing unique (judge_id, judge) index serializes simultaneous adds.
     // This namespace cannot be matched by a judge sync or submission.
     const row = await db.insert(problems).values({
@@ -66,9 +68,14 @@ export const createPrivateProblemsRouter = (t: TrpcInstance) => t.router({
     return row;
   }),
 
-  edit: t.procedure.input(details.extend({ id }).strict()).mutation(async ({ ctx, input }) =>
-    changed(await ctx.database.db.update(problems).set(metadata(input))
-      .where(owned(requireAppUser(ctx.appUser).id, input.id)).returning(fields).get())),
+  edit: t.procedure.input(details.extend({ id }).strict()).mutation(async ({ ctx, input }) => {
+    const target = owned(requireAppUser(ctx.appUser).id, input.id);
+    if (input.tags.length) {
+      const existing = await ctx.database.db.select({ tags: problems.privateTags }).from(problems).where(target).get();
+      await validateCatalogTags(ctx.database, input.tags, changed(existing).tags);
+    }
+    return changed(await ctx.database.db.update(problems).set(metadata(input)).where(target).returning(fields).get());
+  }),
 
   complete: t.procedure.input(z.strictObject({ id, completed: z.boolean() })).mutation(async ({ ctx, input }) =>
     changed(await ctx.database.db.update(problems).set({
