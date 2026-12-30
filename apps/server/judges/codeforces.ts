@@ -453,6 +453,7 @@ function virtualRun({ author, contestId, creationTimeSeconds }: CodeforcesSubmis
 
 const toSubmission = (submission: CodeforcesSubmission): JudgeSubmission => ({
   ...virtualRun(submission),
+  ...(submission.author?.participantType === "PRACTICE" && !submission.author.ghost && { isPractice: true }),
   judgeId: String(submission.id),
   judgeContestId: String(submission.contestId),
   judgeProblemId: `${submission.contestId}${submission.problem.index}`,

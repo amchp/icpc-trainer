@@ -45,7 +45,7 @@ export function useProblemSnapshot() {
   const data = query.data;
   const index = useMemo(() => data && indexProblems(data),
     [data?.catalog, data?.statistics, data?.personal.attempted, data?.personal.solved,
-      data?.personal.practice, data?.personal.friendCounts, data?.personal.simulated, data?.personal.extra, data?.personal.extraStatistics]);
+      data?.personal.practice, data?.personal.practiceCutoffs, data?.personal.friendCounts, data?.personal.simulated, data?.personal.extra, data?.personal.extraStatistics]);
   const rows = useMemo(() => index && data && applyReviews(index, data.personal.manual), [index, data]);
   const mutation = useMutation({
     mutationFn: async (input: Edit) => {

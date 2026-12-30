@@ -5,6 +5,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { practiceCutoffs } from "./practiceImports.js";
 import { practiceSignals, type PracticeSignals } from "./practiceSignals.js";
 import { profileKey } from "./upsolvingComparisons.js";
 import { rosterIds } from "./problemMetadata.js";
@@ -31,6 +32,7 @@ export interface PersonalProblems {
   friendCounts: number[];
   simulated: number[];
   practice?: PracticeSignals;
+  practiceCutoffs?: Record<number, number>;
   manual: Record<number, UpsolvingManualProblemStatus>;
   extra: ProblemCatalog;
   extraStatistics: Metrics[];
@@ -123,6 +125,7 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
   const profiles = rosterIds(database, appUserId, USER_TYPES.Profile);
   const simulated = database.db.select({ id: states.contestId }).from(states)
     .where(and(eq(states.simulated, true), inArray(states.userId, profiles)));
+  const cutoffs = practiceCutoffs(database, appUserId);
   const [handles, overrides, simulations, extraRows, tokens, members] = await database.db.batch([
     database.db.select({ id: membership.userId, role: membership.role, progress: problemProgress }).from(membership)
       .leftJoin(problemProgress, eq(problemProgress.userId, membership.userId))
@@ -130,9 +133,10 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
     database.db.select({ id: reviews.problemId, status: reviews.status })
       .from(reviews).where(eq(reviews.appUserId, appUserId)),
     database.db.select({
-      id: contests.id, profiles: comparisons.profiles, counts: comparisons.counts,
+      id: contests.id, cutoff: cutoffs.cutoff, profiles: comparisons.profiles, counts: comparisons.counts,
       current: sql`json_group_array(${states.userId})`.mapWith((ids): number[] => JSON.parse(ids))
     }).from(states).innerJoin(contests, eq(contests.id, states.contestId))
+      .leftJoin(cutoffs, eq(cutoffs.contestId, contests.id))
       .leftJoin(comparisons, and(eq(comparisons.appUserId, appUserId), eq(comparisons.contestId, contests.id)))
       .where(and(eq(states.simulated, true), inArray(states.userId, profiles))).groupBy(contests.id)
       .orderBy(desc(contests.updatedAt), asc(contests.name), asc(contests.id)),
@@ -188,6 +192,8 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
     manual: Object.fromEntries(overrides.filter(r => position.has(r.id)).map(r => [r.id, r.status])),
     simulated: simulatedIds, practice: signals, extra: extra.catalog, extraStatistics: extra.statistics
   };
+  const active = simulations.flatMap(r => r.cutoff ? [[r.id, r.cutoff]] : []);
+  if (active.length) personal.practiceCutoffs = Object.fromEntries(active);
   // Repairs read after the batch, so only those need another version check.
   const after = repaired.size ? await revisions(database, appUserId) : fingerprint(appUserId, tokens, members);
   return { personal, after };

@@ -1,6 +1,7 @@
 import {
   AppUserIdTag,
   rebuildProblemProgress,
+  recordPracticeImports,
   type AppScopedJudgeSyncInput,
   type JudgeSyncEvent,
   type JudgeSyncInput,
@@ -307,6 +308,15 @@ const runCodeforcesSyncProgram = (
       const result = yield* Effect.either(syncEffect({
         provider, phase: SYNC_OPERATION_PHASES.Database, action: "rebuild problem progress"
       }, () => rebuildProblemProgress(database, [...deferredProgress])));
+      if (result._tag === "Left") {
+        summary.errors += 1;
+        yield* emit(syncOperationErrorEvent(result.left, contestProgress.stepsTotal, 0));
+      }
+    }
+    if (summary.errors === 0 && syncUsers.some(user => user.role === USER_TYPES.Profile)) {
+      const result = yield* Effect.either(syncEffect({
+        provider, phase: SYNC_OPERATION_PHASES.Database, action: "record practice imports"
+      }, () => recordPracticeImports(database, input.appUserId)));
       if (result._tag === "Left") {
         summary.errors += 1;
         yield* emit(syncOperationErrorEvent(result.left, contestProgress.stepsTotal, 0));

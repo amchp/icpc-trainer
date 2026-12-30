@@ -60,10 +60,13 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
       const i = index + offset;
       const accepted = has(solved, i);
       const inCatalog = judge === "codeforces" && (!accepted || !simulated.has(contest));
-      const inUpsolving = simulated.has(contest) && submitted.has(contest);
       if (!inCatalog && !simulated.has(contest)) return;
       const [rating, solvePercentage] = metrics[index]!;
-      const status = accepted ? "solved" : has(attempted, i) ? "attempted" : inUpsolving ? "upsolved" : "new";
+      const tried = has(attempted, i);
+      const cutoff = personal.practiceCutoffs?.[contest] ?? 0;
+      const inUpsolving = simulated.has(contest) && submitted.has(contest) &&
+        (accepted || tried || rating <= 0 || rating > cutoff);
+      const status = accepted ? "solved" : tried ? "attempted" : inUpsolving ? "upsolved" : "new";
       const row = toSearchableUpsolvingProblemRow({
         judge, problemJudgeId, problemName, problemLink, rating, solvePercentage, status,
         contestName: source.contests[contest]!, friendSolvedCount: personal.friendCounts[i]!

@@ -10,7 +10,7 @@ import { syncEffect, SyncOperationError, type SyncOperationContext, type SyncUse
 
 const { contests, userContestStates } = schema;
 
-type ContestStateSubmission = Pick<JudgeSubmission, "judgeProblemId" | "verdict" | "submittedAt">;
+type ContestStateSubmission = Pick<JudgeSubmission, "judgeProblemId" | "verdict" | "submittedAt" | "isPractice">;
 
 export interface ContestParticipationInput {
   readonly user: SyncUser;
@@ -239,6 +239,7 @@ const upsertUserContestStates = async (
       submissionCount: Math.max(entry.submissions.length, 1),
       acceptedCount,
       distinctProblemCount,
+      practiceOnly: distinctProblemCount > 0 && entry.submissions.every(s => s.isPractice),
       simulated: distinctProblemCount >= 2,
       lastSubmissionAt,
       updatedAt: timestamp

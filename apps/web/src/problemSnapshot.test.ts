@@ -86,3 +86,20 @@ it("scores using the full contest before filters and preserves scores across man
   expect(scoreFor(12).score).toBe(first.fit);
   expect(scoreFor(19).score).toBeGreaterThan(first.fit);
 });
+
+it("keeps easy practice siblings searchable and uses participation after review edits", () => {
+  const personal = { ...snapshot.personal, practiceCutoffs: { 1: 900 } };
+  const index = indexProblems({ ...snapshot, personal });
+  const sibling = (manual = {}) => applyReviews(index, manual).find(row => row.id === 11);
+  expect(sibling()).toMatchObject({ inCatalog: true, inUpsolving: false, status: "new" });
+  expect(sibling({ 11: "in_progress" })).toMatchObject({ inUpsolving: true, status: "in_progress" });
+  expect(sibling({ 11: "review_later" })).toMatchObject({ inUpsolving: true, status: "review_later" });
+  expect(sibling()?.inUpsolving).toBe(false);
+  expect(index.rows.find(row => row.id === 10)).toMatchObject({ inUpsolving: true, status: "attempted" });
+  expect(index.rows.find(row => row.id === 12)).toMatchObject({ inUpsolving: true, status: "solved" });
+  for (const rating of [0, 901]) {
+    const statistics = snapshot.statistics.slice();
+    statistics[1] = [rating, 0];
+    expect(indexProblems({ ...snapshot, statistics, personal }).rows.find(row => row.id === 11)?.inUpsolving).toBe(true);
+  }
+});

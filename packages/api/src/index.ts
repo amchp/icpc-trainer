@@ -1,6 +1,7 @@
 export { refreshUpsolvingComparisons } from "./contestDetail.js";
 export type { ContestTimeline, ContestRun, PeerStats, TimelineProblem, TimelineSubmission } from "./contestDetail.js";
 export type { ProblemCatalog, PersonalProblems, ProblemSnapshot, ProblemVersions } from "./problemSnapshot.js";
+export { recordPracticeImports } from "./practiceImports.js";
 export { rebuildProblemProgress } from "./problemProgress.js";
 import { APP_SERVICE_ID, type HealthStatus } from "@icpc-trainer/shared";
 import type { DatabaseService } from "@icpc-trainer/db";

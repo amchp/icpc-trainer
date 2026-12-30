@@ -6,9 +6,10 @@ import {
   type JudgeProvider,
   type UpsolvingProblemStatus
 } from "@icpc-trainer/shared";
-import { and, isNull, asc, avg, count, countDistinct, desc, eq, exists, inArray, sql, sum } from "drizzle-orm";
+import { and, isNull, asc, avg, count, countDistinct, desc, eq, exists, gt, inArray, lte, notExists, notInArray, sql, sum } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
+import { practiceCutoffs } from "./practiceImports.js";
 import { problemMetadata, rosterIds } from "./problemMetadata.js";
 
 const { contests, problems, submissions } = schema;
@@ -163,6 +164,21 @@ function toProblemRow(row: ProblemResult, hasAccepted: boolean, attempted: boole
   };
 }
 
+// Apply exclusions before LIMIT, otherwise skipped easy rows can fill a preview.
+// An attempt (including an acceptance) or a personal status always takes priority.
+function includedInUpsolving(database: DatabaseService, appUserId: number) {
+  const cutoffs = practiceCutoffs(database, appUserId);
+  const profiles = rosterIds(database, appUserId, USER_TYPES.Profile);
+  const submitted = database.db.select({ id: submissions.id }).from(submissions)
+    .where(and(eq(submissions.problemId, problems.id), inArray(submissions.userId, profiles)));
+  const manual = database.db.select({ id: appUserProblemReviews.problemId }).from(appUserProblemReviews)
+    .where(and(eq(appUserProblemReviews.appUserId, appUserId), eq(appUserProblemReviews.problemId, problems.id)));
+  const skipped = database.db.select({ id: problems.id }).from(cutoffs)
+    .innerJoin(problems, eq(problems.contestId, cutoffs.contestId))
+    .where(and(gt(problems.rating, 0), lte(problems.rating, cutoffs.cutoff), notExists(submitted), notExists(manual)));
+  return notInArray(problems.id, skipped);
+}
+
 const problemOrder = () => [desc(contests.updatedAt), asc(contests.name), asc(problems.rating), asc(problems.judgeId), asc(problems.id)];
 
 export async function getUpsolvingProblemPreview(database: DatabaseService, appUserId: number, limit = 50) {
@@ -174,7 +190,7 @@ export async function getUpsolvingProblemPreview(database: DatabaseService, appU
   const candidates = database.db.select({ id: problems.id })
     .from(problems)
     .innerJoin(contests, eq(contests.id, problems.contestId))
-    .where(and(isNull(problems.appUserId), inArray(problems.contestId, simulated)))
+    .where(and(isNull(problems.appUserId), inArray(problems.contestId, simulated), includedInUpsolving(database, appUserId)))
     .orderBy(...problemOrder())
     .limit(limit);
 
@@ -229,7 +245,7 @@ export const getUpsolvingOverview = async (
       eq(appUserProblemReviews.appUserId, appUserId),
       eq(appUserProblemReviews.problemId, problems.id)
     ))
-    .where(eq(userContestStates.simulated, true))
+    .where(and(eq(userContestStates.simulated, true), includedInUpsolving(database, appUserId)))
     .groupBy(problems.id)
     .orderBy(...problemOrder())
     .limit(limit ?? -1);
