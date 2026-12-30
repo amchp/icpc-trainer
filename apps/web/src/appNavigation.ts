@@ -1,12 +1,19 @@
 import { LEARNING_GUIDE_IDS, type LearningGuideId } from "@icpc-trainer/shared";
 import type { TFunction } from "i18next";
 
+// External navigation only. The user copies their own status data from a signed-in tab.
+export const leetcodeStatusUrl = "https://leetcode.com/api/problems/all/";
+
 export const appPaths = {
   animations: "/animations",
   account: "/account",
   connectJudges: "/connect-judges",
   connectCodeforces: "/connect-judges/codeforces",
   connectQoj: "/connect-judges/qoj",
+  connectCodeforcesTutorial: "/connect-judges/codeforces/tutorial",
+  leetcodeImport: "/connect-judges/leetcode/import-solves",
+  leetcodeImportGuide: "/connect-judges/leetcode/import",
+  connectLeetcodeTutorial: "/connect-judges/leetcode/tutorial",
   connectQojTutorial: "/connect-judges/qoj/tutorial",
   contestFinder: "/contest-finder",
   contests: "/contests",

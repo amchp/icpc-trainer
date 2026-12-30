@@ -71,13 +71,42 @@ const connectJudgesRoute = createRoute({
 const connectJudgeProviderRoute = createRoute({
   getParentRoute: () => standaloneRoute,
   path: "/connect-judges/$provider",
+  beforeLoad: ({ location, params }) => {
+    if (params.provider === "leetcode" && location.hash === "import") {
+      throw redirect({ to: appPaths.leetcodeImport, replace: true });
+    }
+  },
   component: lazyRouteComponent(() => import("./ConnectJudgeProviderRoute.js"), "ConnectJudgeProviderRoute")
+});
+
+const codeforcesTutorialRoute = createRoute({
+  getParentRoute: () => standaloneRoute,
+  path: appPaths.connectCodeforcesTutorial,
+  component: lazyRouteComponent(() => import("./JudgeTutorialPage.js"), "CodeforcesTutorialPage")
+});
+
+const leetcodeTutorialRoute = createRoute({
+  getParentRoute: () => standaloneRoute,
+  path: appPaths.connectLeetcodeTutorial,
+  component: lazyRouteComponent(() => import("./JudgeTutorialPage.js"), "LeetcodeTutorialPage")
+});
+
+const leetcodeImportRoute = createRoute({
+  getParentRoute: () => standaloneRoute,
+  path: appPaths.leetcodeImport,
+  component: lazyRouteComponent(() => import("./LeetcodeProgressImport.js"), "LeetcodeProgressImport")
+});
+
+const leetcodeImportGuideRoute = createRoute({
+  getParentRoute: () => standaloneRoute,
+  path: appPaths.leetcodeImportGuide,
+  component: lazyRouteComponent(() => import("./JudgeTutorialPage.js"), "LeetcodeImportGuidePage")
 });
 
 const qojConnectJudgeTutorialRoute = createRoute({
   getParentRoute: () => standaloneRoute,
   path: appPaths.connectQojTutorial,
-  component: lazyRouteComponent(() => import("./QojConnectJudgeTutorialPage.js"), "QojConnectJudgeTutorialPage")
+  component: lazyRouteComponent(() => import("./JudgeTutorialPage.js"), "QojConnectJudgeTutorialPage")
 });
 
 const upsolvingRoute = createRoute({
@@ -262,6 +291,10 @@ const routeTree = rootRoute.addChildren([
   standaloneRoute.addChildren([
     connectJudgesRoute,
     qojConnectJudgeTutorialRoute,
+    codeforcesTutorialRoute,
+    leetcodeTutorialRoute,
+    leetcodeImportGuideRoute,
+    leetcodeImportRoute,
     connectJudgeProviderRoute
   ])
 ]);

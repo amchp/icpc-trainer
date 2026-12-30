@@ -33,6 +33,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: { hasSyncedContests: false, syncedContestJudges: [] }, isLoading: false })
 }));
 
+vi.mock("./useLeetcode.js", () => ({ useLeetcodeSync: () => ({ connected: false, isPending: false }) }));
 vi.mock("./useProblemIntent.js", () => ({ useProblemIntent: () => ({}) }));
 
 vi.mock("@tanstack/react-router", () => ({

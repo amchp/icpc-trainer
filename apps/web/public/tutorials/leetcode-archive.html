@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeetCode · Local solve reader</title>
+<style>
+  * { box-sizing:border-box }
+  body { color-scheme:dark; margin:0; padding:14px; background:#101723; color:#e4e4e7; font:14px/1.45 system-ui,sans-serif }
+  textarea,button { font:inherit; max-width:100% }
+  button { font:inherit; font-weight:600; border:1px solid #475569; color:#dbeafe; background:#1e293b; padding:7px 12px; border-radius:7px; cursor:pointer }
+  button { background:#2563eb; border-color:#2563eb; color:white }
+  p { margin:9px 0; color:#bfdbfe }
+  .warning { color:#fde68a }
+  textarea { display:block; width:100%; height:78px; resize:none; color:white; background:#172339; padding:14px; border:1px dashed #6487b7; border-radius:8px }
+  textarea::placeholder { color:#c8ddfa }
+  textarea:focus { outline:2px solid #60a5fa; outline-offset:2px }
+  #download { margin-top:5px }
+</style>
+<textarea id="paste" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="status"></textarea>
+<input hidden id="file" type="file" accept=".json,.har,.txt,application/json">
+<p id="status" role="status"></p>
+<button id="download" hidden type="button"></button>
+<script>
+"use strict";
+const es = location.hash === "#es";
+document.documentElement.lang = es ? "es" : "en";
+const file = document.querySelector("#file");
+const statusLine = document.querySelector("#status");
+const paste = document.querySelector("#paste");
+const download = document.querySelector("#download");
+const limit = 64 * 1024 * 1024;
+let cleaned = "";
+paste.placeholder = es ? "Pega el JSON aquí (Ctrl+V o ⌘V)" : "Paste JSON here (Ctrl+V or ⌘V)";
+paste.setAttribute("aria-label", paste.placeholder);
+download.textContent = es ? "Descargar leetcode-solves.json" : "Download leetcode-solves.json";
+statusLine.textContent = es ? "La vista previa aparecerá debajo." : "Your preview will appear below.";
+
+// Only process data the user supplied. A status file contains unsolved rows too.
+function* lists(input) {
+  if (Array.isArray(input?.stat_status_pairs) && !input.errors && !input.log) {
+    const levels = ["EASY", "MEDIUM", "HARD"];
+    const questions = [];
+    for (const row of input.stat_status_pairs) {
+      if (typeof row?.status !== "string" || row.status.toLowerCase() !== "ac") continue;
+      const level = row.difficulty?.level;
+      questions.push({
+        titleSlug: row.stat?.question__title_slug, status: "AC",
+        difficulty: Number.isInteger(level) ? levels[level - 1] : undefined
+      });
+    }
+    yield { questions, solvedTotal: input.num_solved };
+    return;
+  }
+  if (!input?.log) {
+    if (input?.data?.questionList && !input.errors) yield input.data.questionList;
+    return;
+  }
+  for (const entry of input.log.entries) {
+    const { request, response } = entry ?? {};
+    if ([request, response].some(part => part?.cookies?.length ||
+        part?.headers?.some(header => /^(cookie|set-cookie|authorization|proxy-authorization)$/i.test(header.name)))) {
+      throw new Error("private");
+    }
+    if (response?.status !== 200 || !/^https:\/\/(?:www\.)?leetcode\.com\/graphql\/?(?:\?[^#]*)?$/.test(request?.url)) continue;
+    const content = response.content;
+    if (typeof content?.text !== "string") continue;
+    let body;
+    try {
+      const text = content.encoding === "base64"
+        ? new TextDecoder().decode(Uint8Array.from(atob(content.text), c => c.charCodeAt(0)))
+        : content.text;
+      body = JSON.parse(text);
+    } catch { continue; }
+    for (const item of Array.isArray(body) ? body : [body]) {
+      const data = item?.data;
+      if (!data || (item.errors != null && (!Array.isArray(item.errors) || item.errors.length))) continue;
+      yield data.problemsetQuestionListV2 ?? data.problemsetQuestionList ?? data.questionList ?? data.userProgressQuestionList;
+    }
+  }
+}
+
+function combine(input) {
+  const solves = new Map();
+  const totals = new Set();
+  for (const list of lists(input)) {
+    if (!Array.isArray(list?.questions) || !list.questions.length) continue;
+    // num_solved counts accepted problems, unlike num_total which counts the whole catalog.
+    if (Number.isSafeInteger(list.solvedTotal) && list.solvedTotal >= 0) totals.add(list.solvedTotal);
+    let accepted = 0;
+    for (const row of list.questions) {
+      const slug = row?.titleSlug;
+      const status = row?.questionStatus ?? row?.status;
+      if (typeof slug !== "string" || slug.length > 250 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+          typeof status !== "string" || !/^(ac|solved|accepted)$/i.test(status)) continue;
+      const difficulty = typeof row.difficulty === "string" ? row.difficulty.toUpperCase() : "";
+      solves.set(slug, ["EASY","MEDIUM","HARD"].includes(difficulty) ? difficulty : solves.get(slug));
+      accepted++;
+    }
+    // A mixed or unfiltered list's total is not a solved count.
+    const total = list.totalLength ?? list.totalNum ?? list.total;
+    if (accepted === list.questions.length && Number.isSafeInteger(total) && total >= accepted) totals.add(total);
+  }
+  const questions = Array.from(solves, ([titleSlug, difficulty]) => ({ titleSlug, status:"AC", difficulty }));
+  const total = totals.size === 1 ? [...totals][0] : undefined;
+  return { questions, total, conflicting: totals.size > 1 || total < questions.length };
+}
+
+// Only send validated solve fields to the importer. The original text stays in this frame.
+function publish(value) {
+  cleaned = value;
+  if (parent !== window) parent.postMessage({ type: "leetcode-solves", json: value }, location.origin);
+  download.hidden = !value || parent !== window;
+}
+
+function readExport(text) {
+  statusLine.className = "warning";
+  try {
+    const input = JSON.parse(text.trim());
+    const statusFile = Array.isArray(input?.stat_status_pairs);
+    const { questions, total, conflicting } = combine(input);
+    const n = questions.length;
+    if (!n) {
+      if (statusFile) {
+        statusLine.textContent = es ? "No se encontraron problemas aceptados. Inicia sesión en LeetCode y vuelve a copiar el JSON."
+          : "No accepted problems found. Sign in to LeetCode and copy the JSON again.";
+        return;
+      }
+      statusLine.textContent = es ? "No hay respuestas con problemas resueltos. Verifica tu cuenta y copia de nuevo el JSON de LeetCode." : "No solved problems found. Check your account and copy the LeetCode JSON again.";
+      return;
+    }
+    const count = es ? n + " problemas únicos" : n + " unique solves";
+    if (conflicting) {
+      statusLine.textContent = count + (es ? " · Totales distintos. Revisa los filtros y usa una sola cuenta." : " · Conflicting totals. Check filters and use one account.");
+    } else if (total > n) {
+      statusLine.textContent = count + (es ? " de " + total + ". Faltan " + (total - n) + ". Consulta la guía antes de guardar."
+        : " of " + total + ". Missing " + (total - n) + ". Check the guide before saving.");
+    } else {
+      statusLine.className = "";
+      statusLine.textContent = count + (es ? " · Compara con el total de LeetCode." : " · Compare with your LeetCode total.");
+    }
+    publish(JSON.stringify({ data: { questionList: { questions, total: conflicting ? undefined : total } } }));
+  } catch (error) {
+    statusLine.textContent = error.message === "private"
+      ? (es ? "Se detectaron datos privados. Elige el JSON de problemas de LeetCode." : "Private fields detected. Select the LeetCode problem status JSON.")
+      : (es ? "Vuelve a la pestaña del JSON y copia todo el texto (Ctrl+A y Ctrl+C o ⌘A y ⌘C)." : "Return to the JSON tab and copy all the text (Ctrl+A then Ctrl+C, or ⌘A then ⌘C).");
+  }
+}
+
+// Handle only an explicit paste. Never keep the raw account data in the form.
+paste.addEventListener("paste", event => {
+  event.preventDefault();
+  if (file.disabled) return;
+  const text = event.clipboardData?.getData("text/plain") ?? "";
+  publish("");
+  statusLine.className = "warning";
+  if (text.length > limit) {
+    statusLine.textContent = es ? "El texto supera el límite de 64 MB." : "Text exceeds the 64 MB limit.";
+  } else if (/^\s*</.test(text)) {
+    statusLine.textContent = es ? "Esto es HTML. Abre el enlace del JSON y copia el texto visible en esa pestaña."
+      : "This is HTML. Open the JSON link and copy the visible text in that tab.";
+  } else {
+    readExport(text);
+  }
+});
+paste.addEventListener("beforeinput", event => event.preventDefault());
+paste.addEventListener("input", () => { paste.value = ""; });
+
+document.addEventListener("dragover", event => event.preventDefault());
+document.addEventListener("drop", event => {
+  event.preventDefault();
+  readFile(event.dataTransfer.files[0]);
+});
+file.onchange = () => readFile(file.files[0]);
+
+async function readFile(source) {
+  if (!source || file.disabled) return;
+  file.value = "";
+  file.disabled = true;
+  publish("");
+  statusLine.className = "warning";
+  try {
+    if (source.size > limit) {
+      statusLine.textContent = es ? "El archivo supera 64 MB." : "File exceeds 64 MB.";
+      return;
+    }
+    readExport((await source.text()).replace(/^\uFEFF/, ""));
+  } catch {
+    statusLine.textContent = es ? "No se pudo abrir el archivo." : "Could not open the file.";
+  } finally {
+    file.disabled = false;
+  }
+};
+
+download.onclick = () => {
+  if (!cleaned) return;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([cleaned], { type: "application/json" }));
+  link.download = "leetcode-solves.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
+// Optional shortcut for the standalone reader. The user selects a local file.
+async function downloadSolves() {
+  if (parent !== window || file.disabled) return;
+  try {
+    const [handle] = await window.showOpenFilePicker();
+    await readFile(await handle.getFile());
+    if (cleaned) download.click();
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      statusLine.textContent = es ? "Elige el archivo y pulsa Descargar." : "Choose the file and click Download.";
+    }
+  }
+}
+</script>
+</html>

@@ -1,3 +1,4 @@
+import { fetchClistSolves } from "./leetcodeCatalog.js";
 import { AppUserIdTag, appRouter, refreshUpsolvingComparisons, type ApiContext, type AppUser, type CredentialStatusEvent } from "@icpc-trainer/api";
 import { DatabaseServiceTag } from "@icpc-trainer/db";
 import { createHTTPHandler, type CreateHTTPHandlerOptions } from "@trpc/server/adapters/standalone";
@@ -130,6 +131,7 @@ export const startServer = (
     const review = createReviewEndpoint(config, database);
     const apiContextForAppUser = (appUser: AppUser | undefined) => ({
       database,
+      fetchClistSolves,
       judges,
       credentialEvents,
       analytics,
@@ -201,7 +203,7 @@ export const startServer = (
           return;
         }
 
-        Effect.runPromise(Effect.promise(() => runContestFinderCatalogSyncJob(database, judgeRegistry)))
+        Effect.runPromise(Effect.promise(() => runContestFinderCatalogSyncJob(database, judgeRegistry, config.clist)))
           .then((result) => {
             writeJson(response, result.ok ? 200 : 500, result);
           })

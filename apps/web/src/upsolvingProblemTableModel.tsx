@@ -68,6 +68,33 @@ export const toSearchableUpsolvingProblemRow = (
   };
 };
 
+export function ProblemStatus({ status, t }: { status: UpsolvingProblemStatus; t: TFunction<"upsolving"> }) {
+  const label = status === "review_later" ? t("status.reviewLater")
+    : status === "in_progress" ? t("status.inProgress")
+    : status === "attempted" ? t("status.attempted")
+    : status === "solved" ? t("status.solved") : t("status.new");
+  return <span className={cn("text-xs font-medium", statusTextClassNames[status])}>{label}</span>;
+}
+
+export function SolvePercentage({ value, locale, title }: {
+  value: number | null;
+  locale: AppLocale;
+  title?: string;
+}) {
+  if (value === null) return <span className="text-zinc-600" title={title}>—</span>;
+  return (
+    <div className="flex flex-col gap-1" title={title}>
+      <span className="tabular-nums text-zinc-300">{formatPercent(value, locale)}</span>
+      <span aria-hidden="true" className="h-1 w-12 overflow-hidden rounded-full bg-zinc-800">
+        <span
+          className="block h-full rounded-full bg-zinc-500"
+          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+        />
+      </span>
+    </div>
+  );
+}
+
 export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingProblemRow = SearchableUpsolvingProblemRow,>(
   t: TFunction<"upsolving">,
   locale: AppLocale,
@@ -104,16 +131,7 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
   {
     accessorKey: "status",
     header: t("columns.status"),
-    cell: ({ row }) => {
-      const problem = row.original;
-      const statusLabel = problem.status === "review_later" ? t("status.reviewLater")
-        : problem.status === "in_progress" ? t("status.inProgress")
-        : problem.status === "attempted" ? t("status.attempted")
-        : problem.status === "solved" ? t("status.solved") : t("status.new");
-      return (
-        <span className={cn("text-xs font-medium", statusTextClassNames[problem.status])}>{statusLabel}</span>
-      );
-    }
+    cell: ({ row }) => <ProblemStatus status={row.original.status} t={t} />
   },
   {
     accessorKey: "rating",
@@ -140,15 +158,7 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
       />
     ),
     cell: ({ row }) => (
-      <div className="flex flex-col gap-1">
-        <span className="tabular-nums text-zinc-300">{formatPercent(row.original.solvePercentage, locale)}</span>
-        <span aria-hidden="true" className="h-1 w-12 overflow-hidden rounded-full bg-zinc-800">
-          <span
-            className="block h-full rounded-full bg-zinc-500"
-            style={{ width: `${Math.min(100, Math.max(0, row.original.solvePercentage))}%` }}
-          />
-        </span>
-      </div>
+      <SolvePercentage value={row.original.solvePercentage} locale={locale} />
     )
   },
   {

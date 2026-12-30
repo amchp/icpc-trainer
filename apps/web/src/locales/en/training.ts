@@ -107,11 +107,17 @@ export const training = {
   contestSearchPlaceholder: "Search contests, judges, or friends",
   friendsHint: "Add friends to discover contests they have participated in.",
   manageFriends: "Manage friends",
+  leetcode: {
+    contestSolves: "{{accepted}} of {{total}} contest participants solved this problem (CLIST).",
+    noContestStats: "CLIST has no contest solve data for this problem.",
+    defaultRating: "Default rating",
+    rating: "CLIST rating",
+  },
   private: {
     heading: "Add a private problem",
     onlyYou: "Only you can see this",
     link: "Problem link",
-    placeholder: "https://leetcode.com/problems/two-sum/",
+    placeholder: "https://…",
     add: "Add problem",
     title: "Title",
     rating: "My rating",

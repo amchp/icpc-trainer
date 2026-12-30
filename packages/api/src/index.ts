@@ -19,6 +19,7 @@ import {
   type FriendSubmissionSyncService
 } from "./contestFinder.js";
 import { createFindProblemsRouter } from "./findProblems.js";
+import { createLeetcodeRouter, type FetchClistSolves } from "./leetcode.js";
 import { createPrivateProblemsRouter } from "./privateProblems.js";
 import { createFriendsRouter } from "./friends.js";
 import { createJudgesRouter, type JudgeSyncService } from "./judges.js";
@@ -66,6 +67,7 @@ export interface Analytics {
 
 export interface ApiContext {
   readonly database: DatabaseService;
+  readonly fetchClistSolves?: FetchClistSolves;
   readonly judges: JudgeCredentialValidationService & Partial<JudgeSyncService> & Partial<FriendSubmissionSyncService>;
   readonly credentialEvents?: CredentialStatusEventService;
   readonly appUser?: AppUser;
@@ -94,6 +96,7 @@ export const appRouter = t.router({
   contestFinder: createContestFinderRouter(t),
   findProblems: createFindProblemsRouter(t),
   privateProblems: createPrivateProblemsRouter(t),
+  leetcode: createLeetcodeRouter(t),
   friends: createFriendsRouter(t),
   judges: createJudgesRouter(t),
   learningProgress: createLearningProgressRouter(t),

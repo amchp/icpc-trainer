@@ -9,6 +9,8 @@ import {
   unwrapEffectFailure
 } from "./judgeErrorFormatting.js";
 import { getPostHog } from "./posthog.js";
+import { CatalogError, syncLeetcodeCatalog } from "./leetcodeCatalog.js";
+import type { ServerConfig } from "./config.js";
 
 type Registry = Record<JudgeProvider, Judge>;
 
@@ -24,6 +26,7 @@ export interface ContestFinderCatalogSyncProviderResult {
 export interface ContestFinderCatalogSyncJobResult {
   readonly ok: boolean;
   readonly providers: readonly ContestFinderCatalogSyncProviderResult[];
+  readonly leetcode?: { ok: true; count: number; scanned: number; full: boolean } | { ok: false; error: string };
 }
 
 const errorMessage = (error: unknown): string => {
@@ -44,8 +47,18 @@ const errorMessage = (error: unknown): string => {
 export const runContestFinderCatalogSyncJob = async (
   database: DatabaseService,
   registry: Registry,
+  clist?: ServerConfig["clist"],
 ): Promise<ContestFinderCatalogSyncJobResult> => {
   const results: ContestFinderCatalogSyncProviderResult[] = [];
+  // Let the rate-limited CLIST page requests overlap the independent judge imports.
+  const catalog = clist && syncLeetcodeCatalog(database, clist).then(
+    result => ({ ok: true as const, ...result }),
+    // Only expose our own validation errors, never headers or raw upstream responses.
+    (error: unknown) => ({
+      ok: false as const,
+      error: error instanceof CatalogError ? error.message : "LeetCode catalog refresh failed. Previous snapshot retained."
+    })
+  );
 
   for (const provider of JUDGE_PROVIDERS) {
     try {
@@ -73,8 +86,10 @@ export const runContestFinderCatalogSyncJob = async (
     }
   }
 
+  const leetcode = await catalog;
   const jobResult = {
-    ok: results.every((result) => result.ok),
+    ok: results.every((result) => result.ok) && leetcode?.ok !== false,
+    ...(leetcode && { leetcode }),
     providers: results
   };
 

@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const connection = vi.hoisted(() => ({
   status: "ready" as "loading" | "ready" | "error",
   hasConnectedJudge: false,
+  leetcode: null as { expired: boolean } | null,
   refresh: vi.fn()
 }));
 
 vi.mock("./ConnectedJudgesContext.js", () => ({
   useConnectedJudges: () => connection
 }));
+
+vi.mock("./useLeetcode.js", () => ({ useLeetcodeStatus: () => ({ data: connection.leetcode }) }));
 
 vi.mock("./useProblemIntent.js", () => ({ useProblemIntent: () => ({}) }));
 
@@ -28,6 +31,7 @@ const activityLinks = () => within(screen.getByRole("navigation", { name: "Choos
 beforeEach(() => {
   connection.status = "ready";
   connection.hasConnectedJudge = false;
+  connection.leetcode = null;
   connection.refresh.mockReset();
 });
 
@@ -43,6 +47,12 @@ describe("HomePage", () => {
     ]);
     expect(activityLinks().map((link) => link.getAttribute("href"))).toEqual(["/connect-judges", "/resources"]);
     expect(screen.queryByRole("link", { name: "Add profiles" })).not.toBeInTheDocument();
+  });
+
+  it("offers practice without contest features for a LeetCode-only connection", () => {
+    connection.leetcode = { expired: false };
+    render(<HomePage />);
+    expect(activityLinks().map(link => link.getAttribute("href"))).toEqual(["/find-problems", "/find-problems?status=solved", "/resources", "/connect-judges"]);
   });
 
   it("offers all eight destinations with a connected judge without loading profiles or submissions", () => {

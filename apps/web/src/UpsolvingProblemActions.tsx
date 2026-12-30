@@ -5,10 +5,10 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "./components/ui.js";
 
-export function UpsolvingProblemActions({ problem, saving, onChange }: {
-  readonly problem: UpsolvingProblemRow;
+export function UpsolvingProblemActions<T extends Pick<UpsolvingProblemRow, "problemName" | "status">>({ problem, saving, onChange }: {
+  readonly problem: T;
   readonly saving: boolean;
-  readonly onChange: (row: UpsolvingProblemRow, status: UpsolvingManualProblemStatus | null) => void;
+  readonly onChange: (row: T, status: UpsolvingManualProblemStatus | null) => void;
 }): React.JSX.Element {
   const { t } = useTranslation("upsolving");
   const reviewLater = problem.status === "review_later";
