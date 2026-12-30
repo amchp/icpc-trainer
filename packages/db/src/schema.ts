@@ -232,7 +232,55 @@ export const trainingVersions = sqliteTable("training_versions", {
   token: text("token").notNull()
 }, (table) => [primaryKey({ columns: [table.scope, table.owner] })]);
 
+// A standings import can precede catalog import. Keys are judge-local and
+// independent of app accounts, profile submissions and personal simulations.
+export const contestFields = sqliteTable("contest_fields", {
+  key: text("key").primaryKey(),
+  source: text("source", { enum: ["cup", "gym", "regular"] }).notNull(),
+  startedAt: integer("started_at").notNull(),
+  duration: integer("duration").notNull(),
+  format: text("format").notNull(),
+  // Keep the archived comparison separate from an explicitly published Cup estimate.
+  tasks: text("tasks", { mode: "json" }).$type<{
+    id: string; rating: number | null; publishedRating?: number
+  }[]>().notNull(),
+  revision: text("revision").notNull(),
+  capturedAt: integer("captured_at").notNull()
+});
+
+export const fieldEntries = sqliteTable("field_entries", {
+  field: text("field").references(() => contestFields.key, { onDelete: "cascade" }).notNull(),
+  // Sorted canonical Judge User IDs identify an exact party. Cup accounts are
+  // a single team proxy and are always analyzed separately from individuals.
+  roster: text("roster", { mode: "json" }).$type<number[]>().notNull(),
+  rank: integer("rank").notNull(),
+  score: integer("score").notNull(),
+  penalty: integer("penalty").notNull(),
+  mode: text("mode", { enum: ["official", "virtual"] }).notNull(),
+  startedAt: integer("started_at").notNull(),
+  officialChange: text("official_change", { mode: "json" })
+    .$type<{ before: number; after: number; published: number }>(),
+  points: text("points", { mode: "json" }).$type<number[]>(),
+  // In task order. Null is unknown, false is unsolved, true is solved
+  // without a clock and a number is elapsed seconds at acceptance.
+  outcomes: text("outcomes", { mode: "json" }).$type<(number | boolean | null)[]>().notNull()
+}, table => [primaryKey({ columns: [table.field, table.mode, table.roster] })]);
+
+// Internal replay snapshots. Exact rosters and team proxies never feed solo history.
+export const standingsRatings = sqliteTable("standings_ratings", {
+  source: text("source", { enum: ["cup", "gym"] }).notNull(),
+  model: text("model", { enum: ["baseline", "trial", "adaptive"] }).notNull(),
+  duration: integer("duration").notNull(),
+  roster: text("roster", { mode: "json" }).$type<number[]>().notNull(),
+  rating: integer("rating").notNull(),
+  games: integer("games").notNull(),
+  ended: integer("ended").notNull()
+}, table => [primaryKey({ columns: [table.source, table.model, table.duration, table.roster] })]);
+
 export const schema = {
+  standingsRatings,
+  contestFields,
+  fieldEntries,
   problemProgress,
   trainingVersions,
   healthChecks,

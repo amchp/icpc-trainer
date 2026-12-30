@@ -344,9 +344,17 @@ export const upsertContestProblems = (
 ): Effect.Effect<number, SyncOperationError> => syncEffect(context, async () => {
   const timestamp = now();
   const source = trainingRatingSource(judge, contest.link);
+  // A catalog sync refreshes solve counts. Only a new standings publication
+  // should replace a published estimate for the same Cup stage and task.
+  const field = source === "qoj" ? await database.db.select({ tasks: schema.contestFields.tasks })
+    .from(schema.contestFields).where(and(
+      eq(schema.contestFields.key, `qoj:${contest.judgeId}`),
+      eq(schema.contestFields.source, "cup")
+    )).get() : undefined;
+  const published = new Map(field?.tasks.map(task => [task.id, task.publishedRating]));
   const maxSolvesInContest = Math.max(0, ...contest.problems.map((problem) => problem.solves));
   const problemRows = contest.problems.map((problem) => {
-    const rating = problem.rating ?? estimateTrainingRating({
+    const rating = problem.rating ?? published.get(problem.judgeId) ?? estimateTrainingRating({
       stars: contest.stars,
       participants: contest.participants,
       solves: problem.solves,
