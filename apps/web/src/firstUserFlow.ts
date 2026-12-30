@@ -9,4 +9,5 @@ export const isAnimationsPath = (pathname: string): boolean =>
   pathname === appPaths.animations || pathname.startsWith(`${appPaths.animations}/`);
 
 export const getFirstUserRedirectUrl = ({ pathname, search }: RedirectLocation): string =>
-  isResourcesPath(pathname) || isAnimationsPath(pathname) ? `${pathname}${search}` : appPaths.root;
+  isResourcesPath(pathname) || isAnimationsPath(pathname) || /^\/contests\/(codeforces|qoj)\/\d+$/.test(pathname)
+    ? `${pathname}${search}` : appPaths.root;

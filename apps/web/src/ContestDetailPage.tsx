@@ -1,0 +1,288 @@
+import type { ContestRun, TimelineProblem } from "@icpc-trainer/api";
+import { isJudgeProvider, summarizeSolveTimes } from "@icpc-trainer/shared";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeft, Check, Clock3, ExternalLink, MemoryStick, TriangleAlert, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { queryKeys, trainingStaleTime } from "./queryKeys.js";
+import { SolveCountFilter } from "./SolveCountFilter.js";
+import { trpc } from "./trpc.js";
+import "./contestTimeline.css";
+
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}`;
+
+type Attempt = NonNullable<TimelineProblem["attempts"]>[number];
+const icons = { AC: Check, WA: X, TLE: Clock3, RTE: TriangleAlert, MLE: MemoryStick };
+const failures = ["WA", "TLE", "RTE", "MLE"] as const;
+
+function VerdictIcon({ verdict }: Pick<Attempt, "verdict">) {
+  const Icon = icons[verdict];
+  return <span className="ct-symbol" data-verdict={verdict} aria-hidden="true">
+    <Icon size={14} strokeWidth={verdict === "AC" || verdict === "WA" ? 3.5 : 2.4} />
+  </span>;
+}
+
+// Keep each timestamp on the time axis. Use the space below and above it
+// for collisions, reserving the center for the first acceptance.
+function placeAttempts(problem: TimelineProblem, duration: number, width: number) {
+  const attempts = [...(problem.attempts ?? [])];
+  if (problem.elapsed !== null && !attempts.some(a => a.verdict === "AC" && a.elapsed === problem.elapsed)) {
+    attempts.push({ elapsed: problem.elapsed, verdict: "AC" });
+    attempts.sort((a, b) => a.elapsed - b.elapsed);
+  }
+  const solve = attempts.find(a => a.verdict === "AC" && a.elapsed === problem.elapsed);
+  const scale = width / duration;
+  function layout(step: number) {
+    const lastX: number[] = [];
+    const marks = attempts.map(attempt => {
+      const x = attempt.elapsed * scale;
+      const nearSolve = solve && Math.abs(attempt.elapsed - solve.elapsed) * scale < step;
+      let lane = attempt !== solve && nearSolve ? 1 : 0;
+      while (x - (lastX[lane] ?? -Infinity) < step) lane++;
+      lastX[lane] = x;
+      const offset = lane % 2 ? (lane + 1) / 2 : -lane / 2;
+      return { ...attempt, y: offset * step };
+    });
+    return { marks, lanes: lastX.length };
+  }
+  const regular = layout(15);
+  const dense = regular.lanes > 3;
+  const { marks, lanes } = dense ? layout(11) : regular;
+  return { marks, dense, lanes };
+}
+
+function AttemptTooltip({ elapsed, verdict }: Attempt) {
+  const { t } = useTranslation("contests");
+  const tip = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = tip.current;
+    const anchor = element?.parentElement?.getBoundingClientRect();
+    if (!element || !anchor) return;
+    const { width, height } = element.getBoundingClientRect();
+    const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - 8));
+    element.style.left = `${left - anchor.left}px`;
+    element.style[anchor.top < height + 14 ? "top" : "bottom"] = "calc(100% + 6px)";
+  }, [elapsed, verdict]);
+  return (
+    <span ref={tip} role="tooltip" className="ct-tooltip">
+      <VerdictIcon verdict={verdict} />
+      <span>{t(`verdict.${verdict}`)}</span>
+      <strong>{clock(elapsed)}</strong>
+    </span>
+  );
+}
+
+function compareGroups(problem: TimelineProblem, groups: ContestRun["bySolved"]) {
+  if (!groups.length) return problem;
+  const stats = groups.map(group => group.stats[problem.index]!);
+  return {
+    ...problem,
+    known: groups.reduce((sum, group) => sum + group.peers, 0),
+    solves: stats.reduce((sum, stat) => sum + stat.solves, 0),
+    ...summarizeSolveTimes(stats.flatMap(stat => stat.times))
+  };
+}
+
+function Track({ problem, duration, peers, groups, href }: {
+  href: string;
+  problem: TimelineProblem; duration: number; peers: number; groups: ContestRun["bySolved"];
+}) {
+  const { t } = useTranslation("contests");
+  const p = compareGroups(problem, groups);
+  const track = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(600);
+  useLayoutEffect(() => {
+    const element = track.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry?.contentRect.width) setWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const { marks, dense, lanes } = placeAttempts(p, duration, width);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const touch = useRef(false);
+  useEffect(() => {
+    if (hovered === null || !touch.current) return;
+    const dismiss = () => setHovered(null);
+    const timer = window.setTimeout(dismiss, 3500);
+    document.addEventListener("pointerdown", dismiss);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+  }, [hovered]);
+  const labels = marks.map(a => `${t(`verdict.${a.verdict}`)} · ${clock(a.elapsed)}`);
+  const position = (seconds: number) => `${seconds / duration * 100}%`;
+  const gap = p.elapsed !== null && p.median !== null ? p.elapsed - p.median : null;
+  const delta = gap === null ? "" : t("minutes", { value: (gap > 0 ? "+" : "") + Math.round(gap / 60) });
+  const midpoint = p.elapsed !== null && p.median !== null ? (p.elapsed + p.median) / 2 : null;
+  const nearLabel = marks.filter(m => midpoint !== null && Math.abs(m.elapsed - midpoint) * width / duration < 31);
+  const labelBelow = nearLabel.some(m => m.y < 0);
+  const labelFits = !labelBelow || !nearLabel.some(m => m.y > 0);
+  const onlyYou = peers > 0 && problem.known === peers && problem.solves === 0 && problem.solved;
+  const status = p.elapsed !== null ? "" : p.solved === null ? t("unknown") : p.solved ? t("untimed") : t("unsolved");
+  const summary = [
+    p.elapsed === null ? status : t("yourTime", { time: clock(p.elapsed) }),
+    p.median !== null ? t("medianTime", { time: clock(p.median) }) : t("noMedian"),
+    t("timed", { count: p.timed }), delta
+  ].filter(Boolean).join(" · ");
+  return (
+    <a className="ct-row group" href={href} target="_blank" rel="noopener noreferrer" title={summary}>
+      <div className="ct-name">
+        <span className="font-mono text-zinc-400">{p.index}</span>
+        <div>
+          <span className="underline-offset-4 group-hover:underline group-focus-visible:underline">{p.name}</span>
+          {status && <small>{status}</small>}
+          {onlyYou && <small>{t("onlyYou")}</small>}
+        </div>
+      </div>
+      <div ref={track} className={dense ? "ct-track ct-dense" : "ct-track"} role="img"
+        aria-label={[summary, ...labels].join(" · ")}
+        style={lanes > 5 ? { minHeight: (2 * Math.floor(lanes / 2) + 1) * 11 + 4 } : undefined}>
+        {p.q1 !== null && p.q3 !== null && p.timed > 1 &&
+          <i className="ct-range" style={{ left: position(p.q1), width: position(p.q3 - p.q1) }} />}
+        {gap !== null && p.median !== null && p.elapsed !== null &&
+          <span className="ct-gap" style={{ left: position(Math.min(p.median, p.elapsed)), width: position(Math.abs(gap)) }}>
+            {labelFits && <span className={labelBelow ? "ct-below" : undefined}>{delta}</span>}
+          </span>}
+        {p.median !== null && <i className="ct-tick" style={{ left: position(p.median) }} />}
+        {marks.map(({ elapsed, verdict, y }, i) => (
+          <span key={i} className="ct-mark" title="" style={{ left: position(elapsed), marginTop: y }}
+            onPointerDown={event => { touch.current = event.pointerType === "touch"; }}
+            onClick={event => {
+              if (touch.current) {
+                event.preventDefault();
+                setHovered(i);
+              }
+            }}
+            onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)}>
+            <VerdictIcon verdict={verdict} />
+            {hovered === i && <AttemptTooltip elapsed={elapsed} verdict={verdict} />}
+          </span>
+        ))}
+      </div>
+      <div className="ct-rate">
+        {p.known ? <><strong>{p.solves}</strong> / {p.known}</> : "—"}
+        {p.solves !== p.timed && <small>{t("timed", { count: p.timed })}</small>}
+      </div>
+    </a>
+  );
+}
+
+export function ContestTimeline({ run, duration, contestLink }: {
+  run: ContestRun; duration: number; contestLink: string;
+}) {
+  const { t } = useTranslation("contests");
+  const [selected, setSelected] = useState<number[]>([]);
+  const groups = run.bySolved.filter(group => selected.includes(group.total));
+  const verdicts = new Set(run.problems.flatMap(p => p.attempts?.map(a => a.verdict) ?? []));
+  const timed = run.problems.filter(p => p.elapsed !== null);
+  const rest = run.problems.filter(p => p.elapsed === null);
+  const ticks = Array.from({ length: 6 }, (_, i) => clock(Math.round(duration * i / 5)));
+  const renderRow = (problem: TimelineProblem) =>
+    <Track key={problem.index} problem={problem} duration={duration} peers={run.peers} groups={groups}
+      href={`${contestLink.replace(/\/$/, "")}/problem/${encodeURIComponent(problem.index)}`} />;
+  return (
+    <section className="mt-7">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="font-semibold">{run.profile} · {t(run.virtual ? "virtual" : "official")}</h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            {t("solvedCount", { count: run.problems.filter(p => p.solved).length, total: run.problems.length })}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-400">
+            {t("compareWith")}
+            <SolveCountFilter run={run} groups={groups} onChange={setSelected} />
+          </div>
+        </div>
+        <div className="ct-key">
+          <div>
+            <span title={t("yourSolve")}><VerdictIcon verdict="AC" /><span className="ct-ac-label">{t("yourSolve")}</span></span>
+            {failures.filter(v => verdicts.has(v)).map(v =>
+              <span key={v} title={t(`verdict.${v}`)}><VerdictIcon verdict={v} />{v}</span>
+            )}
+          </div>
+          <div>
+            <span><i className="ct-tick" />{t("median")}</span>
+            <span><i className="ct-range" />{t("range")}</span>
+          </div>
+        </div>
+      </div>
+      <div className="ct-chart">
+        <div className="ct-row ct-head">
+          <span>{t("solveOrder")}</span>
+          <div className="ct-axis">{ticks.map((tick, i) => <span key={i}>{tick}</span>)}</div>
+          <span className="text-right">{t("peersSolved")}</span>
+        </div>
+        {timed.map(renderRow)}
+        {rest.length > 0 && <div className="border-y border-zinc-800 px-4 py-2.5 text-xs text-zinc-400">{t("noTime")}</div>}
+        {rest.map(renderRow)}
+      </div>
+      <p className="mt-3 text-xs leading-5 text-zinc-400">
+        {t("fieldNote")} {t("clockNote")} {t("rateNote")}
+      </p>
+    </section>
+  );
+}
+
+function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj"; judgeId: string }) {
+  const { t } = useTranslation("contests");
+  const query = useQuery({
+    queryKey: [...queryKeys.contestDetail, judge, judgeId],
+    queryFn: () => trpc.contestFinder.detail.query({ judge, judgeId }),
+    staleTime: trainingStaleTime,
+    refetchOnWindowFocus: false,
+    retry: false
+  });
+  if (query.isPending) return <p role="status" className="mt-8 text-zinc-400">{t("loading")}</p>;
+  if (query.isError) return <p role="alert" className="mt-8">{t("detailError")}</p>;
+  const { name, link, timeline, catalog } = query.data;
+  return (
+    <>
+      <h1 className="mt-5 text-2xl font-semibold tracking-tight">
+        <a className="hover:underline" href={link} target="_blank" rel="noreferrer">
+          {name} <ExternalLink className="inline size-4 text-zinc-400" aria-hidden="true" />
+        </a>
+      </h1>
+      {timeline.state === "ready" ? (
+        <>
+          {timeline.runs.map((run, i) => <ContestTimeline key={`${judgeId}-${run.profile}-${i}`} run={run} duration={timeline.duration} contestLink={link} />)}
+          <p className="mt-5 text-sm text-zinc-300">{t("review")}</p>
+        </>
+      ) : (
+        <>
+          <p className="my-5 text-zinc-400" role="status">{t(timeline.state)}{" "}
+            {timeline.state === "unavailable" && <button className="underline" disabled={query.isFetching}
+              onClick={() => void query.refetch()}>{t("retry")}</button>}
+          </p>
+          {catalog.length > 0 && <div className="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-sm">
+            <div className="px-4 py-3 text-right text-zinc-400">{t("reported")}</div>
+            {catalog.map(p => <a key={p.link} href={p.link} target="_blank" rel="noopener noreferrer"
+              className="group flex justify-between gap-4 px-4 py-3">
+              <span className="underline-offset-4 group-hover:underline group-focus-visible:underline">{p.name}</span>
+              <span className="font-mono">{p.solves}</span>
+            </a>)}
+          </div>}
+        </>
+      )}
+    </>
+  );
+}
+
+export function ContestDetailPage() {
+  const { judge, judgeId } = useParams({ from: "/app/contests/$judge/$judgeId" });
+  const { t } = useTranslation("contests");
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-8">
+      <Link to="/contests" search={{ participation: "participated" }} className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-zinc-100">
+        <ArrowLeft className="size-4" />{t("title")}
+      </Link>
+      {isJudgeProvider(judge) ? <ContestDetail judge={judge} judgeId={judgeId} /> : <p>{t("detailError")}</p>}
+    </main>
+  );
+}

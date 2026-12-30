@@ -126,6 +126,10 @@ The **Problems** view combines **Find Problems** and **Upsolving** rows with sha
 
 The **Contests** view combines **Contest Finder** results and **Simulated Contests** with shared search, Judge, and participation filters. It preserves friend participation for discovery and solved-problem progress for simulated contests. `/find-problems` and `/contests` are the combined entry points. Both use ordinary URL filters such as `participation=participated` or `participation=not-participated`; Upsolving links directly to `/find-problems?participation=participated`, and Find contest links directly to `/contests?participation=not-participated`. Legacy `/upsolving`, `/contest-finder`, and `view` query parameters remain compatible with the participation filter.
 
+Open a **Simulated Contest** to review each synced profile’s run. For final, unfrozen Codeforces ICPC standings, the **Contest timeline** compares official entries with official entries and completed virtual runs with completed virtual runs. Each distinct roster counts once per mode, including solo entries. All teams is the default. Selecting one or more final solve totals pools their timed solves before computing medians and quartiles.
+
+The clock measures elapsed time since the run started, including work on other problems. Submission markers use synced verdicts within that window because historical records have no attempt identifier. Unknown outcomes are excluded from solve fractions. Solves without timestamps count toward the fraction only. Standings are requested on demand and peer identities stay on the server. When timing is unavailable, including QOJ, the page shows catalog totals instead.
+
 **Learning Roadmap**:
 A visual sequence of recommended **Learning Topics**. Its order guides a learner but never locks access to an available **Learning Guide**.
 _Avoid_: Resource sidebar, prerequisite lock

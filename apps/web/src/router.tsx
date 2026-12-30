@@ -96,6 +96,12 @@ const contestsRoute = createRoute({
   component: lazyRouteComponent(() => import("./ContestsRoute.js"), "ContestsRoute")
 });
 
+const contestDetailRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/contests/$judge/$judgeId",
+  component: lazyRouteComponent(() => import("./ContestDetailPage.js"), "ContestDetailPage")
+});
+
 const findProblemsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.findProblems,
@@ -225,6 +231,7 @@ const routeTree = rootRoute.addChildren([
     judgesRoute,
     contestFinderRoute,
     contestsRoute,
+    contestDetailRoute,
     findProblemsRoute,
     friendsRoute,
     leaderboardRoute,

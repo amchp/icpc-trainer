@@ -1,9 +1,19 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import { clearAuthenticatedQueryCache, queryKeys } from "./queryKeys.js";
+import { clearAuthenticatedQueryCache, invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange, queryKeys } from "./queryKeys.js";
 
 describe("authenticated query cache lifecycle", () => {
+  it("refreshes cached contest timelines after syncing or changing a profile", () => {
+    const client = new QueryClient();
+    const key = [...queryKeys.contestDetail, "codeforces", "42"];
+    for (const invalidate of [invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange]) {
+      client.setQueryData(key, { name: "Cup" });
+      invalidate(client);
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+  });
+
   it("removes every user-owned cache while retaining public health data", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(queryKeys.profilesRoster, { users: [{ username: "private-profiles-user" }] });

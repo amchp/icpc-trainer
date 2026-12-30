@@ -1,4 +1,4 @@
-import { appRouter, type AppUser, type CredentialStatusEvent } from "@icpc-trainer/api";
+import { AppUserIdTag, appRouter, type ApiContext, type AppUser, type CredentialStatusEvent } from "@icpc-trainer/api";
 import { DatabaseServiceTag } from "@icpc-trainer/db";
 import { createHTTPHandler, type CreateHTTPHandlerOptions } from "@trpc/server/adapters/standalone";
 import { applyWSSHandler } from "@trpc/server/adapters/ws";
@@ -11,7 +11,8 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 import type { JudgeProvider } from "@icpc-trainer/shared";
 
-import { makeCodeforcesJudge } from "../judges/codeforces.js";
+import { analyzeStandings } from "../judges/contestTimeline.js";
+import { getCodeforcesStandings, makeCodeforcesJudge } from "../judges/codeforces.js";
 import type { Judge } from "../judges/judges.js";
 import { makeQojJudge } from "../judges/qoj.js";
 import { createJudgeSyncService } from "../judges/sync/sync.js";
@@ -99,7 +100,15 @@ export const startServer = (
       codeforces: makeCodeforcesJudge(database),
       qoj: makeQojJudge(database, { credentialEvents })
     };
-    const judges = {
+    const judges: ApiContext["judges"] = {
+      contestTimeline: ({ appUserId, contestId, profiles, submissions }) => Effect.runPromise(
+        getCodeforcesStandings(contestId).pipe(
+          Effect.provideService(DatabaseServiceTag, database),
+          Effect.provideService(AppUserIdTag, appUserId),
+          Effect.map(standings => analyzeStandings(standings, profiles, { submissions })),
+          Effect.catchAll(() => Effect.succeed({ state: "unavailable" } as const))
+        )
+      ),
       ...createJudgeCredentialValidation(database),
       ...createJudgeSyncService(judgeRegistry, database),
       ...createFriendSubmissionSyncService(database, judgeRegistry)

@@ -1,3 +1,4 @@
+export type { ContestTimeline, ContestRun, PeerStats, TimelineProblem, TimelineSubmission } from "./contestDetail.js";
 export type { ProblemCatalog, PersonalProblems, ProblemSnapshot, ProblemVersions } from "./problemSnapshot.js";
 export { rebuildProblemProgress } from "./problemProgress.js";
 import { APP_SERVICE_ID, type HealthStatus } from "@icpc-trainer/shared";

@@ -77,6 +77,9 @@ type RequestCodeforces = <T>(
 ) => Effect.Effect<T, CodeforcesApiError, DatabaseServiceTag | AppUserIdTag>;
 
 interface CodeforcesContest {
+  readonly startTimeSeconds?: number;
+  readonly durationSeconds?: number;
+  readonly frozen?: boolean;
   readonly id: number;
   readonly name: string;
   readonly phase: string;
@@ -112,6 +115,9 @@ interface CodeforcesProblemResult {
 }
 
 interface CodeforcesParty {
+  readonly members?: readonly { readonly handle: string }[];
+  readonly ghost?: boolean;
+  readonly startTimeSeconds?: number;
   readonly participantType?: string;
 }
 
@@ -123,7 +129,7 @@ interface CodeforcesRanklistRow {
   readonly problemResults: ReadonlyArray<CodeforcesProblemResult>;
 }
 
-interface CodeforcesStandings {
+export interface CodeforcesStandings {
   readonly contest: CodeforcesContest;
   readonly problems: ReadonlyArray<CodeforcesProblem>;
   readonly rows: ReadonlyArray<CodeforcesRanklistRow>;
@@ -314,22 +320,6 @@ const makeCodeforcesRequester = (): RequestCodeforces =>
       return yield* requestCodeforcesWithAuth<T>(method, params, storedAuth.credentials);
     });
 
-const getAllCodeforcesPages = <T>(
-  getPage: (from: number, count: number) => Effect.Effect<ReadonlyArray<T>, CodeforcesApiError, DatabaseServiceTag | AppUserIdTag>,
-  pageSize = CODEFORCES_PAGE_SIZE,
-  from = 1,
-  items: ReadonlyArray<T> = []
-): Effect.Effect<ReadonlyArray<T>, CodeforcesApiError, DatabaseServiceTag | AppUserIdTag> =>
-  getPage(from, pageSize).pipe(
-    Effect.flatMap((page) => {
-      const nextItems = [...items, ...page];
-
-      return page.length < pageSize
-        ? Effect.succeed(nextItems)
-        : getAllCodeforcesPages(getPage, pageSize, from + pageSize, nextItems);
-    })
-  );
-
 const isNotFoundError = (error: CodeforcesApiError): boolean =>
   /not found|not exist/i.test(error.comment ?? "");
 
@@ -433,24 +423,6 @@ const toContest = (standings: CodeforcesStandings): JudgeContest => {
   };
 };
 
-const mergeStandingsPages = (
-  pages: ReadonlyArray<CodeforcesStandings>
-): CodeforcesStandings | undefined => {
-  const [firstPage, ...remainingPages] = pages;
-
-  if (firstPage === undefined) {
-    return undefined;
-  }
-
-  return {
-    ...firstPage,
-    rows: remainingPages.reduce(
-      (rows, page) => [...rows, ...page.rows],
-      [...firstPage.rows] as ReadonlyArray<CodeforcesRanklistRow>
-    )
-  };
-};
-
 const toSubmissionStatus = (verdict: string | undefined): SUBMISSION_STATUSES => {
   switch (verdict) {
     case "OK":
@@ -509,19 +481,22 @@ const getRegularContests = (): Effect.Effect<ReadonlyArray<CodeforcesContest>, C
 const getProblemset = (): Effect.Effect<CodeforcesProblemset, CodeforcesApiError> =>
   requestCodeforcesPublic<CodeforcesProblemset>("problemset.problems");
 
-const getAllStandingPages = (
-  contestId: string,
-  requestCodeforces: RequestCodeforces
-): Effect.Effect<ReadonlyArray<CodeforcesStandings>, CodeforcesApiError, DatabaseServiceTag | AppUserIdTag> =>
-  getAllCodeforcesPages(
-    (from, count) =>
-      requestCodeforces<CodeforcesStandings>("contest.standings", {
-        contestId,
-        from,
-        count,
-        showUnofficial: true
-      }).pipe(Effect.map((standings) => [standings])),
-  );
+export const getCodeforcesStandings = (contestId: string) =>
+  Effect.gen(function* () {
+    const request = makeCodeforcesRequester();
+    const rows: CodeforcesRanklistRow[] = [];
+    for (;;) {
+      const page = yield* request<CodeforcesStandings>("contest.standings", {
+        contestId, from: rows.length + 1, count: CODEFORCES_PAGE_SIZE, showUnofficial: true
+      });
+      if (String(page.contest.id) !== contestId) {
+        return yield* Effect.fail({ comment: "Mismatched contest standings." });
+      }
+      for (const row of page.rows) rows.push(row);
+      if (page.rows.length < CODEFORCES_PAGE_SIZE) return { ...page, rows };
+      yield* Effect.sleep("2 seconds");
+    }
+  }).pipe(Effect.mapError((error) => toJudgeError(contestId, "contest", error)));
 
 // https://codeforces.com/apiHelp/methods#user.status guarantees decreasing submission ID order.
 const getSubmissionsUntilKnown = (
@@ -620,21 +595,8 @@ export const getCodeforcesContests = (_options?: GetContestsOptions) =>
     Effect.mapError((error) => toJudgeError("codeforces", "contest", error))
   );
 
-export const getCodeforcesContest = (contestId: string) => {
-  const requestCodeforces = makeCodeforcesRequester();
-
-  return getAllStandingPages(contestId, requestCodeforces).pipe(
-    Effect.mapError((error) => toJudgeError(contestId, "contest", error)),
-    Effect.flatMap((pages) => {
-      const standings = mergeStandingsPages(pages);
-
-      return standings === undefined
-        ? Effect.fail(new JudgeNotFoundError({ resource: JUDGE_RESOURCES.Contest, judgeId: contestId }))
-        : Effect.succeed(standings);
-    }),
-    Effect.map(toContest)
-  );
-};
+export const getCodeforcesContest = (contestId: string) =>
+  getCodeforcesStandings(contestId).pipe(Effect.map(toContest));
 
 export const getCodeforcesUser = (handle: string) => {
   const requestCodeforces = makeCodeforcesRequester();

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getCodeforcesContest,
+  getCodeforcesStandings,
   getCodeforcesContests,
   getCodeforcesRegularContests,
   getCodeforcesRegularProblems,
@@ -363,6 +364,18 @@ describe("Codeforces judge operations", () => {
         tags: ["dp", "math"]
       }
     ]);
+  });
+
+  it("requests the next standings page after a full page and includes its last team", async () => {
+    const page = { contest: { id: 566 }, problems: [] };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ status: "OK", result: { ...page, rows: Array(100_000).fill({ rank: 1 }) } }))
+      .mockResolvedValueOnce(jsonResponse({ status: "OK", result: { ...page, rows: [{ rank: 100_001 }] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const standings = await runWithCodeforcesAuth(getCodeforcesStandings("566"));
+    expect(expectRequestedUrl(fetchMock.mock.calls[1]?.[0], "/api/contest.standings").searchParams.get("from")).toBe("100001");
+    expect(standings.rows).toHaveLength(100_001);
+    expect(standings.rows.at(-1)?.rank).toBe(100_001);
   });
 
   it("calls contest.standings with the expected filters and parses contest standings", async () => {

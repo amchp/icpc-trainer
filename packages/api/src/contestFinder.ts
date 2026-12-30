@@ -1,3 +1,4 @@
+import { contestDetailInput, getContestDetail } from "./contestDetail.js";
 import { listInputSchema } from "./listInput.js";
 import type { initTRPC } from "@trpc/server";
 import {
@@ -102,6 +103,7 @@ export interface FriendSubmissionSyncService {
 
 export const createContestFinderRouter = (t: TrpcInstance) =>
   t.router({
+    detail: t.procedure.input(contestDetailInput).query(({ ctx, input }) => getContestDetail(ctx, input)),
     overview: t.procedure.input(listInputSchema).query(({ ctx, input }) => getContestFinderOverview(ctx.database, requireAppUser(ctx.appUser).id, input?.limit)),
     syncFriendSubmissions: t.procedure.mutation(async ({ ctx }): Promise<{ readonly ok: true }> => {
       if (ctx.judges.startFriendSubmissionSync === undefined) {

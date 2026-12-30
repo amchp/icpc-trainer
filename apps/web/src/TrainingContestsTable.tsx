@@ -9,7 +9,7 @@ import {
   type OnChangeFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterSelectMenu } from "./FilterSelectMenu.js";
@@ -85,14 +85,28 @@ export function TrainingContestsTable({
         header: contestsT("columns.contest"),
         sortingFn: (a, b) =>
           compareText(a.original.name, b.original.name, locale),
-        cell: ({ row }) => (
+        cell: ({ row: { original } }) => original.simulated ? (
+          <div className="flex items-center gap-2">
+            <a
+              href={`/contests/${original.judge}/${encodeURIComponent(original.judgeId)}`}
+              className="break-words font-medium text-zinc-100 underline-offset-2 hover:text-blue-300 hover:underline"
+            >
+              {original.name}
+            </a>
+            <a href={original.link} target="_blank" rel="noreferrer"
+              aria-label={contestsT("openJudge", { name: original.name })}
+              className="shrink-0 text-zinc-500 hover:text-zinc-200">
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        ) : (
           <a
-            href={row.original.link}
+            href={original.link}
             target="_blank"
             rel="noreferrer"
             className="break-words font-medium text-zinc-100 underline-offset-2 transition-colors hover:text-blue-300 hover:underline"
           >
-            {row.original.name}
+            {original.name}
           </a>
         ),
       },

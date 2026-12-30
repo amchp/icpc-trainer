@@ -1,0 +1,58 @@
+import { DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
+import { JUDGES, SUBMISSION_STATUSES, USER_TYPES } from "@icpc-trainer/shared";
+import { Effect } from "effect";
+import { expect, it, vi } from "vitest";
+import { appRouter } from "../src/index.js";
+import { attachJudgeUser, createTestAppUser } from "./testAppUser.js";
+
+it("loads standings only for authenticated, simulated profile contests and never sends QOJ to Codeforces", async () => {
+  const job = Effect.gen(function* () {
+    const database = yield* DatabaseServiceTag;
+    yield* database.migrate;
+    yield* Effect.promise(async () => {
+      const viewer = await createTestAppUser(database, "viewer");
+      const other = await createTestAppUser(database, "other");
+      const now = new Date();
+      const times = { createdAt: now, updatedAt: now };
+      for (const judge of [JUDGES.Codeforces, JUDGES.Qoj]) {
+        const user = await database.db.insert(schema.users).values({ judge, username: "handle", ...times }).returning().get();
+        await attachJudgeUser(database, viewer.id, user.id, USER_TYPES.Profile);
+        await attachJudgeUser(database, other.id, user.id, USER_TYPES.Friend);
+        const contest = await database.db.insert(schema.contests)
+          .values({ judge, judgeId: "42", link: "https://example.org", name: "Cup", ...times }).returning().get();
+        if (judge === JUDGES.Codeforces) {
+          const friend = await database.db.insert(schema.users).values({ judge, username: "friend", ...times }).returning().get();
+          await attachJudgeUser(database, viewer.id, friend.id, USER_TYPES.Friend);
+          const problem = await database.db.insert(schema.problems).values({
+            judge, judgeId: "42A", contestId: contest.id, link: "https://example.org/problem/A", rating: 0, solves: 1, ...times
+          }).returning().get();
+          const attempt = { judge, userId: user.id, problemId: problem.id, submittedAt: now, status: SUBMISSION_STATUSES.TLE, ...times };
+          await database.db.insert(schema.submissions).values([
+            { ...attempt, judgeId: "1" }, { ...attempt, judgeId: "2", userId: friend.id }, { ...attempt, judgeId: "3" }
+          ]);
+          await database.db.insert(schema.judgeSubmissionHistory).values({
+            userId: user.id, judgeId: "3", judgeProblemId: "42A", problemName: "A", submittedAt: now,
+            status: SUBMISSION_STATUSES.WA, isPending: true
+          });
+        }
+        await database.db.insert(schema.userContestStates).values({
+          contestId: contest.id, userId: user.id, simulated: true, distinctProblemCount: 2,
+          submissionCount: 2, acceptedCount: 1, updatedAt: now
+        });
+      }
+      const contestTimeline = vi.fn(async () => ({ state: "practice" as const }));
+      const judges = { validateCredentials: async () => {}, contestTimeline };
+      const input = { judge: JUDGES.Codeforces, judgeId: "42" };
+      await expect(appRouter.createCaller({database, judges}).contestFinder.detail(input)).rejects.toMatchObject({code:"UNAUTHORIZED"});
+      await expect(appRouter.createCaller({database, judges, appUser:other}).contestFinder.detail(input)).rejects.toMatchObject({code:"NOT_FOUND"});
+      const api = appRouter.createCaller({ database, judges, appUser: viewer });
+      expect((await api.contestFinder.detail({...input,judge:JUDGES.Qoj})).timeline.state).toBe("totals");
+      expect(contestTimeline).not.toHaveBeenCalled();
+      await api.contestFinder.detail(input);
+      expect(contestTimeline).toHaveBeenCalledWith({ appUserId: viewer.id, contestId: "42", profiles: ["handle"],
+        submissions: [{ id: "1", handle: "handle", problemId: "42A", submittedAt: now, verdict: "TLE" }]
+      });
+    });
+  });
+  await Effect.runPromise(job.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
+});
