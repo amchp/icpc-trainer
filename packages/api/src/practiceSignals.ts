@@ -7,6 +7,7 @@ export interface PracticeSignals {
   runs: [contest: number, start: number, ...solved: number[]][];
   participants: Record<number, number>;
   solves: Record<number, number>;
+  upsolving?: Record<number, { total: number; teams: number; timed: number }>;
 }
 
 export function practiceSignals(contests: Map<number, number>, simulated: Set<number>) {

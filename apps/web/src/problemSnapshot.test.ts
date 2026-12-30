@@ -67,7 +67,9 @@ it("combines judge-specific progress and preserves underlying status across edit
 });
 
 it("scores using the full contest before filters and preserves scores across manual edits", () => {
+  const comparison = { total: 4, teams: 24, timed: 14 };
   const personal = { ...snapshot.personal, practice: {
+    upsolving: { 10: comparison, 11: comparison, 12: comparison },
     runs: [[1, 0, 12] as [number, number, number]], participants: { 1: 4 }, solves: { 10: 3 }
   } };
   const index = indexProblems({ ...snapshot, personal });
@@ -76,6 +78,10 @@ it("scores using the full contest before filters and preserves scores across man
   const first = scoreFor(10);
   expect(first.level).toEqual({ rating: 884, seed: 900, contests: 1, source: "contests" });
   expect(first.bonus).toBe(22.5);
+  expect(first.upsolving).toBe(10);
+  expect(first.score).toBeCloseTo(first.fit + 22.5 + 10);
+  expect(scoreFor(11).upsolving).toBe(0);
+  expect(scoreFor(12).upsolving).toBe(0);
   expect(scoreFor(11).bonus).toBe(0);
   expect(scoreFor(12).score).toBe(first.fit);
   expect(scoreFor(19).score).toBeGreaterThan(first.fit);

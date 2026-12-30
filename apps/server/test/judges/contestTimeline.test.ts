@@ -86,6 +86,7 @@ describe("contest timeline", () => {
     expect(problems[1]?.attempts).toEqual([
       { elapsed: 0, verdict: "WA" }, { elapsed: 50, verdict: "RTE" }, { elapsed: 200, verdict: "AC" }
     ]);
+    expect(problems[2]?.judgeId).toBe("1C");
     expect(problems[2]?.attempts).toEqual([{ elapsed: 80, verdict: "TLE" }, { elapsed: 299, verdict: "MLE" }]);
     expect(problems[0]).toMatchObject({ elapsed: 80, attempts: [] });
   });

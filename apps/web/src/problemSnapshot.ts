@@ -69,7 +69,8 @@ export function indexProblems({ catalog, statistics, personal }: CompleteSnapsho
         contestName: source.contests[contest]!, friendSolvedCount: personal.friendCounts[i]!
       });
       const practice = level && signals && rating > 0
-        ? practiceScore(rating, level, signals.participants[contest], signals.solves[id])
+        ? practiceScore(rating, level, signals.participants[contest], signals.solves[id],
+          inUpsolving && status === "attempted" ? signals.upsolving?.[id] : undefined)
         : undefined;
       rows.push({ ...row, id, inCatalog, inUpsolving, simulated: simulated.has(contest),
         ...(practice && { practice }),

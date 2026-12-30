@@ -1,3 +1,4 @@
+import { MIN_UPSOLVING_TEAMS } from "@icpc-trainer/shared";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { CombinedProblemRow } from "./combinedTrainingModel.js";
@@ -13,7 +14,7 @@ export function PracticeScoreDialog({ row, onClose }: {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   if (!row.practice) return null;
-  const { level, score, fit, gap, width, bonus, solved, participants } = row.practice;
+  const { level, score, fit, gap, width, bonus, solved, participants, comparison, upsolving } = row.practice;
   const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   return (
     <dialog
@@ -26,8 +27,14 @@ export function PracticeScoreDialog({ row, onClose }: {
         {t("practice.title", { problem: row.displayProblemName })}
       </h2>
       <p className="mt-3 font-medium tabular-nums text-blue-300">
-        {t("practice.total", { score: Math.round(score), fit: decimal.format(fit), bonus: decimal.format(bonus) })}
+        {t("practice.total", { score: Math.round(score), fit: decimal.format(fit), bonus: decimal.format(bonus),
+          upsolving: decimal.format(upsolving) })}
       </p>
+      {comparison ? (
+        <p className="mt-3">{t("practice.upsolving", comparison)}</p>
+      ) : row.inUpsolving && row.status !== "solved" && (
+        <p className="mt-3 text-zinc-400">{t("practice.noUpsolving", { minimum: MIN_UPSOLVING_TEAMS })}</p>
+      )}
       <p className="mt-3">{t("practice.target", { level: level.rating, target: level.rating + 100, rating: row.rating })}</p>
       <p className="mt-2">{t("practice.fit", { gap, width })}</p>
       <p className="mt-2">{participants < 3 ? t("practice.noBonus") :

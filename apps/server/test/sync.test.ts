@@ -26,7 +26,7 @@ import { syncUserSubmissions, upsertFetchedContest } from "../judges/sync/persis
 import { syncCodeforcesFriendSubmissions } from "../judges/sync/codeforcesFriendSubmissions.js";
 import { createCodeforcesJudgeSync, type CodeforcesSyncOperations } from "../judges/sync/sync_codeforces.js";
 import { createQojJudgeSync } from "../judges/sync/sync_qoj.js";
-import { createJudgeSyncService } from "../judges/sync/sync.js";
+import { createJudgeSyncService, emptySummary, finalEvent } from "../judges/sync/sync.js";
 import { createTestAppUser } from "./testAppUser.js";
 
 const { appUserJudgeUsers, contests, problems, problemTags, submissions, userContestStates, users } = schema;
@@ -649,6 +649,27 @@ describe("createJudgeSyncService", () => {
       summary: completed.summary
     });
     await observer.return?.();
+  });
+
+  it("finishes a profile sync even if refreshing comparison counts fails", async () => {
+    await withDatabase(async (database, appUserId) => {
+      const input = { provider: "codeforces", appUserId } as const;
+      const refresh = vi.fn().mockRejectedValue(new Error("Standings unavailable"));
+      const judge = {
+        ...makeCodeforcesJudge(database),
+        async *sync() {
+          yield finalEvent("codeforces", 1, { ...emptySummary(), usersProcessed: 1 });
+        }
+      };
+      const service = createJudgeSyncService({ codeforces: judge }, database, refresh);
+      await service.start(input);
+      for await (const state of service.observe(input)) {
+        if (state.status === "running") continue;
+        expect(state.status).toBe("completed");
+        expect(refresh).toHaveBeenCalledWith(input);
+        break;
+      }
+    }, { saveCredentials: false });
   });
 
   it("keeps active sync state isolated per app user and provider", async () => {
