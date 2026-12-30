@@ -289,16 +289,16 @@ describe("combined Problems", () => {
     expect(order()).toEqual([initial[3], initial[1], initial[2], initial[0]]);
   });
 
-  it("opens new topic practice at the selected rating with the best Score first", () => {
+  it("includes both ends of the practice range and shows the best Score first", () => {
     const level = { rating: 1300, seed: 1300, contests: 0, source: "solves" } as const;
     const rows = combineProblems(catalog.rows, upsolving);
-    const practice = [0, 3].map(friends => ({
-      ...rows.find(row => row.rating === 1400)!, problemJudgeId: String(friends),
-      displayProblemName: "Pick " + friends, status: "new" as const, practice: practiceScore(1400, level, 4, friends)
+    const practice = [1100, 1200, 1600, 1700].map(rating => ({
+      ...rows.find(row => row.rating === 1400)!, problemJudgeId: String(rating), rating,
+      displayProblemName: "Pick " + rating, status: "new" as const, practice: practiceScore(rating, level)
     }));
-    const filters = problemFilterUrlConfig.fromSearch({ tags: "dp", minRating: 1400, maxRating: 1400, status: "upsolved" });
+    const filters = problemFilterUrlConfig.fromSearch({ tags: "dp", minRating: 1200, maxRating: 1600, status: "upsolved" });
     render(<ProblemsTable snapshotRows={[...rows, ...practice]} filters={filters} upsolving={[]} />);
-    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Pick 3", "Pick 0"]);
+    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual(["Pick 1600", "Pick 1200"]);
   });
 
   it("defaults Participated to highest Score, honors manual sorting and explains timed solves", () => {

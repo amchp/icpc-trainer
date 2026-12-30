@@ -19,7 +19,7 @@ export const training = {
     method: "Cómo se calculan los niveles y las brechas",
     compare: "Cada problema que intentaste cuenta una vez en todo el historial de tus perfiles. La fecha corresponde al primer envío aceptado o al último intento fallido. Puede contar para varias etiquetas. Los problemas sin intentos no cuentan.",
     explain: "La marca indica tu promedio de resolución para los ratings que intentaste en ese tema. La brecha es la diferencia entre tu porcentaje de resolución en el tema y ese promedio, en puntos porcentuales (pp).",
-    estimate: "A partir de tres problemas resueltos, usamos la mediana del rating de todos los que resolviste en el tema, redondeada a la centena más cercana. Practicar abre problemas nuevos con el rating disponible más cercano. Si falta el nivel o no hay problemas nuevos, se abre el tema sin límite de rating.",
+    estimate: "A partir de tres problemas resueltos, usamos la mediana del rating de todos los que resolviste en el tema, redondeada a la centena más cercana. Practicar busca problemas nuevos hasta 200 puntos por encima o por debajo de ese nivel. Si no hay coincidencias, el rango se centra en el rating disponible más cercano. Si falta el nivel o no hay problemas nuevos, se abre el tema sin límite de rating.",
     excluded: "Excluidos · {{untagged}} sin etiquetas · {{unrated}} sin rating",
     level: "Nivel estimado · {{level}}",
     history: "Según {{total}} problemas resueltos en todo tu historial.",

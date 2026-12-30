@@ -27,7 +27,7 @@ const guides = new Map<string, { page: GuideLabelKey & keyof typeof appPaths; ic
   ["brute force", { page: "bruteForce", icon: Boxes, color: "text-orange-300" }]
 ]);
 
-const columns = "grid grid-cols-[1fr_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_4rem_9rem] sm:px-5";
+const columns = "grid grid-cols-[1fr_auto] items-center gap-3 px-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_4rem_11rem] sm:px-5";
 const link = "inline-flex items-center gap-1.5 rounded text-blue-300 hover:underline focus-visible:ring-2 focus-visible:ring-blue-400";
 
 function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
@@ -35,7 +35,11 @@ function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
   return (
     <Link to={appPaths.findProblems} search={topic.search}
       className="inline-flex min-h-9 items-center justify-center gap-1.5 justify-self-end rounded-md border border-blue-500/35 bg-blue-500/10 px-2.5 text-xs font-medium whitespace-nowrap text-blue-300 hover:border-blue-400 hover:bg-blue-500/20 focus-visible:ring-2 focus-visible:ring-blue-400 sm:text-[13px]">
-      {t("weak.practice")} {topic.search.minRating}<span className="sr-only"> · {name}</span>
+      <span className="flex flex-col items-center sm:flex-row sm:gap-1">
+        {t("weak.practice")}
+        {topic.search.minRating !== undefined && <span className="tabular-nums">{topic.search.minRating}–{topic.search.maxRating}</span>}
+      </span>
+      <span className="sr-only"> · {name}</span>
       <ArrowRight className="size-3.5" aria-hidden="true" />
     </Link>
   );

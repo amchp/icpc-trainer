@@ -40,6 +40,17 @@ it("counts the full history for results and practice even when the only recent a
   expect(report).toMatchObject({ total: 4, solved: 3, sparse: true });
   expect(report.results[0]).toMatchObject({
     tag: "dp", rate: 75, gap: null, level: 1300,
-    search: { tags: "dp", minRating: 1200, maxRating: 1200, status: "upsolved" }
+    search: { tags: "dp", minRating: 1100, maxRating: 1500, status: "upsolved" }
   });
+});
+
+it("shifts the practice range only when the topic has no new problems within 200 points", () => {
+  const solved = [1, 2, 3].map(id => problem(id, ["dp"], 1400, "solved"));
+  const search = (rating: number) => compareTopics(
+    [...solved, problem(4, ["dp"], rating, "new")], { 1: 1, 2: 2, 3: 3 }
+  ).results[0]!.search;
+  expect(search(1200)).toMatchObject({ minRating: 1200, maxRating: 1600 });
+  expect(search(1600)).toMatchObject({ minRating: 1200, maxRating: 1600 });
+  expect(search(1800)).toMatchObject({ minRating: 1600, maxRating: 2000 });
+  expect(search(0)).toMatchObject({ minRating: undefined, maxRating: undefined, status: undefined });
 });

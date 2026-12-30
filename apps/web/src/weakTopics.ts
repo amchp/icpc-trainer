@@ -2,6 +2,8 @@ import { JUDGE_SOURCE_FILTERS } from "@icpc-trainer/shared";
 import type { CombinedProblemRow } from "./combinedTrainingModel.js";
 import { median } from "./practiceScore.js";
 
+const practiceMargin = 200;
+
 type Problem = Pick<CombinedProblemRow, "id" | "judge" | "tags" | "rating" | "status" | "displayProblemName" | "problemLink">;
 type Attempt = { problem: Problem; time: number };
 type Topic = { tag: string; attempts: Attempt[]; solves: number[]; available: Set<number> };
@@ -61,14 +63,17 @@ export function compareTopics(rows: readonly Problem[], activity: Record<number,
     const baseline = Math.round(100 * expected / attempts.length);
     const gap = sparse || attempts.length < 4 ? null : rate - baseline;
     const level = solves.length >= 3 ? Math.round(median(solves) / 100) * 100 : undefined;
-    const target = level === undefined ? undefined : [...available].sort((a, b) =>
+    const nearest = level === undefined ? undefined : [...available].sort((a, b) =>
       Math.abs(a - level) - Math.abs(b - level) || a - b)[0];
+    // Keep the range centered on the estimate unless it would return no new problems.
+    const target = level !== undefined && nearest !== undefined && Math.abs(nearest - level) <= practiceMargin
+      ? level : nearest;
     const search = {
       tags: tag,
       judges: [JUDGE_SOURCE_FILTERS.CodeforcesContest, JUDGE_SOURCE_FILTERS.CodeforcesGym].join(","),
       status: available.size ? "upsolved" : undefined,
-      minRating: target,
-      maxRating: target
+      minRating: target === undefined ? undefined : Math.max(1, target - practiceMargin),
+      maxRating: target === undefined ? undefined : target + practiceMargin
     };
     return { tag, attempts, wins, rate, baseline, gap, level, search };
   });

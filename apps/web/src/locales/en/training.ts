@@ -19,7 +19,7 @@ export const training = {
     method: "How levels and gaps work",
     compare: "We count each attempted problem once across your full Profile history. The date shows your first solve or your latest unsuccessful attempt. A problem can count toward several tags. Unattempted problems never count.",
     explain: "The marker averages your solve rates at the ratings you attempted in that topic. The gap is your topic solve rate minus that average, in percentage points (pp).",
-    estimate: "After three solves, we use the median rating of all your solves in the topic, rounded to the nearest 100. Practice opens new problems at the closest available rating. Without a level or new problems, it opens the topic without a rating limit.",
+    estimate: "After three solves, we use the median rating of all your solves in the topic, rounded to the nearest 100. Practice looks for new problems within 200 points of that level. If none match, the range shifts to the nearest available rating. Without a level or new problems, it opens the topic without a rating limit.",
     excluded: "Excluded · {{untagged}} untagged · {{unrated}} unrated",
     level: "Estimated level · {{level}}",
     history: "Based on {{total}} solves across all time.",
