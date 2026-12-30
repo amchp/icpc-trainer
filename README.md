@@ -73,6 +73,10 @@ On **Problems**, select **Score** to rank rated problems for practice. Select a 
 
 Difficulty fit peaks 100 above the estimate. A Friends bonus rewards solves in the same problem’s contest, using each Friend’s own window. At least three Friends must qualify. Only aggregate counts and the viewer’s own runs enter the private snapshot. The Friends column still counts all Friends who solved the problem. Scores on completed problems use the current estimate. They can change as results sync.
 
+**Upsolving** opens **Problems** with **Participated** selected and sorts by highest Score first. An unsolved problem with a recorded contest attempt can earn an extra `20 × timed solves / (teams + 4)` points. The comparison requires at least eight other teams in the same mode with the same final solve count. Skipped problems keep their usual Score. When multiple Profiles qualify, the largest matching group counts once. Regular Codeforces rounds only have a Friends comparison, so they do not earn this bonus.
+
+Migration `0014_upsolving_comparisons` caches aggregate counts per account and contest. Opening a Codeforces Gym or QOJ contest review refreshes the counts. Each judge sync checks up to two eligible contests, prioritizing new or changed runs. A failed standings request keeps the previous counts. Loading Problems never fetches standings.
+
 Deploy the migration and API before the web client. The previous overview queries remain available for older clients. Roll back the web client first if the API must be reverted. Keep the additive tables and triggers in place.
 
 ### Before pushing training query changes

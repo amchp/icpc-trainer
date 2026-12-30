@@ -233,6 +233,17 @@ export const trainingVersions = sqliteTable("training_versions", {
   token: text("token").notNull()
 }, (table) => [primaryKey({ columns: [table.scope, table.owner] })]);
 
+// Personal comparison counts only. Team identities and raw standings stay out of this cache.
+export const upsolvingComparisons = sqliteTable("upsolving_comparisons", {
+  appUserId: integer("app_user_id").references(() => appUsers.id, { onDelete: "cascade" }).notNull(),
+  contestId: integer("contest_id").references(() => contests.id, { onDelete: "cascade" }).notNull(),
+  profiles: text("profiles").notNull(),
+  checkedAt: integer("checked_at").notNull(),
+  counts: text("counts", { mode: "json" }).$type<{
+    judgeId: string; total: number; teams: number; timed: number
+  }[]>().notNull()
+}, table => [primaryKey({ columns: [table.appUserId, table.contestId] })]);
+
 // A standings import can precede catalog import. Keys are judge-local and
 // independent of app accounts, profile submissions and personal simulations.
 export const contestFields = sqliteTable("contest_fields", {
@@ -279,6 +290,7 @@ export const standingsRatings = sqliteTable("standings_ratings", {
 }, table => [primaryKey({ columns: [table.source, table.model, table.duration, table.roster] })]);
 
 export const schema = {
+  upsolvingComparisons,
   standingsRatings,
   contestFields,
   fieldEntries,

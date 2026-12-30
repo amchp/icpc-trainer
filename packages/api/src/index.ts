@@ -1,3 +1,4 @@
+export { refreshUpsolvingComparisons } from "./contestDetail.js";
 export type { ContestTimeline, ContestRun, PeerStats, TimelineProblem, TimelineSubmission } from "./contestDetail.js";
 export type { ProblemCatalog, PersonalProblems, ProblemSnapshot, ProblemVersions } from "./problemSnapshot.js";
 export { rebuildProblemProgress } from "./problemProgress.js";

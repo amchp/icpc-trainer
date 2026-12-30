@@ -1,6 +1,6 @@
 import type { ContestRun, TimelineProblem } from "@icpc-trainer/api";
 import { isJudgeProvider, summarizeSolveTimes } from "@icpc-trainer/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Check, Clock3, ExternalLink, MemoryStick, TriangleAlert, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -238,9 +238,18 @@ export function ContestTimeline({ run, duration, contestLink }: {
 
 export function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj"; judgeId: string }) {
   const { t } = useTranslation("contests");
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: [...queryKeys.contestDetail, judge, judgeId],
-    queryFn: () => trpc.contestFinder.detail.query({ judge, judgeId }),
+    queryFn: async ({ signal }) => {
+      const detail = await trpc.contestFinder.detail.query({ judge, judgeId }, { signal });
+      // Refresh the personal comparison counts on the next Problems visit.
+      if (!signal.aborted && (judge === "qoj" || Number(judgeId) >= 100000)) {
+        await client.cancelQueries({ queryKey: queryKeys.problemSnapshot });
+        void client.invalidateQueries({ queryKey: queryKeys.problemSnapshot });
+      }
+      return detail;
+    },
     staleTime: trainingStaleTime,
     refetchOnWindowFocus: false,
     retry: false

@@ -155,7 +155,8 @@ const judgeFor = (provider: JudgeSyncInput["provider"], registry: JudgeSyncRegis
 
 export const createJudgeSyncService = (
   registry: JudgeSyncRegistry,
-  database: DatabaseService
+  database: DatabaseService,
+  refreshComparisons?: (input: AppScopedJudgeSyncInput) => Promise<void>
 ): JudgeSyncService & {
   readonly sync: (input: AppScopedJudgeSyncInput) => AsyncIterable<JudgeSyncEvent>;
 } => {
@@ -186,6 +187,10 @@ export const createJudgeSyncService = (
         },
         async (publish) => {
           for await (const event of iterable) {
+            if (event.type === JudgeSyncEventType.Completed && event.summary.usersProcessed > 0 && refreshComparisons) {
+              // Comparison data is optional. Keep completed submission syncs successful on judge errors.
+              await refreshComparisons(input).catch(() => undefined);
+            }
             publish(applyJudgeSyncEventToState(job.latest, event));
           }
         },

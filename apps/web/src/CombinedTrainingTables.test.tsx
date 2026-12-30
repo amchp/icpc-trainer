@@ -289,6 +289,38 @@ describe("combined Problems", () => {
     expect(order()).toEqual([initial[3], initial[1], initial[2], initial[0]]);
   });
 
+  it("defaults Participated to highest Score, honors manual sorting and explains timed solves", () => {
+    const level = { rating: 1530, seed: 1530, contests: 1, source: "contests" } as const;
+    const rows = combineProblems([], [
+      upsolving[1]!,
+      ...[["F", "Signal Towers", 1600], ["E", "River Crossings", 1700]].map(([letter, name, rating]) => ({
+        ...upsolving[0]!, problemJudgeId: "100" + letter, problemName: String(name), rating: Number(rating)
+      }))
+    ]).map(row => ({
+      ...row, practice: row.rating ? practiceScore(row.rating, level, 0, 0,
+        { total: 4, timed: row.rating === 1700 ? 14 : 6, teams: 24 }) : undefined
+    }));
+    render(<ProblemsTable snapshotRows={rows} upsolving={[]} />);
+    selectContestScope("Participated");
+    const order = () => screen.getAllByRole("link").map(link => link.textContent);
+    expect(screen.getByRole("button", { name: "Score, sorted descending" })).toBeVisible();
+    expect(order()).toEqual(["E. River Crossings", "F. Signal Towers", expect.stringContaining("Unrated QOJ")]);
+    fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
+    expect(order()[0]).toContain("Unrated QOJ");
+    selectContestScope("All");
+    expect(screen.getByRole("button", { name: "Rating, sorted ascending" })).toBeVisible();
+    selectContestScope("Participated");
+    expect(order()[0]).toBe("E. River Crossings");
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    try {
+      fireEvent.click(screen.getByRole("button", { name: /Explain score 106 for E/ }));
+      expect(screen.getByRole("dialog")).toHaveTextContent("10 Upsolving bonus");
+      expect(screen.getByRole("dialog")).toHaveTextContent("20 × 14 / (24 + 4)");
+    } finally {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    }
+  });
+
   it("has no preset menu, no tags column, and filters by contest participation", () => {
     render(<ProblemsTable catalog={catalog} upsolving={upsolving} />);
     expect(screen.queryByRole("button", { name: "Quick filters" })).not.toBeInTheDocument();

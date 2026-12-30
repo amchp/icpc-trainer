@@ -6,11 +6,12 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { practiceSignals, type PracticeSignals } from "./practiceSignals.js";
+import { profileKey } from "./upsolvingComparisons.js";
 import { rosterIds } from "./problemMetadata.js";
 import { decodeProgress, forEachProblem, rebuildProblemProgress } from "./problemProgress.js";
 
 const { appUserJudgeUsers: membership, appUserProblemReviews: reviews, problemProgress,
-  trainingVersions: versions, problems, problemTags, contests, userContestStates: states } = schema;
+  trainingVersions: versions, upsolvingComparisons: comparisons, problems, problemTags, contests, userContestStates: states } = schema;
 
 const token = z.string().max(128).optional();
 export const snapshotInput = z.object({ catalog: token, statistics: token, personal: token }).optional();
@@ -44,7 +45,7 @@ export interface ProblemSnapshot {
 function versionQueries({ db }: DatabaseService, appUserId: number) {
   return [
     db.select().from(versions).where(or(and(inArray(versions.scope, ["catalog", "statistics", "extras"]), eq(versions.owner, 0)),
-      and(eq(versions.scope, "review"), eq(versions.owner, appUserId)))),
+      and(inArray(versions.scope, ["review", "upsolving"]), eq(versions.owner, appUserId)))),
     db.select({ id: membership.userId, role: membership.role, revision: sql<number>`coalesce(${problemProgress.revision}, 0)`,
       simulation: versions.token })
       .from(membership)
@@ -63,7 +64,7 @@ function fingerprint(appUserId: number,
   return {
     catalog,
     statistics: catalog + "-" + t.statistics,
-    personal: createHash("sha256").update(JSON.stringify([2, catalog, appUserId, t.review, t.extras, handles])).digest("hex")
+    personal: createHash("sha256").update(JSON.stringify([3, catalog, appUserId, t.review, t.upsolving, t.extras, handles])).digest("hex")
   };
 }
 
@@ -128,17 +129,27 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
       .where(eq(membership.appUserId, appUserId)).orderBy(asc(membership.userId)),
     database.db.select({ id: reviews.problemId, status: reviews.status })
       .from(reviews).where(eq(reviews.appUserId, appUserId)),
-    database.db.select({ id: contests.id }).from(contests).where(inArray(contests.id, simulated))
+    database.db.select({
+      id: contests.id, profiles: comparisons.profiles, counts: comparisons.counts,
+      current: sql`json_group_array(${states.userId})`.mapWith((ids): number[] => JSON.parse(ids))
+    }).from(states).innerJoin(contests, eq(contests.id, states.contestId))
+      .leftJoin(comparisons, and(eq(comparisons.appUserId, appUserId), eq(comparisons.contestId, contests.id)))
+      .where(and(eq(states.simulated, true), inArray(states.userId, profiles))).groupBy(contests.id)
       .orderBy(desc(contests.updatedAt), asc(contests.name), asc(contests.id)),
     metadata(database).where(and(isNull(problems.appUserId), eq(problems.judge, JUDGES.Qoj), inArray(problems.contestId, simulated)))
       .orderBy(asc(problems.id)),
     ...versionQueries(database, appUserId)
   ]);
   const extra = normalize(extraRows);
+  const fields = new Map(simulations.filter(r => r.counts?.length && r.profiles === profileKey(r.current))
+    .map(r => [r.id, new Map(r.counts!.map(c => [c.judgeId, c]))]));
+  const upsolving: NonNullable<PracticeSignals["upsolving"]> = {};
   const position = new Map<number, number>();
   const contestByProblem = new Map<number, number>();
   for (const source of [catalog, extra.catalog]) {
-    for (const [id, contest] of source.problems) {
+    for (const [id, contest, judgeId] of source.problems) {
+      const counts = fields.get(contest)?.get(judgeId);
+      if (counts) upsolving[id] = { total: counts.total, teams: counts.teams, timed: counts.timed };
       position.set(id, position.size);
       contestByProblem.set(id, contest);
     }
@@ -170,10 +181,12 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
       });
     }
   }
+  const signals = practice.result();
+  if (Object.keys(upsolving).length) signals.upsolving = upsolving;
   const personal: PersonalProblems = {
     attempted: attempted.toString("base64"), solved: solved.toString("base64"), friendCounts,
     manual: Object.fromEntries(overrides.filter(r => position.has(r.id)).map(r => [r.id, r.status])),
-    simulated: simulatedIds, practice: practice.result(), extra: extra.catalog, extraStatistics: extra.statistics
+    simulated: simulatedIds, practice: signals, extra: extra.catalog, extraStatistics: extra.statistics
   };
   // Repairs read after the batch, so only those need another version check.
   const after = repaired.size ? await revisions(database, appUserId) : fingerprint(appUserId, tokens, members);

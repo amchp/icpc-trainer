@@ -45,7 +45,7 @@ it("aligns a completed virtual run with real virtual peers and excludes later pr
   expect(result).toMatchObject({ state: "ready", runs: [{ comparison: "qoj", peers: 2, problems: [
     { index: "A", elapsed: 62, known: 2, solves: 1, median: 30, attempts: [{ elapsed: 62, verdict: "AC" }],
       link: "https://qoj.ac/contest/7/problem/101" },
-    { index: "B", elapsed: null, solved: false, median: null }
+    { index: "B", judgeId: "202", elapsed: null, solved: false, median: null }
   ] }] });
   expect(analyzeQoj(board, "7", duration, [{ handle: "solo" }], [], []).state).toBe("unmatched");
   expect(analyzeQoj(board, "7", duration, [{ handle: "solo", start }], [], [], start+1).state).toBe("unfinished");

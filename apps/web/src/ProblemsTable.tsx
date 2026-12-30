@@ -45,6 +45,7 @@ import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
 const newestFirst: SortingState = [{ id: "solvedAt", desc: true }];
+const byScore: SortingState = [{ id: "score", desc: true }];
 const byRating: SortingState = [{ id: "rating", desc: false }];
 type JournalFilter = "all" | "missing";
 
@@ -101,9 +102,8 @@ export function ProblemsTable({
   const showDates = filters.statusFilters.includes("solved");
   const recent = showDates && filters.statusFilters.length === 1;
   const [sort, setSort] = useState<SortingState>();
-  const sorting = !showDates && sort?.[0]?.id === "solvedAt"
-    ? byRating
-    : sort ?? (recent ? newestFirst : byRating);
+  const defaultSort = recent ? newestFirst : filters.participation === "participated" ? byScore : byRating;
+  const sorting = !showDates && sort?.[0]?.id === "solvedAt" ? defaultSort : sort ?? defaultSort;
   const rows = useMemo(
     () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),
     [snapshotRows, catalog, upsolving],
@@ -331,7 +331,10 @@ export function ProblemsTable({
               { value: "participated", label: t("contestScopeParticipated") },
               { value: "not-participated", label: t("contestScopeNotParticipated") },
             ]}
-            onChange={(participation) => patch({ participation })}
+            onChange={(participation) => {
+              setSort(undefined);
+              patch({ participation });
+            }}
           />
         </FilterField>
         <FilterField label={t("judge")} className="w-44">

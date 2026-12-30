@@ -18,3 +18,13 @@ it("favors a stretch and dampens Friends boosts for tiny groups and distant prob
   expect(practiceScore(2300, level).score).toBeGreaterThan(practiceScore(1900, level).score);
   expect(practiceScore(2900, level, 8, 6).bonus).toBeLessThan(1);
 });
+
+it("uses only qualifying peer groups and keeps the unrounded bonus for sorting", () => {
+  const level = { rating: 1530, seed: 1530, contests: 1, source: "contests" } as const;
+  const score = (teams: number, timed: number) =>
+    practiceScore(1630, level, 0, 0, { total: 4, teams, timed });
+  expect(score(7, 7).score).toBe(100);
+  expect(score(8, 6).score).toBe(110);
+  expect(score(24, 6).upsolving).toBeCloseTo(20 * 6 / 28);
+  expect(score(24, 0).upsolving).toBe(0);
+});

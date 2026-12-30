@@ -1,11 +1,12 @@
 import { schema } from "@icpc-trainer/db";
 import { JUDGES, USER_TYPES, judgeFromProvider, SUBMISSION_STATUSES } from "@icpc-trainer/shared";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { requireAppUser } from "./appUsers.js";
 import type { ApiContext } from "./index.js";
+import { cacheComparisons } from "./upsolvingComparisons.js";
 import { judgeProviderSchema } from "./judgeProvider.js";
 
 export const contestDetailInput = z.object({
@@ -33,6 +34,7 @@ export interface TimelineSubmission {
 }
 
 export interface TimelineProblem extends PeerStats {
+  judgeId?: string;
   link?: string;
   attempts?: Array<{ elapsed: number; verdict: TimelineSubmission["verdict"] }>;
   index: string;
@@ -69,8 +71,15 @@ export type TimelineLoader = (input: {
   qojTasks?: { id: string; name: string; link: string }[];
 }) => Promise<ContestTimeline>;
 
-export const getContestDetail = async (ctx: ApiContext, input: z.infer<typeof contestDetailInput>) => {
-  const appUserId = requireAppUser(ctx.appUser).id;
+type DetailContext = Pick<ApiContext, "database"> & {
+  judges: Pick<ApiContext["judges"], "qojTimeline" | "contestTimeline">;
+};
+
+export const getContestDetail = (ctx: ApiContext, input: z.infer<typeof contestDetailInput>) =>
+  loadContestDetail(ctx, requireAppUser(ctx.appUser).id, input);
+
+async function loadContestDetail(ctx: DetailContext, appUserId: number, input: z.infer<typeof contestDetailInput>) {
+  const checkedAt = Date.now();
   const { contests, users, appUserJudgeUsers: roster, userContestStates: states, problems } = schema;
   // Only synced profiles belonging to this viewer may initiate a standings request.
   const profiles = await ctx.database.db.select({
@@ -123,6 +132,9 @@ export const getContestDetail = async (ctx: ApiContext, input: z.infer<typeof co
       friendSubmissions: regular ? rowsWithRole.filter(s => s.role === USER_TYPES.Friend).map(({role, ...s}) => s) : undefined
     }) ?? { state: "unavailable" };
   }
+  if (!regular) {
+    await cacheComparisons(ctx.database, appUserId, contest.id, profileIds, timeline, checkedAt);
+  }
   if (timeline.state === "ready") return { name: contest.name, link: contest.link, timeline, catalog: [] };
 
   // QOJ profile snapshots and later practice both describe progress, not a timed run.
@@ -135,4 +147,27 @@ export const getContestDetail = async (ctx: ApiContext, input: z.infer<typeof co
   const catalog = rows.map(({ judgeId, ...row }) => ({ ...row, progress: progress.get(judgeId) ?? null }));
 
   return { name: contest.name, link: contest.link, timeline, catalog };
-};
+}
+
+// Backfill a bounded number of contests per sync. Never fan out to judges from a Problems request.
+export async function refreshUpsolvingComparisons(ctx: DetailContext, appUserId: number,
+  judge: z.infer<typeof judgeProviderSchema>) {
+  const { contests, userContestStates: states, appUserJudgeUsers: roster, upsolvingComparisons: cache } = schema;
+  const stale = Date.now() - 24 * 60 * 60 * 1000;
+  const candidates = await ctx.database.db.select({ judgeId: contests.judgeId }).from(roster)
+    .innerJoin(states, and(eq(states.userId, roster.userId), eq(states.simulated, true)))
+    .innerJoin(contests, eq(contests.id, states.contestId))
+    .leftJoin(cache, and(eq(cache.appUserId, roster.appUserId), eq(cache.contestId, contests.id)))
+    .where(and(eq(roster.appUserId, appUserId), eq(roster.role, USER_TYPES.Profile),
+      eq(contests.judge, judgeFromProvider(judge)), lt(states.acceptedCount, states.submissionCount),
+      judge === JUDGES.Codeforces ? sql`cast(${contests.judgeId} as integer) >= 100000` : undefined,
+      or(isNull(cache.checkedAt), lt(cache.checkedAt, stale), lt(cache.checkedAt, states.updatedAt))))
+    .groupBy(contests.id)
+    .orderBy(desc(sql`max(${cache.checkedAt} is null or ${cache.checkedAt} < ${states.updatedAt})`),
+      desc(sql`max(${states.lastSubmissionAt})`), asc(cache.checkedAt), desc(contests.id))
+    .limit(2);
+  for (const { judgeId } of candidates) {
+    const input = contestDetailInput.safeParse({ judge, judgeId });
+    if (input.success) await loadContestDetail(ctx, appUserId, input.data);
+  }
+}

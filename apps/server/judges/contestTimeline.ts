@@ -195,7 +195,7 @@ export function buildTimeline(
         .sort((a, b) => a.elapsed - b.elapsed);
       // Standings are authoritative even when the local sync is incomplete.
       const elapsed = ownResult.elapsed ?? attempts.find(a => a.verdict === "AC")?.elapsed ?? null;
-      return { index, name, link, solved: ownResult.solved, elapsed, attempts, known, solves, ...summarizeSolveTimes(times) };
+      return { judgeId: id, index, name, link, solved: ownResult.solved, elapsed, attempts, known, solves, ...summarizeSolveTimes(times) };
     });
     timeline.sort((a, b) => (a.elapsed ?? Infinity) - (b.elapsed ?? Infinity));
     runs.push({ comparison, profile: own.profile, size, virtual: own.virtual, peers: peers.length, problems: timeline, bySolved });

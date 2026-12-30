@@ -1,4 +1,4 @@
-import { AppUserIdTag, appRouter, type ApiContext, type AppUser, type CredentialStatusEvent } from "@icpc-trainer/api";
+import { AppUserIdTag, appRouter, refreshUpsolvingComparisons, type ApiContext, type AppUser, type CredentialStatusEvent } from "@icpc-trainer/api";
 import { DatabaseServiceTag } from "@icpc-trainer/db";
 import { createHTTPHandler, type CreateHTTPHandlerOptions } from "@trpc/server/adapters/standalone";
 import { applyWSSHandler } from "@trpc/server/adapters/ws";
@@ -101,22 +101,29 @@ export const startServer = (
       qoj: makeQojJudge(database, { credentialEvents })
     };
     const qojClient = makeQojPlaygroundClient({ credentialEvents });
-    const judges: ApiContext["judges"] = {
+    // Bound optional sync work independently of a user opening a full contest review.
+    const timelines = (timeoutMs: number): Pick<ApiContext["judges"], "qojTimeline" | "contestTimeline"> => ({
       qojTimeline: input => Effect.runPromise(qojClient.timeline(input).pipe(
         Effect.provideService(DatabaseServiceTag, database),
         Effect.provideService(AppUserIdTag, input.appUserId),
+        Effect.timeout(timeoutMs),
         Effect.catchAll(() => Effect.succeed({ state: "totals" } as const))
       )),
       contestTimeline: ({ appUserId, contestId, profiles, submissions, friendSubmissions }) => Effect.runPromise(
         (friendSubmissions ? getRegularStandings(contestId) : getCodeforcesStandings(contestId)).pipe(
           Effect.provideService(DatabaseServiceTag, database),
           Effect.provideService(AppUserIdTag, appUserId),
+          Effect.timeout(timeoutMs),
           Effect.map(standings => analyzeStandings(standings, profiles, { submissions, friendSubmissions })),
           Effect.catchAll(() => Effect.succeed({ state: "unavailable" } as const))
         )
-      ),
+      )
+    });
+    const judges: ApiContext["judges"] = {
+      ...timelines(Infinity),
       ...createJudgeCredentialValidation(database),
-      ...createJudgeSyncService(judgeRegistry, database),
+      ...createJudgeSyncService(judgeRegistry, database, options.judgeRegistry ? undefined :
+        ({ appUserId, provider }) => refreshUpsolvingComparisons({ database, judges: timelines(6_000) }, appUserId, provider)),
       ...createFriendSubmissionSyncService(database, judgeRegistry)
     };
 
