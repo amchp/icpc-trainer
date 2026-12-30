@@ -1,8 +1,8 @@
 import { nextRevisit, REVISIT_OUTCOMES, utcDay, type RevisitOutcome } from "@icpc-trainer/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, ExternalLink, NotebookPen } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { CircleHelp, ExternalLink, NotebookPen, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { appPaths } from "./appNavigation.js";
@@ -57,10 +57,10 @@ export function RevisitPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState(defaultSort);
-  const [open, setOpen] = useState<{ id: number; score: boolean }>();
+  const [open, setOpen] = useState<"rules" | { id: number; score: boolean }>();
   const save = useMutation({
     mutationFn: (input: Action) => trpc.problemJournal.recordRevisit.mutate(input),
-    onSuccess: () => setOpen(undefined),
+    onSuccess: (_, input) => { if (input.action !== "undo") setOpen(undefined); },
     onSettled: () => client.invalidateQueries({ queryKey })
   });
   const candidates = useMemo(() => revisitRows(rows ?? [], journal.data ?? [], today), [rows, journal.data, today]);
@@ -81,18 +81,22 @@ export function RevisitPage() {
         onClick={() => setSort({ key, desc: active ? !sort.desc : key !== "problem" && key !== "due" })} />
     </th>;
   };
-  const toggle = (id: number, score: boolean) =>
-    setOpen(open?.id === id && open.score === score ? undefined : { id, score });
+  const target = open === "rules" ? undefined : open;
+  const selected = target && candidates.find(row => row.id === target.id);
+  const close = () => {
+    setOpen(undefined);
+    if (save.isError) save.reset();
+  };
   return <main className="mx-auto w-full max-w-7xl px-3 py-8 sm:px-8">
     <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
     <p className="mt-1 text-sm text-zinc-400">{t("revisit.intro")}</p>
-    <details className="mb-5 mt-2 max-w-3xl space-y-2 text-sm text-zinc-400">
-      <summary className="cursor-pointer text-blue-300">{t("revisit.rules")}</summary>
-      <p>{t("revisit.scope")}</p><p>{t("revisit.timing")}</p><p>{t("revisit.formula")}</p>
-    </details>
+    <button className="mb-5 mt-2 inline-flex items-center gap-1.5 text-sm text-blue-300 hover:underline"
+      aria-haspopup="dialog" onClick={() => setOpen("rules")}>
+      <CircleHelp aria-hidden className="size-4" />{t("revisit.rules")}
+    </button>
     <TrainingQueryNotice query={{ ...query, isPartial: false }} label={t("problemsTitle")} />
     <TrainingQueryNotice query={{ ...journal, isPartial: false }} label={t("journal.title")} />
-    {save.isError && <p role="alert" className="mb-3 text-sm text-red-300">{t("revisit.saveError")}</p>}
+    {save.isError && !selected && <p role="alert" className="mb-3 text-sm text-red-300">{t("revisit.saveError")}</p>}
     {saved && <div role="status" className="mb-3 flex items-center gap-2 rounded-lg bg-blue-500/10 px-3 text-sm">
       <span className="mr-auto break-words">{saved.problem.displayProblemName} · {save.variables?.action === "defer" && saved.due
         ? t("revisit.deferred", { date: date(saved.due) }) : saved.due
@@ -128,56 +132,55 @@ export function RevisitPage() {
               {header("score")}
               <th className="hidden lg:table-cell">{t("journal.title")}</th>
               {header("solvedAt", "hidden md:table-cell")}
-              {header("due")}
+              {header("due", "hidden min-[380px]:table-cell")}
               {header("reviews", "hidden sm:table-cell")}
+              <th scope="col" className="w-px text-center">{up("columns.actions")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-800">
             {visible.map(row => {
               const { id, problem, score, due, reviews } = row;
-              const expanded = open?.id === id;
-              const scoreOpen = expanded && open.score && score !== null;
               const name = problem.displayProblemName;
-              return <Fragment key={id}>
-                <tr className={expanded ? "bg-blue-500/10" : "hover:bg-zinc-900/50"}>
-                  <td>
-                    <button className="flex items-center gap-1 text-left font-medium text-zinc-100 hover:text-blue-300"
-                      aria-expanded={expanded && !scoreOpen} onClick={() => toggle(id, false)}>
-                      <span className="break-words [overflow-wrap:anywhere]">{name}</span>
-                      <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-zinc-500", expanded && !scoreOpen && "rotate-180")} />
-                    </button>
-                    <span className="hidden max-w-64 truncate text-xs text-zinc-500 sm:block">{problem.contestName}</span>
-                    <span className="text-xs text-zinc-400 sm:hidden"><span className={ratingClassName(problem.rating)}>{problem.rating}</span> · {reviews}/2</span>
-                  </td>
-                  <td className="hidden lg:table-cell"><JudgeDisplay judge={problem.judge} /></td>
-                  <td className={cn("hidden font-medium sm:table-cell", ratingClassName(problem.rating))}>{problem.rating}</td>
-                  <td>{score === null ? "—" : <button aria-expanded={scoreOpen}
-                    aria-label={t("revisit.explain", { score, problem: name })} onClick={() => toggle(id, true)}
-                    className="flex min-h-9 flex-col items-center justify-center gap-1 font-medium text-blue-300 hover:underline sm:flex-row sm:gap-2">
-                    {score}<span aria-hidden className="h-1 w-8 overflow-hidden rounded-full bg-zinc-800 sm:w-11">
-                      <span className="block h-full rounded-full bg-blue-500" style={{ width: score + "%" }} />
-                    </span>
-                  </button>}</td>
-                  <td className="hidden text-xs lg:table-cell">{row.editorial
-                    ? row.recurring ? t("revisit.both") : t("revisit.editorial") : t("revisit.recurring")}</td>
-                  <td className="hidden text-xs md:table-cell">{date(row.solvedAt)}</td>
-                  <td className="text-xs">{due === null ? t("revisit.finished") : score !== null
-                    ? <span className="block text-emerald-300">{t("revisit.ready")}</span> : null}
-                    <span className="block text-zinc-400">{date(due ?? row.state!.at)}</span>
-                  </td>
-                  <td className="hidden sm:table-cell">{reviews} / 2</td>
-                </tr>
-                {expanded && <tr className="bg-zinc-900/50"><td colSpan={8}>
-                  {scoreOpen ? <div className="space-y-2 p-2">
-                    <p className="text-blue-300">{t("revisit.breakdown", {
-                      score, elapsed: row.elapsed!, fit: row.fit, history: row.history
-                    })}</p>
-                    <p>{t("revisit.gap", { gap: row.gap, date: date(due!) })}</p>
-                    <Button variant="secondary" onClick={() => toggle(id, false)}>{t("revisit.start")}</Button>
-                  </div> : <Review key={row.state?.at} row={row} date={date} pending={save.isPending}
-                    record={action => save.mutate({ problemId: id, expectedAt: row.state?.at ?? null, action })} />}
-                </td></tr>}
-              </Fragment>;
+              const action = score === null ? t("revisit.details") : t("revisit.review");
+              const schedule = <>
+                {due === null ? t("revisit.finished") : score !== null
+                  ? <span className="text-emerald-300">{t("revisit.ready")}</span> : null}
+                <span className="text-zinc-400">{date(due ?? row.state!.at)}</span>
+              </>;
+              return <tr key={id} className="hover:bg-zinc-900/50">
+                <td>
+                  <a href={problem.problemLink} target="_blank" rel="noreferrer"
+                    className="font-medium text-zinc-100 underline-offset-2 hover:text-blue-300 hover:underline [overflow-wrap:anywhere]">
+                    {name}
+                  </a>
+                  <span className="hidden max-w-64 truncate text-xs text-zinc-500 sm:block">{problem.contestName}</span>
+                  <span className="block text-xs text-zinc-400 sm:hidden"><span className={ratingClassName(problem.rating)}>{problem.rating}</span> · {reviews}/2</span>
+                  <span className="flex flex-wrap gap-x-1 text-xs min-[380px]:hidden">{schedule}</span>
+                </td>
+                <td className="hidden lg:table-cell"><JudgeDisplay judge={problem.judge} /></td>
+                <td className={cn("hidden font-medium sm:table-cell", ratingClassName(problem.rating))}>{problem.rating}</td>
+                <td>{score === null ? "—" : <button aria-haspopup="dialog"
+                  aria-label={t("revisit.explain", { score, problem: name })} onClick={() => setOpen({ id, score: true })}
+                  className="flex min-h-9 flex-col items-center justify-center gap-1 font-medium text-blue-300 hover:underline sm:flex-row sm:gap-2">
+                  {score}<span aria-hidden className="h-1 w-8 overflow-hidden rounded-full bg-zinc-800 sm:w-11">
+                    <span className="block h-full rounded-full bg-blue-500" style={{ width: score + "%" }} />
+                  </span>
+                </button>}</td>
+                <td className="hidden text-xs lg:table-cell">{row.editorial
+                  ? row.recurring ? t("revisit.both") : t("revisit.editorial") : t("revisit.recurring")}</td>
+                <td className="hidden text-xs md:table-cell">{date(row.solvedAt)}</td>
+                <td className="hidden text-xs min-[380px]:table-cell">
+                  <div className="flex flex-col">{schedule}</div>
+                </td>
+                <td className="hidden sm:table-cell">{reviews} / 2</td>
+                <td className="text-center">
+                  <Button variant={score === null ? "ghost" : "secondary"} aria-haspopup="dialog"
+                    aria-label={action + " · " + name} onClick={() => setOpen({ id, score: false })}
+                    className={cn("h-8 w-full px-2 text-xs sm:px-3", score !== null && "border-blue-500/30 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20")}>
+                    {action}
+                  </Button>
+                </td>
+              </tr>;
             })}
           </tbody>
         </table>
@@ -190,7 +193,50 @@ export function RevisitPage() {
         </>}
       </div>}
     </Card>}
+    {open === "rules" && <RevisitDialog title={t("revisit.rules")} onClose={close}>
+      <p>{t("revisit.scope")}</p>
+      <p>{t("revisit.timing")}</p>
+      <p>{t("revisit.formula")}</p>
+    </RevisitDialog>}
+    {selected && <RevisitDialog title={selected.problem.displayProblemName}
+      onClose={close} pending={save.isPending}>
+      {target?.score && selected.score !== null ? <>
+        <p className="font-medium text-blue-300">{t("revisit.breakdown", {
+          score: selected.score, elapsed: selected.elapsed!, fit: selected.fit, history: selected.history
+        })}</p>
+        <p>{t("revisit.gap", { gap: selected.gap, date: date(selected.due!) })}</p>
+        <Button onClick={() => setOpen({ id: selected.id, score: false })}>{t("revisit.start")}</Button>
+      </> : <Review key={selected.state?.at} row={selected} date={date} pending={save.isPending}
+        record={action => save.mutate({ problemId: selected.id, expectedAt: selected.state?.at ?? null, action })} />}
+      {save.isError && <p role="alert" className="text-red-300">{t("revisit.saveError")}</p>}
+    </RevisitDialog>}
   </main>;
+}
+
+function RevisitDialog({ title, onClose, pending, children }: {
+  title: string;
+  onClose: () => void;
+  pending?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("common");
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  return <dialog ref={dialog} aria-labelledby="revisit-heading"
+    className="ph-no-capture ph-mask m-auto max-h-[90dvh] w-[min(34rem,94vw)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-700 bg-zinc-900 text-sm text-zinc-300 shadow-xl backdrop:bg-black/65"
+    onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
+    <header className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3 sm:px-5">
+      <h2 id="revisit-heading" className="text-lg font-semibold text-zinc-100 [overflow-wrap:anywhere]">{title}</h2>
+      <Button variant="ghost" aria-label={t("close")} disabled={pending} onClick={onClose} className="size-8 shrink-0 p-0">
+        <X aria-hidden className="size-4" />
+      </Button>
+    </header>
+    <div className="space-y-4 p-4 sm:p-5">{children}</div>
+  </dialog>;
 }
 
 function Review({ row, date, pending, record }: {
@@ -207,7 +253,7 @@ function Review({ row, date, pending, record }: {
     queryFn: ({ signal }) => trpc.problemJournal.read.query(row.id, { signal }),
     enabled: show, gcTime: 0, retry: false
   });
-  return <div className="ph-no-capture ph-mask space-y-3 p-2">
+  return <>
     <p className="text-xs text-zinc-400">{row.problem.contestName} · {t("journal.date")} {date(row.solvedAt)} · {t("revisit.reviews")} {row.reviews}/2</p>
     {row.score === null && row.due !== null && <p>{t("revisit.available", { date: date(row.due) })}</p>}
     {row.state?.reviews.map((outcome, i) => <p key={i} className="text-xs text-zinc-400">
@@ -222,22 +268,22 @@ function Review({ row, date, pending, record }: {
           <NotebookPen aria-hidden className="size-4" />{show ? t("revisit.hide") : t("revisit.reveal")}
         </Button>
       </div>
-      {show && <p className="max-w-2xl whitespace-pre-wrap rounded-md bg-zinc-800 p-3 [overflow-wrap:anywhere]">
+      {show && <p className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-zinc-800 p-3 [overflow-wrap:anywhere]">
         {entry.isLoading ? t("loading") : entry.isError ? t("journal.loadError") : entry.data?.note || t("revisit.noNote")}
       </p>}
-      <fieldset disabled={pending} className="space-y-2">
+      <fieldset disabled={pending} className="min-w-0 space-y-3">
         <legend className="font-medium text-zinc-100">{t("revisit.question")}</legend>
-        <div className="flex flex-wrap gap-2">{REVISIT_OUTCOMES.map(value =>
+        <div className="grid gap-2 sm:grid-cols-3">{REVISIT_OUTCOMES.map(value =>
           <Button key={value} variant="secondary" aria-pressed={outcome === value}
-            className="aria-pressed:border-blue-400 aria-pressed:bg-blue-400/10 aria-pressed:text-blue-200"
+            className="px-2 aria-pressed:border-blue-400 aria-pressed:bg-blue-400/10 aria-pressed:text-blue-200"
             onClick={() => setOutcome(value)}>{t(`revisit.${value}`)}</Button>)}</div>
         {outcome && <p role="status">{row.reviews || outcome === "unaided" ? t("revisit.done")
           : t("revisit.next", { date: date(nextRevisit(Date.now())) })}</p>}
-        <div className="flex flex-wrap justify-between gap-2">
+        <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3 sm:flex-row sm:justify-between">
           <Button variant="ghost" onClick={() => record("defer")}>{t("revisit.defer")}</Button>
           <Button disabled={!outcome} onClick={() => outcome && record(outcome)}>{t("revisit.save")}</Button>
         </div>
       </fieldset>
     </>}
-  </div>;
+  </>;
 }

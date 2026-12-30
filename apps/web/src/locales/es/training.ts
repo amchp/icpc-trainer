@@ -30,6 +30,7 @@ export const training = {
     completed: "Ver problemas resueltos",
     editorial: "Editorial", recurring: "Error repetido", both: "Editorial y error repetido",
     due: "Repasar", reviews: "Repasos", ready: "Disponible", finished: "Finalizado",
+    review: "Repasar", details: "Detalles",
     explain: "Explicar el puntaje de repaso de {{score}} para {{problem}}",
     breakdown: "{{score}} / 100 · {{elapsed}} por tiempo + {{fit}} por dificultad + {{history}} por historial",
     gap: "Rating {{gap}} puntos por encima de tu nivel. Disponible desde el {{date}}.",

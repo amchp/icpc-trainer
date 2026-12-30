@@ -30,6 +30,7 @@ export const training = {
     completed: "View completed problems",
     editorial: "Editorial", recurring: "Repeated mistake", both: "Editorial + repeat",
     due: "Revisit", reviews: "Reviews", ready: "Ready", finished: "Finished",
+    review: "Review", details: "Details",
     explain: "Explain revisit score {{score}} for {{problem}}",
     breakdown: "{{score}} / 100 · {{elapsed}} time + {{fit}} difficulty fit + {{history}} past difficulty",
     gap: "Rated {{gap}} above your practice level. Ready since {{date}}.",
