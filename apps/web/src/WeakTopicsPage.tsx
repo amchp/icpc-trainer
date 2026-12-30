@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowRight, BookOpen, Boxes, CalendarDays, ChartGantt, ChevronDown, ChevronRight,
+  ArrowRight, BookOpen, Boxes, ChartGantt, ChevronDown, ChevronRight,
   CircleHelp, Grid2X2, Layers, Network, ScanSearch, Tag, X, type LucideIcon
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -62,14 +62,14 @@ function Evidence({ topic, name, close }: { topic: TopicResult; name: string; cl
         <div className="space-y-1 rounded-lg bg-zinc-900 p-3">
           {topic.level === undefined ? t("weak.insufficient") : <>
             <p className="font-medium text-zinc-100">{t("weak.level", { level: topic.level })}</p>
-            <p className="text-zinc-400">{t("weak.history", { total: topic.solves.length })}</p>
+            <p className="text-zinc-400">{t("weak.history", { total: topic.wins })}</p>
           </>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PracticeLink topic={topic} name={name} />
           {guide && <Link className={link} to={appPaths[guide.page]}><BookOpen className="size-4" />{t("weak.guide")}</Link>}
         </div>
-        <h3 className="font-medium">{t("weak.recent")}</h3>
+        <h3 className="font-medium">{t("weak.attempts")}</h3>
         <ul className="divide-y divide-zinc-800">
           {topic.attempts.toSorted((a, b) => b.time - a.time).map(({ problem, time }) =>
             <li key={problem.id} className="flex items-center justify-between gap-2 py-2">
@@ -86,7 +86,7 @@ function Evidence({ topic, name, close }: { topic: TopicResult; name: string; cl
   );
 }
 
-function Comparison({ data, widen }: { data: ReturnType<typeof compareTopics>; widen?: () => void }) {
+function Comparison({ data }: { data: ReturnType<typeof compareTopics> }) {
   const { t } = useTranslation("training");
   const { t: resources } = useTranslation("resources");
   const { locale } = useLocale();
@@ -106,10 +106,7 @@ function Comparison({ data, widen }: { data: ReturnType<typeof compareTopics>; w
         {!shown.length && <div className="space-y-2 p-5 text-sm">
           <h2 className="font-semibold">{t(sparse ? "weak.sparse" : "weak.empty")}</h2>
           {sparse && <p className="text-zinc-400">{t("weak.need")}</p>}
-          <div className="flex flex-wrap gap-4">
-            {widen && <button className={link} onClick={widen}>{t("weak.allTime")}</button>}
-            <Link className={link} to={appPaths.findProblems}>{t("weak.find")} <ArrowRight className="size-4" /></Link>
-          </div>
+          <Link className={link} to={appPaths.findProblems}>{t("weak.find")} <ArrowRight className="size-4" /></Link>
         </div>}
         {shown.length > 0 && <div className={cn(columns, "hidden bg-zinc-900 py-3 text-xs text-zinc-400 sm:grid")}>
           <span>{t(all ? "weak.topic" : "weak.below")}</span><span>{t("weak.rate")}</span>
@@ -174,7 +171,6 @@ function Comparison({ data, widen }: { data: ReturnType<typeof compareTopics>; w
 
 export function WeakTopicsPage() {
   const { t } = useTranslation(["training", "shell"]);
-  const [days, setDays] = useState(30);
   const { query, rows } = useProblemSnapshot();
   const activity = useQuery({
     queryKey: queryKeys.topicActivity,
@@ -182,24 +178,14 @@ export function WeakTopicsPage() {
     staleTime: trainingStaleTime,
     retry: false
   });
-  const data = useMemo(() => rows && activity.data && compareTopics(rows, activity.data,
-    days ? Date.now() - days * 86_400_000 : 0), [rows, activity.data, activity.dataUpdatedAt, days]);
+  const data = useMemo(() => rows && activity.data && compareTopics(rows, activity.data), [rows, activity.data]);
   const title = t("shell:nav.weakTopics");
   return (
     <main className="mx-auto w-full max-w-[904px] px-4 py-7 sm:px-8 sm:py-9">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <label className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs focus-within:ring-2 focus-within:ring-blue-400">
-          <CalendarDays className="size-4 text-zinc-400" />
-          <select aria-label={t("weak.period")} className="h-9 cursor-pointer bg-zinc-950 outline-none" value={days} onChange={event => setDays(Number(event.target.value))}>
-            {[7, 14, 30, 90].map(value => <option key={value} value={value}>{t("weak.days", { days: value })}</option>)}
-            <option value={0}>{t("weak.allTime")}</option>
-          </select>
-        </label>
-      </div>
+      <h1 className="mb-2 text-2xl font-semibold tracking-tight">{title}</h1>
       <TrainingQueryNotice query={{ ...query, isPartial: !rows }} label={title} />
-      <TrainingQueryNotice query={{ ...activity, isPartial: !activity.data }} label={t("weak.period")} />
-      {data && <Comparison key={days} data={data} widen={days ? () => setDays(0) : undefined} />}
+      <TrainingQueryNotice query={{ ...activity, isPartial: !activity.data }} label={t("weak.attempts")} />
+      {data && <Comparison data={data} />}
     </main>
   );
 }

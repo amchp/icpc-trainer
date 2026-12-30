@@ -1,8 +1,5 @@
 export const training = {
   weak: {
-    period: "Period",
-    days: "Last {{days}} days",
-    allTime: "All time",
     summary: "You solved {{solved}} of {{total}} rated, tagged Codeforces problems.",
     below: "Below your average",
     topic: "Topic",
@@ -20,7 +17,7 @@ export const training = {
     need: "Try at least four rated problems in each of two topics. Only problems with tags and submissions count.",
     empty: "No topics with enough attempts fell below your average.",
     method: "How levels and gaps work",
-    compare: "We count each problem once across your Profiles, on its first solve or latest unsuccessful submission. A problem can count toward several tags. Unattempted problems never count.",
+    compare: "We count each attempted problem once across your full Profile history. The date shows your first solve or your latest unsuccessful attempt. A problem can count toward several tags. Unattempted problems never count.",
     explain: "The marker averages your solve rates at the ratings you attempted in that topic. The gap is your topic solve rate minus that average, in percentage points (pp).",
     estimate: "After three solves, we use the median rating of all your solves in the topic, rounded to the nearest 100. Practice opens new problems at the closest available rating. Without a level or new problems, it opens the topic without a rating limit.",
     excluded: "Excluded · {{untagged}} untagged · {{unrated}} unrated",
@@ -30,7 +27,7 @@ export const training = {
     evidence: "View results for {{name}}",
     detail: "{{rate}}% solved vs. {{baseline}}% at matching ratings",
     guide: "Open guide",
-    recent: "Problems in this period"
+    attempts: "Attempted problems"
   },
   practice: {
     label: "Score",

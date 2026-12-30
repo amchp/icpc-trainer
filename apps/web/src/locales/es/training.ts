@@ -1,8 +1,5 @@
 export const training = {
   weak: {
-    period: "Período",
-    days: "Últimos {{days}} días",
-    allTime: "Todo el historial",
     summary: "Resolviste {{solved}} de {{total}} problemas de Codeforces con rating y etiquetas.",
     below: "Por debajo de tu promedio",
     topic: "Tema",
@@ -20,7 +17,7 @@ export const training = {
     need: "Intenta al menos cuatro problemas con rating en cada uno de dos temas. Solo cuentan los problemas con etiquetas y envíos.",
     empty: "Ningún tema con suficientes intentos quedó por debajo de tu promedio.",
     method: "Cómo se calculan los niveles y las brechas",
-    compare: "Cada problema cuenta una vez entre tus perfiles, con la fecha del primer envío aceptado o del último intento fallido. Puede contar para varias etiquetas. Los problemas sin intentos no cuentan.",
+    compare: "Cada problema que intentaste cuenta una vez en todo el historial de tus perfiles. La fecha corresponde al primer envío aceptado o al último intento fallido. Puede contar para varias etiquetas. Los problemas sin intentos no cuentan.",
     explain: "La marca indica tu promedio de resolución para los ratings que intentaste en ese tema. La brecha es la diferencia entre tu porcentaje de resolución en el tema y ese promedio, en puntos porcentuales (pp).",
     estimate: "A partir de tres problemas resueltos, usamos la mediana del rating de todos los que resolviste en el tema, redondeada a la centena más cercana. Practicar abre problemas nuevos con el rating disponible más cercano. Si falta el nivel o no hay problemas nuevos, se abre el tema sin límite de rating.",
     excluded: "Excluidos · {{untagged}} sin etiquetas · {{unrated}} sin rating",
@@ -30,7 +27,7 @@ export const training = {
     evidence: "Ver resultados de {{name}}",
     detail: "{{rate}}% de resolución frente al {{baseline}}% con los mismos ratings",
     guide: "Abrir guía",
-    recent: "Problemas del período"
+    attempts: "Problemas intentados"
   },
   practice: {
     label: "Puntaje",

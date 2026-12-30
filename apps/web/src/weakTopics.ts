@@ -6,7 +6,7 @@ type Problem = Pick<CombinedProblemRow, "id" | "judge" | "tags" | "rating" | "st
 type Attempt = { problem: Problem; time: number };
 type Topic = { tag: string; attempts: Attempt[]; solves: number[]; available: Set<number> };
 
-export function compareTopics(rows: readonly Problem[], activity: Record<number, number>, since: number) {
+export function compareTopics(rows: readonly Problem[], activity: Record<number, number>) {
   const topics = new Map<string, Topic>();
   const ratings = new Map<number, { solved: number; count: number }>();
   let total = 0, solved = 0, untagged = 0, unrated = 0;
@@ -16,17 +16,16 @@ export function compareTopics(rows: readonly Problem[], activity: Record<number,
   for (const problem of rows) {
     if (problem.judge !== "codeforces" || problem.id === undefined) continue;
     const time = activity[problem.id];
-    const recent = time !== undefined && time >= since;
     if (problem.rating <= 0) {
-      if (recent) unrated++;
+      if (time !== undefined) unrated++;
       continue;
     }
     if (!problem.tags.length) {
-      if (recent) untagged++;
+      if (time !== undefined) untagged++;
       continue;
     }
     const accepted = problem.status === "solved";
-    if (recent) {
+    if (time !== undefined) {
       total++;
       solved += Number(accepted);
       const bucket = ratings.get(problem.rating) ?? { solved: 0, count: 0 };
@@ -40,9 +39,10 @@ export function compareTopics(rows: readonly Problem[], activity: Record<number,
         topic = { tag, attempts: [], solves: [], available: new Set() };
         topics.set(tag, topic);
       }
-      if (recent) topic.attempts.push({ problem, time });
-      if (accepted) topic.solves.push(problem.rating);
-      if (time === undefined && (problem.status === "new" || problem.status === "upsolved")) {
+      if (time !== undefined) {
+        topic.attempts.push({ problem, time });
+        if (accepted) topic.solves.push(problem.rating);
+      } else if (problem.status === "new" || problem.status === "upsolved") {
         topic.available.add(problem.rating);
       }
     }
@@ -51,7 +51,7 @@ export function compareTopics(rows: readonly Problem[], activity: Record<number,
   const active = [...topics.values()].filter(topic => topic.attempts.length);
   const sparse = active.filter(topic => topic.attempts.length >= 4).length < 2;
   const results = active.map(({ tag, attempts, solves, available }) => {
-    const wins = attempts.filter(a => a.problem.status === "solved").length;
+    const wins = solves.length;
     const rate = Math.round(100 * wins / attempts.length);
     // Match the topic's rating mix. A harder set of tasks alone shouldn't create a gap.
     const expected = attempts.reduce((sum, { problem }) => {
@@ -70,7 +70,7 @@ export function compareTopics(rows: readonly Problem[], activity: Record<number,
       minRating: target,
       maxRating: target
     };
-    return { tag, attempts, solves, wins, rate, baseline, gap, level, search };
+    return { tag, attempts, wins, rate, baseline, gap, level, search };
   });
   results.sort((a, b) => (a.gap ?? Infinity) - (b.gap ?? Infinity) ||
     b.attempts.length - a.attempts.length || a.tag.localeCompare(b.tag));
