@@ -31,6 +31,10 @@ it("loads standings only for authenticated, simulated profile contests and never
             { ...attempt, judgeId: "1" }, { ...attempt, judgeId: "2", userId: friend.id }, { ...attempt, judgeId: "3" }
           ]);
           await database.db.insert(schema.judgeSubmissionHistory).values({
+            userId: friend.id, judgeId: "2", judgeProblemId: "42A", problemName: "A", submittedAt: now,
+            status: SUBMISSION_STATUSES.TLE, virtualStartSeconds: 123, virtualTeamId: 7
+          });
+          await database.db.insert(schema.judgeSubmissionHistory).values({
             userId: user.id, judgeId: "3", judgeProblemId: "42A", problemName: "A", submittedAt: now,
             status: SUBMISSION_STATUSES.WA, isPending: true
           });
@@ -78,8 +82,10 @@ it("loads standings only for authenticated, simulated profile contests and never
       }));
       await api.contestFinder.detail(input);
       expect(contestTimeline).toHaveBeenCalledWith({ appUserId: viewer.id, contestId: "42", profiles: ["handle"],
-        friendSubmissions: [{ id: "2", handle: "friend", problemId: "42A", submittedAt: now, verdict: "TLE" }],
-        submissions: [{ id: "1", handle: "handle", problemId: "42A", submittedAt: now, verdict: "TLE" }]
+        friendSubmissions: [{ id: "2", handle: "friend", problemId: "42A", submittedAt: now, verdict: "TLE",
+          virtualStartSeconds: 123, virtualTeamId: 7 }],
+        submissions: [{ id: "1", handle: "handle", problemId: "42A", submittedAt: now, verdict: "TLE",
+          virtualStartSeconds: null, virtualTeamId: null }]
       });
     });
   });

@@ -53,7 +53,7 @@ describe("contest detail", () => {
     const run = { profile: "me", peers: 4, size: 1, virtual: false, bySolved: [], problems: [] };
     const view = render(<ContestTimeline contestLink="https://codeforces.com/contest/2034" duration={10800}
       run={{ ...run, comparison: "friends" }} />);
-    expect(screen.getByRole("note")).toHaveTextContent("only includes friends whose official submissions");
+    expect(screen.getByRole("note")).toHaveTextContent("Only friends with official or completed virtual runs");
     expect(screen.getByRole("button", { name: "Compare with" })).toHaveTextContent("Friends (4)");
     view.rerender(<ContestTimeline contestLink="https://codeforces.com/gym/100001" duration={18000} run={run} />);
     expect(screen.queryByRole("note")).toBeNull();

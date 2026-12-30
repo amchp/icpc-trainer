@@ -87,6 +87,8 @@ export async function saveSubmissionHistory(database: DatabaseService, user: Syn
       judgeProblemId: submission.judgeProblemId,
       problemName: submission.problemName,
       status: submission.verdict,
+      virtualStartSeconds: submission.virtualStartSeconds,
+      virtualTeamId: submission.virtualTeamId,
       submittedAt: submission.submittedAt,
       isPending: submission.isPending ?? false
     }))).onConflictDoUpdate({
@@ -94,6 +96,8 @@ export async function saveSubmissionHistory(database: DatabaseService, user: Syn
       set: {
         status: excludedColumn("status"), isPending: excludedColumn("is_pending"),
         judgeProblemId: excludedColumn("judge_problem_id"), judgeContestId: excludedColumn("judge_contest_id"),
+        virtualStartSeconds: excludedColumn("virtual_start_seconds"),
+        virtualTeamId: excludedColumn("virtual_team_id"),
         submittedAt: excludedColumn("submitted_at")
       }
     }));

@@ -63,6 +63,8 @@ export const judgeSubmissionHistory = sqliteTable("judge_submission_history", {
   problemName: text("problem_name").notNull(),
   status: text("status", { enum: enumValues(SUBMISSION_STATUSES) }).notNull(),
   submittedAt: integer("submitted_at", { mode: "timestamp_ms" }).notNull(),
+  virtualStartSeconds: integer("virtual_start_seconds"),
+  virtualTeamId: integer("virtual_team_id"),
   isPending: integer("is_pending", { mode: "boolean" }).notNull().default(false)
 }, (table) => [
   primaryKey({ columns: [table.userId, table.judgeId] })

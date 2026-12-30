@@ -80,6 +80,8 @@ export interface JudgeSubmission {
   readonly problemName: string;
   readonly verdict: SUBMISSION_STATUSES;
   readonly submittedAt: Date;
+  readonly virtualStartSeconds?: number;
+  readonly virtualTeamId?: number;
   readonly isPending?: boolean;
 }
 

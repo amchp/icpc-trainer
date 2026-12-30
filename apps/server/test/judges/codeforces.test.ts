@@ -181,6 +181,7 @@ describe("Codeforces judge operations", () => {
             id: 49644214,
             contestId: 566,
             creationTimeSeconds: 1450000600,
+            author: { participantType: "VIRTUAL", startTimeSeconds: 1450000500, teamId: 7 },
             problem: {
               contestId: 566,
               index: "C",
@@ -237,6 +238,8 @@ describe("Codeforces judge operations", () => {
         judgeProblemId: "566C",
         problemName: "C. Regular Contest",
         verdict: SUBMISSION_STATUSES.AC,
+        virtualStartSeconds: 1450000500,
+        virtualTeamId: 7,
         submittedAt: new Date(1450000600 * 1000)
       },
       {
