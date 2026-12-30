@@ -1,4 +1,4 @@
-import { parseQojHistory, virtualStart, contestDuration } from "./qojHistory.js";
+import { parseQojHistory, virtualStart, contestDurations } from "./qojHistory.js";
 import { analyzeQoj } from "./qojTimeline.js";
 import type { TimelineSubmission } from "@icpc-trainer/api";
 import { AppUserIdTag, type CredentialStatusEventService, getQojCatalogSessions, getStoredQojCredentials } from "@icpc-trainer/api";
@@ -269,9 +269,11 @@ const fetchContestCatalog = async (url: string, cookie?: string): Promise<Readon
     throw new Error("Expected a complete QOJ contests page");
   }
   const tables = html.match(/<tbody\b[^>]*>[\s\S]*?<\/tbody>/gi) ?? [];
-  const contests = parseContestLinks(tables.join("\n"));
+  const catalog = tables.join("\n");
+  const contests = parseContestLinks(catalog);
   if (contests.length === 0) throw new Error("No QOJ contests found");
-  return contests;
+  const durations = contestDurations(catalog);
+  return contests.map(contest => ({ ...contest, durationSeconds: durations.get(contest.judgeId) }));
 };
 
 const loadContestCatalog = (
@@ -634,7 +636,7 @@ export const makeQojPlaygroundClient = (
       return yield* requestQoj(`/user/profile/${encodeURIComponent(handle)}`);
     });
   const getContestCatalog = (database?: DatabaseService): Effect.Effect<ReadonlyArray<JudgePreviewContest>, JudgeError> =>
-    loadContestCatalog(buildUrl("/contests", {}, baseUrl), database, options.credentialEvents);
+    loadContestCatalog(buildUrl("/contests", { locale: "en" }, baseUrl), database, options.credentialEvents);
 
   return {
     getContestCatalog,
@@ -645,7 +647,7 @@ export const makeQojPlaygroundClient = (
     }) => Effect.gen(function* () {
       const board = yield* requestQoj(`/contest/${contestId}/standings`, { locale: "en" });
       const catalog = yield* requestQoj("/contests", { locale: "en" });
-      const duration = contestDuration(catalog, contestId);
+      const duration = contestDurations(catalog).get(contestId);
       if (!duration) return { state: "totals" } as const;
       const starts = [];
       for (const handle of profiles) {

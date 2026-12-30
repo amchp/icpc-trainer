@@ -35,6 +35,7 @@ export interface UpsolvingContestRow {
   readonly judgeId: string;
   readonly name: string;
   readonly link: string;
+  readonly durationSeconds: number | null;
   readonly problemCount: number;
   readonly solvedCount: number;
   readonly averageSolvePercentage: number | null;
@@ -60,6 +61,7 @@ function simulatedContests(database: DatabaseService, appUserId: number, limit?:
       judgeId: contests.judgeId,
       name: contests.name,
       link: contests.link,
+      durationSeconds: contests.durationSeconds,
       updatedAt: contests.updatedAt,
       problemCount: count(problems.id).as("problem_count"),
       averageSolvePercentage: avg(problems.solvePercentage).mapWith((value) =>
@@ -101,6 +103,7 @@ export const getUpsolvingContests = async (
     contest: {
       id: simulated.id, judge: simulated.judge, judgeId: simulated.judgeId,
       name: simulated.name, link: simulated.link, updatedAt: simulated.updatedAt,
+      durationSeconds: simulated.durationSeconds,
       problemCount: simulated.problemCount, averageSolvePercentage: simulated.averageSolvePercentage
     },
     solvedCount: countDistinct(sql`case when ${submissions.status} = ${SUBMISSION_STATUSES.AC} then ${submissions.problemId} end`)

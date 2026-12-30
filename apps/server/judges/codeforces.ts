@@ -366,7 +366,9 @@ const toJudgeError = (
 
 const toPreviewContest = (contest: CodeforcesContest): JudgePreviewContest => ({
   judgeId: String(contest.id),
-  name: contest.name
+  name: contest.name,
+  durationSeconds: contest.durationSeconds !== undefined && contest.durationSeconds > 0 && Number.isSafeInteger(contest.durationSeconds)
+    ? contest.durationSeconds : undefined
 });
 
 const mergePreviewContests = (
@@ -417,8 +419,7 @@ const toContest = (standings: CodeforcesStandings): JudgeContest => {
   const rows = standings.rows;
 
   return {
-    judgeId: String(standings.contest.id),
-    name: standings.contest.name,
+    ...toPreviewContest(standings.contest),
     participants: rows.length,
     problems: standings.problems.map((problem, index) => toProblem(problem, index, rows)),
     stars: contestStars(standings.contest)

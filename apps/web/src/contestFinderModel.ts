@@ -51,6 +51,7 @@ export const normalizeContestFinderRows = (
       judgeId: stringOrFallback(candidate.judgeId, String(id)),
       name: stringOrFallback(candidate.name, "Untitled contest"),
       link: stringOrFallback(candidate.link, ""),
+      durationSeconds: finiteNumberOrNull(candidate.durationSeconds),
       participants: finiteNumberOrNull(candidate.participants),
       stars: finiteNumberOrNull(candidate.stars),
       friendCount,

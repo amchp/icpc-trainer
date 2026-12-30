@@ -10,6 +10,7 @@ import {
 import {
   ensureCatalogContests,
   upsertExistingContestParticipations,
+  type CatalogContestInput,
   type ContestParticipationInput
 } from "../contestParticipation.js";
 import { type SyncOperationError } from "../sync/sync.js";
@@ -37,17 +38,14 @@ export const upsertContestFinderCatalog = (
   contests: readonly JudgePreviewContest[]
 ): Effect.Effect<number, JudgeError | SyncOperationError, DatabaseServiceTag> =>
   Effect.gen(function* () {
-    const catalogEntries: {
-      readonly contestJudgeId: string;
-      readonly contestName: string | undefined;
-      readonly contestLink: string;
-    }[] = [];
+    const catalogEntries: CatalogContestInput[] = [];
 
     for (const contest of contests) {
       const link = yield* requiredContestLink(provider, contest);
       catalogEntries.push({
         contestJudgeId: contest.judgeId,
         contestName: contest.name,
+        durationSeconds: contest.durationSeconds,
         contestLink: link
       });
     }

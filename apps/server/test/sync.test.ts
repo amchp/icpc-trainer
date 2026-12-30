@@ -1610,7 +1610,7 @@ describe("createJudgeSyncService", () => {
   });
 
   it("writes only changed catalog data and preserves standings across Codeforces refreshes", async () => {
-    const contest = { id: 566, name: "Codeforces Round 566 (Div. 2)", phase: "FINISHED", type: "CF" };
+    const contest = { durationSeconds: undefined as number | undefined, id: 566, name: "Codeforces Round 566 (Div. 2)", phase: "FINISHED", type: "CF" };
     const problem = { contestId: 566, index: "A", name: "First", rating: 1200, tags: ["dp", "math"] };
     const stats = { contestId: 566, index: "A", solvedCount: 100 };
     vi.stubGlobal("fetch", async (value: unknown) => {
@@ -1626,6 +1626,11 @@ describe("createJudgeSyncService", () => {
       ));
       const changes = async () => (await database.db.get<{ count: number }>(sql`select total_changes() as count`)).count;
       const first = await sync();
+      // A later catalog can add a duration without changing the name or link.
+      contest.durationSeconds = 8100;
+      await sync();
+      expect((await database.db.select().from(contests).get())?.durationSeconds).toBe(8100);
+      contest.durationSeconds = undefined;
       await database.db.update(contests).set({ participants: 500, stars: 5 }).run();
       await database.db.update(problems).set({ solvePercentage: 20 }).run();
       const baseline = await changes();
@@ -1646,7 +1651,7 @@ describe("createJudgeSyncService", () => {
       await sync();
       expect(await changes()).toBe(baseline + 8);
       expect(await database.db.select().from(contests).get()).toMatchObject({
-        name: contest.name, participants: 500, stars: 5
+        name: contest.name, durationSeconds: 8100, participants: 500, stars: 5
       });
       expect(await database.db.select().from(problems).get()).toMatchObject({
         solves: 150, rating: 1350, solvePercentage: 20

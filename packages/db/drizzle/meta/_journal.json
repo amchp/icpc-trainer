@@ -92,6 +92,13 @@
       "when": 1798649119172,
       "tag": "0012_contest_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798659740955,
+      "tag": "0013_contest_duration",
+      "breakpoints": true
     }
   ]
 }
