@@ -63,11 +63,13 @@ export const judgeSubmissionHistory = sqliteTable("judge_submission_history", {
   problemName: text("problem_name").notNull(),
   status: text("status", { enum: enumValues(SUBMISSION_STATUSES) }).notNull(),
   submittedAt: integer("submitted_at", { mode: "timestamp_ms" }).notNull(),
+  isPractice: integer("is_practice", { mode: "boolean" }).notNull().default(false),
   virtualStartSeconds: integer("virtual_start_seconds"),
   virtualTeamId: integer("virtual_team_id"),
   isPending: integer("is_pending", { mode: "boolean" }).notNull().default(false)
 }, (table) => [
-  primaryKey({ columns: [table.userId, table.judgeId] })
+  primaryKey({ columns: [table.userId, table.judgeId] }),
+  index("history_user_contest_idx").on(table.userId, table.judgeContestId)
 ]);
 
 export const learningProgress = sqliteTable("learning_progress", {
@@ -190,6 +192,7 @@ export const userContestStates = sqliteTable("user_contest_states", {
   submissionCount: integer("submission_count").notNull(),
   acceptedCount: integer("accepted_count").notNull(),
   distinctProblemCount: integer("distinct_problem_count").notNull().default(0),
+  practiceOnly: integer("practice_only", { mode: "boolean" }).notNull().default(false),
   simulated: integer("simulated", { mode: "boolean" }).notNull().default(false),
   lastSubmissionAt: integer("last_submission_at", { mode: "timestamp_ms" }),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
@@ -334,7 +337,16 @@ export const leetcodeProgress = sqliteTable("leetcode_progress", {
   failed: integer("failed", { mode: "boolean" }).notNull()
 });
 
+// Freeze the personal rating boundary on first practice import, including
+// a zero boundary when the viewer has no contest-based estimate yet.
+export const practiceImports = sqliteTable("practice_imports", {
+  appUserId: integer("app_user_id").references(() => appUsers.id, { onDelete: "cascade" }).notNull(),
+  contestId: integer("contest_id").references(() => contests.id, { onDelete: "cascade" }).notNull(),
+  cutoff: integer("cutoff").notNull()
+}, table => [primaryKey({ columns: [table.appUserId, table.contestId] })]);
+
 export const schema = {
+  practiceImports,
   leetcodeProblemReviews,
   leetcodeImports,
   leetcodeProgress,

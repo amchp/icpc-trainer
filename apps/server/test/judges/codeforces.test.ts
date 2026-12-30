@@ -168,6 +168,7 @@ describe("Codeforces judge operations", () => {
           },
           {
             id: 49644213,
+            author: { participantType: "PRACTICE" },
             contestId: 100566,
             creationTimeSeconds: 1450000300,
             problem: {
@@ -226,6 +227,7 @@ describe("Codeforces judge operations", () => {
       },
       {
         judgeId: "49644213",
+        isPractice: true,
         judgeContestId: "100566",
         judgeProblemId: "100566B",
         problemName: "B. Replicating Processes",

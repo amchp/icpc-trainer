@@ -18,6 +18,7 @@ export const writeContestStates = async (
         submissionCount: excludedColumn("submission_count"),
         acceptedCount: excludedColumn("accepted_count"),
         distinctProblemCount: excludedColumn("distinct_problem_count"),
+        practiceOnly: excludedColumn("practice_only"),
         simulated: excludedColumn("simulated"),
         lastSubmissionAt: excludedColumn("last_submission_at"),
         updatedAt: excludedColumn("updated_at")
@@ -26,6 +27,7 @@ export const writeContestStates = async (
       setWhere: sql`${states.submissionCount} is not excluded.submission_count
         or ${states.acceptedCount} is not excluded.accepted_count
         or ${states.distinctProblemCount} is not excluded.distinct_problem_count
+        or ${states.practiceOnly} is not excluded.practice_only
         or ${states.simulated} is not excluded.simulated
         or ${states.lastSubmissionAt} is not excluded.last_submission_at ${newerMapping}`
     }).run();

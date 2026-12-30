@@ -2751,4 +2751,73 @@ describe("createJudgeSyncService", () => {
       }
     });
   });
+
+  it("keeps missed problems from timed runs and filters only untouched practice problems", async () => {
+    await withDatabase(async (database, appUserId) => {
+      const { db } = database;
+      const date = new Date("2025-01-01");
+      const base = { judge: JUDGES.Codeforces, createdAt: date, updatedAt: date };
+      const [profile] = await db.insert(users).values({ ...base, username: "trainee" }).returning();
+      await attachProfileUser(database, appUserId, profile!.username, base.judge);
+      const [past, current] = await db.insert(contests).values([
+        { ...base, judgeId: "91", name: "Timed", link: "/91" },
+        { ...base, judgeId: "92", name: "Practice", link: "/92", updatedAt: new Date() }
+      ]).returning();
+      const tasks = (contest: typeof contests.$inferSelect, ratings: number[]) => ratings.map((rating, i) => {
+        const judgeId = contest.judgeId + "ABCDEF"[i];
+        return { ...base, contestId: contest.id, judgeId, name: judgeId, link: "/" + judgeId, solves: 1, rating };
+      });
+      await db.insert(problems).values([...tasks(past!, [1600, 1600]), ...tasks(current!, [900, 1200, 1500, 1100, 1201, 0])]);
+      const submission = (id: string, task: string, isPractice: boolean, ac = false) => ({
+        judgeId: id, judgeContestId: task.slice(0, 2), judgeProblemId: task, problemName: task,
+        isPractice, verdict: ac ? SUBMISSION_STATUSES.AC : SUBMISSION_STATUSES.WA,
+        submittedAt: task.startsWith("91") ? date : new Date()
+      });
+      const sync = async (...items: ReturnType<typeof submission>[]) => {
+        const events = await collect(createCodeforcesJudgeSync(database, { provider: "codeforces", appUserId }, {
+          getSubmissions: () => Effect.succeed(items), getContest: () => Effect.die("Already imported")
+        }));
+        expect(events.at(-1)).toMatchObject({ type: "completed", summary: { errors: 0 } });
+      };
+      // The early import has only a provisional level. More history later must
+      // not retroactively remove its easy problems.
+      const [early] = await db.insert(contests).values({ ...base, judgeId: "93", name: "Early", link: "/93" }).returning();
+      await db.insert(problems).values(tasks(early!, [800, 1300, 1500]));
+      await sync(submission("8", "93B", true), submission("9", "93C", true, true));
+      expect(await db.select().from(schema.practiceImports)).toEqual([{ appUserId, contestId: early!.id, cutoff: 0 }]);
+
+      // One past win in two equally rated tasks puts this profile at 1600.
+      await sync(submission("1", "91A", false, true), submission("2", "91B", false),
+        submission("3", "92C", true, true), submission("4", "92D", true));
+      const appUser = await db.select().from(schema.appUsers).where(eq(schema.appUsers.id, appUserId)).get();
+      const caller = appRouter.createCaller({ database, appUser: appUser!, judges: { validateCredentials: vi.fn() } });
+      const snapshot = await caller.findProblems.snapshot();
+      expect(snapshot.personal?.practiceCutoffs).toEqual({ [current!.id]: 1200 });
+      expect(snapshot.catalog?.problems).toHaveLength(11);
+      const visible = async () => {
+        const overview = await caller.upsolving.overview();
+        const preview = await caller.upsolving.problemPreview();
+        expect(preview.rows).toEqual(overview.rows);
+        expect(overview.rows.some(r => r.problemJudgeId === "93A")).toBe(true);
+        return overview.rows.filter(row => row.contestName === "Practice").map(row => row.problemJudgeId);
+      };
+      expect(await visible()).toEqual(["92F", "92D", "92E", "92C"]);
+      expect((await caller.upsolving.problemPreview({ limit: 2 })).rows.map(r => r.problemJudgeId)).toEqual(["92F", "92D"]);
+      const review = { judge: JUDGES.Codeforces, problemJudgeId: "92A" };
+      await caller.upsolving.setProblemStatus({ ...review, status: "review_later" });
+      expect(await visible()).toContain("92A");
+      await caller.upsolving.setProblemStatus({ ...review, status: null });
+      expect(await visible()).not.toContain("92A");
+      await sync(submission("5", "92B", true, true), submission("6", "91B", false, true));
+      expect(await visible()).toEqual(["92F", "92D", "92B", "92E", "92C"]);
+      expect((await caller.findProblems.snapshot()).personal?.practiceCutoffs).toEqual({ [current!.id]: 1200 });
+      const before = await caller.findProblems.snapshot();
+      await sync(submission("7", "92D", false));
+      const updated = await caller.findProblems.snapshot(before.versions);
+      expect(updated.personal?.simulated).toContain(current!.id);
+      expect(updated.personal?.practiceCutoffs).toBeUndefined();
+      expect(await visible()).toContain("92A");
+      expect(await db.select().from(submissions)).toHaveLength(9);
+    }, { saveCredentials: false });
+  });
 });

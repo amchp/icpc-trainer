@@ -187,3 +187,47 @@ it("keeps timed practice evidence private and separate from lifetime Friends cou
     });
   }).pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
 });
+
+it("keeps practice cutoffs personal and gives any profile's timed run precedence", async () => {
+  await Effect.runPromise(Effect.gen(function* () {
+    const database = yield* DatabaseServiceTag;
+    yield* database.migrate;
+    yield* Effect.promise(async () => {
+      const { db } = database;
+      const first = await createTestAppUser(database);
+      const second = await createTestAppUser(database, "second");
+      const date = new Date(123456);
+      const base = { createdAt: date, updatedAt: date, judge: JUDGES.Codeforces };
+      const [shared, other] = await db.insert(users).values([
+        { ...base, username: "shared" }, { ...base, username: "other" }
+      ]).returning();
+      for (const viewer of [first, second]) await attachJudgeUser(database, viewer.id, shared!.id, USER_TYPES.Profile);
+      await attachJudgeUser(database, first.id, other!.id, USER_TYPES.Profile);
+      await attachJudgeUser(database, second.id, other!.id, USER_TYPES.Friend);
+      const [contest] = await db.insert(contests).values({ ...base, judgeId: "9", name: "Round", link: "/9" }).returning();
+      const contestId = contest!.id;
+      await db.insert(userContestStates).values({
+        userId: shared!.id, contestId, simulated: true, practiceOnly: true,
+        submissionCount: 2, distinctProblemCount: 2, acceptedCount: 1, updatedAt: date
+      });
+      const one = appRouter.createCaller({ database, appUser: first }).findProblems.snapshot;
+      const two = appRouter.createCaller({ database, appUser: second }).findProblems.snapshot;
+      const before = await one();
+      await db.insert(schema.practiceImports).values([
+        { appUserId: first.id, contestId, cutoff: 1200 }, { appUserId: second.id, contestId, cutoff: 900 }
+      ]);
+      const practice = await one(before.versions);
+      expect(practice.personal?.practiceCutoffs).toEqual({ [contestId]: 1200 });
+      expect((await two()).personal?.practiceCutoffs).toEqual({ [contestId]: 900 });
+      // Even a single submission with unknown mode rules out practice-only.
+      await db.insert(userContestStates).values({
+        userId: other!.id, contestId, simulated: false,
+        submissionCount: 1, distinctProblemCount: 1, acceptedCount: 0, updatedAt: date
+      });
+      const mixed = await one(practice.versions);
+      expect(mixed.personal?.simulated).toEqual([contestId]);
+      expect(mixed.personal?.practiceCutoffs).toBeUndefined();
+      expect((await two()).personal?.practiceCutoffs).toEqual({ [contestId]: 900 });
+    });
+  }).pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
+});

@@ -87,6 +87,8 @@ Codeforces synchronization reads Submissions in pages from newest to oldest for 
 
 **Upsolving**:
 Reviewing **Problems** from **Simulated Contests** using **Profile** **Submission** status and difficulty metrics.
+
+A **Simulated Contest** can meet the two-problem threshold through individual practice alone. When Codeforces identifies every participating Profile's submissions as practice, the first successful practice import records a private cutoff of 400 points below the App User's contest-based practice level. Untouched problems rated at or below that cutoff stay in Find Problems without the Participated flag. Later level changes leave the cutoff alone. Provisional levels, unknown participation, timed runs, unrated problems, attempts and manual statuses preserve the usual Upsolving behavior. A later official or virtual run restores missed problems. This rule never creates a solve or changes the shared contest state used by Contest Finder.
 _Avoid_: Gym view, contest split
 
 **Contest Finder**:
