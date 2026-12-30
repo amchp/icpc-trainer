@@ -589,11 +589,16 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
     statistics: [[1200, 50], [1400, 30]],
     personal: { ...snapshot.personal, simulated: [], attempted: "Aw==", solved: "Aw==", friendCounts: [0, 0] }
   });
-  api.firstSolves.mockResolvedValue({ 7: 2000, 8: 3000 });
+  const noon = new Date(2026, 11, 15, 12).getTime();
+  api.firstSolves.mockResolvedValue({ 7: noon, 8: noon + 60_000 });
   api.readEntry.mockResolvedValue(null);
   api.journal.mockResolvedValueOnce([8]).mockResolvedValue([7, 8]);
   mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved"] }} />);
   await screen.findByRole("button", { name: "Add journal entry for A. Shared problem" });
+  const headers = screen.getAllByRole("columnheader");
+  expect(headers.at(-2)).toHaveTextContent("Solved");
+  expect(headers.at(-1)).toHaveTextContent("Actions");
+  expect(screen.getAllByText("Dec 15, 2026")).toHaveLength(2);
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Second problem");
   fireEvent.click(screen.getByRole("button", { name: /Solved, sorted descending/ }));
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");

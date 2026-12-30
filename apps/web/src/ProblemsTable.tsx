@@ -31,7 +31,7 @@ import {
   problemJudgeSourceFilters,
 } from "./JudgeSourceFilter.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
-import { compareText, formatDateTime, formatSolveAge } from "./i18n/format.js";
+import { compareText, formatDate } from "./i18n/format.js";
 import { FilterSelectMenu } from "./FilterSelectMenu.js";
 import { TableFilterBar, FilterField } from "./TableFilterBar.js";
 import {
@@ -194,7 +194,7 @@ export function ProblemsTable({
       ) : <span className="text-zinc-500">—</span>,
     });
     if (showDates) {
-      result.splice(3, 0, {
+      result.splice(-1, 0, {
         id: "solvedAt",
         header: ({ column }) => (
           <SortableHeader label={t("journal.date")} direction={column.getIsSorted()}
@@ -204,8 +204,9 @@ export function ProblemsTable({
           const time = solvedAt(row.original);
           if (time === undefined) return <span className="text-zinc-600">—</span>;
           const date = new Date(time);
-          return <time dateTime={date.toISOString()} title={formatDateTime(date, locale)}
-            className="text-xs tabular-nums text-zinc-400">{formatSolveAge(date, locale)}</time>;
+          return <time dateTime={date.toISOString()} className="whitespace-nowrap text-xs tabular-nums text-zinc-400">
+            {formatDate(date, locale)}
+          </time>;
         }
       });
     }
@@ -371,7 +372,7 @@ export function ProblemsTable({
           rows={visibleRows}
           estimateSize={62}
           getRowKey={row => "link" in row ? "private:" + row.id : problemKey(row)}
-          gridTemplateColumns={`2.75rem minmax(16rem, 1fr) 4rem ${showDates ? "7.25rem 6.25rem" : "8rem"} 5rem 5rem 6.5rem 5.5rem 5.5rem`}
+          gridTemplateColumns={`2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 5rem 6.5rem 5.5rem ${showDates ? "7rem " : ""}5.5rem`}
           minWidthClassName="min-w-[1120px]"
           headerGroups={table
             .getHeaderGroups()

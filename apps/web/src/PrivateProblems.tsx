@@ -264,14 +264,14 @@ export function usePrivateProblemCells(
             <CircleCheck className="size-4" />{t("private.personal")}
           </span>
         : <span key="status" className="text-xs font-medium text-blue-300">{t("private.new")}</span>,
-      // Manual completion has no judge submission timestamp.
-      ...(showDates ? [<span key="solvedAt" className="text-zinc-600">—</span>] : []),
       <span key="rating" className={`font-medium tabular-nums ${ratingClassName(p.rating)}`}>
         <span className="sr-only">{t("private.rating")} </span>{formatNumber(p.rating, locale)}
       </span>,
       <span key="score" className="text-zinc-600">—</span>,
       <span key="solves" className="text-zinc-600">—</span>,
       <span key="friends" className="text-zinc-600">—</span>,
+      // Manual completion has no judge submission timestamp.
+      ...(showDates ? [<span key="solvedAt" className="text-zinc-600">—</span>] : []),
       <div key="actions" className="flex items-center">
         {p.completed && journalAction(p)}
         <Button type="button" variant="ghost" className="size-8 p-0" aria-label={manage}
