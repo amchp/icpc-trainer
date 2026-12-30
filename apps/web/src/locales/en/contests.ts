@@ -36,7 +36,7 @@ export const contests = {
   friendsSolved: "Friends solved",
   entryCount_one: "{{count}} entry",
   entryCount_other: "{{count}} entries",
-  friendsNote: "Only friends with synced submissions during the official round are included. Each team counts once.",
+  friendsNote: "This comparison only includes friends whose official submissions for this round are in our database.",
   qojNote: "QOJ virtual standings count each account once. Later practice is excluded.",
   allTeams: "All teams ({{count}})",
   exactSolves_one: "{{count}} solve",

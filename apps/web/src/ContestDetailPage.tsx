@@ -213,6 +213,12 @@ export function ContestTimeline({ run, duration, contestLink }: {
           </div>
         </div>
       </div>
+      {run.comparison === "friends" && (
+        <p role="note" className="mb-3 flex items-start gap-2 text-xs leading-5 text-zinc-300">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />
+          {t("friendsNote")}
+        </p>
+      )}
       <div className="ct-chart">
         <div className="ct-row ct-head">
           <span>{t("solveOrder")}</span>
@@ -224,7 +230,7 @@ export function ContestTimeline({ run, duration, contestLink }: {
         {rest.map(renderRow)}
       </div>
       <p className="mt-3 text-xs leading-5 text-zinc-400">
-        {t(run.comparison === "friends" ? "friendsNote" : run.comparison === "qoj" ? "qojNote" : "fieldNote")} {t("clockNote")} {t("rateNote")}
+        {run.comparison !== "friends" && t(run.comparison === "qoj" ? "qojNote" : "fieldNote")} {t("clockNote")} {t("rateNote")}
       </p>
     </section>
   );
