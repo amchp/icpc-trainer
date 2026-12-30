@@ -26,6 +26,7 @@ export const appPaths = {
   dataStructures: "/resources/data-structures",
   root: "/",
   profiles: "/profiles",
+  weakTopics: "/weak-topics",
   upsolving: "/upsolving"
 } as const;
 
@@ -52,7 +53,7 @@ export const isGroupActive = (pathname: string, group: NavGroup): boolean =>
 
 const navItem = (
   t: TFunction<"shell">,
-  key: "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "profiles" | "friends" | "leaderboard",
+  key: "weakTopics" | "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "profiles" | "friends" | "leaderboard",
   to: string
 ): NavItem => ({
   to,
@@ -67,7 +68,8 @@ export const protectedNavGroups = (t: TFunction<"shell">): readonly NavGroup[] =
     label: t("groups.practice"),
     items: [
       navItem(t, "findProblems", appPaths.findProblems),
-      navItem(t, "contests", appPaths.contests)
+      navItem(t, "contests", appPaths.contests),
+      navItem(t, "weakTopics", appPaths.weakTopics)
     ]
   },
   {

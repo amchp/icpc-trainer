@@ -9,7 +9,7 @@ export interface PracticeLevel {
   source: "contests" | "solves" | "starter";
 }
 
-const median = (values: number[]) => {
+export const median = (values: number[]) => {
   values.sort((a, b) => a - b);
   const middle = Math.floor(values.length / 2);
   return Math.round((values[middle]! + values[Math.floor((values.length - 1) / 2)]!) / 2);

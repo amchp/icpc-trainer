@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
   CalendarClock,
+  ChartNoAxesColumn,
   ChevronDown,
   Compass,
   Crosshair,
@@ -24,6 +25,7 @@ export const navIcons: Record<string, LucideIcon> = {
   [appPaths.upsolving]: History,
   [appPaths.contestFinder]: Compass,
   [appPaths.contests]: CalendarClock,
+  [appPaths.weakTopics]: ChartNoAxesColumn,
   [appPaths.resources]: BookOpen,
   [appPaths.animations]: Sparkles,
   [appPaths.profiles]: Users,

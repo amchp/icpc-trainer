@@ -102,7 +102,10 @@ export function ProblemsTable({
   const showDates = filters.statusFilters.includes("solved");
   const recent = showDates && filters.statusFilters.length === 1;
   const [sort, setSort] = useState<SortingState>();
-  const defaultSort = recent ? newestFirst : filters.participation === "participated" ? byScore : byRating;
+  // Topic practice opens the New filter, including when there are too few solves to set a rating.
+  const topicPractice = filters.selectedTags.length > 0 && filters.statusFilters.length === 1 &&
+    filters.statusFilters[0] === "upsolved";
+  const defaultSort = recent ? newestFirst : filters.participation === "participated" || topicPractice ? byScore : byRating;
   const sorting = !showDates && sort?.[0]?.id === "solvedAt" ? defaultSort : sort ?? defaultSort;
   const rows = useMemo(
     () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),

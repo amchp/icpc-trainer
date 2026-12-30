@@ -200,6 +200,15 @@ describe("find problems router", () => {
         }
       });
 
+      yield* Effect.promise(() => database.db.insert(submissions).values(
+        [untagged, duplicateTagSource].map(problem => ({
+          judgeId: "retry-" + problem.id, judge: JUDGES.Codeforces, userId: profiles.id, problemId: problem.id,
+          status: SUBMISSION_STATUSES.WA, submittedAt: new Date(+timestamp + 1000), createdAt: timestamp, updatedAt: timestamp
+        }))
+      ).run());
+      expect(yield* Effect.promise(() => caller.findProblems.topicActivity())).toEqual({
+        [untagged.id]: +timestamp + 1000, [duplicateTagSource.id]: +timestamp
+      });
       return yield* Effect.promise(() => caller.findProblems.overview());
     });
 
@@ -328,6 +337,7 @@ describe("find problems router", () => {
       const preview = yield* Effect.promise(() => caller.findProblems.overview({ limit: 50 }));
       expect(preview).toEqual({ rows: [], tags: [], ratingRange: { min: null, max: null } });
       const anonymous = appRouter.createCaller({ database });
+      yield* Effect.promise(() => expect(anonymous.findProblems.topicActivity()).rejects.toMatchObject({ code: "UNAUTHORIZED" }));
       yield* Effect.promise(() => expect(anonymous.findProblems.overview({ limit: 50 })).rejects.toMatchObject({ code: "UNAUTHORIZED" }));
     });
     await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
