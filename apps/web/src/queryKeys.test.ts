@@ -4,13 +4,17 @@ import { describe, expect, it } from "vitest";
 import { clearAuthenticatedQueryCache, invalidateAfterFriendRosterChange, invalidateAfterFriendSubmissionSync, invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange, queryKeys } from "./queryKeys.js";
 
 describe("authenticated query cache lifecycle", () => {
-  it("refreshes cached contest timelines after syncing or changing a profile", () => {
+  it("refreshes cached contest timelines and team progress after syncing or changing a profile", () => {
     const client = new QueryClient();
     const key = [...queryKeys.contestDetail, "codeforces", "42"];
     for (const invalidate of [invalidateAfterJudgeSync, invalidateAfterProfilesRosterChange, invalidateAfterFriendSubmissionSync, invalidateAfterFriendRosterChange]) {
       client.setQueryData(key, { name: "Cup" });
+      client.setQueryData(queryKeys.problemTeam, { members: [] });
       invalidate(client);
       expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(queryKeys.problemTeam)?.isInvalidated).toBe(
+        invalidate === invalidateAfterJudgeSync || invalidate === invalidateAfterProfilesRosterChange
+      );
     }
   });
 

@@ -132,7 +132,7 @@ export function DropdownContent({
 
   React.useLayoutEffect(() => {
     const menu = menuRef.current;
-    const trigger = menu?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+    const trigger = menu?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"], [aria-haspopup="dialog"]');
     if (!menu || !trigger) {
       return;
     }

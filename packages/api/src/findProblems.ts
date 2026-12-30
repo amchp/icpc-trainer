@@ -1,3 +1,4 @@
+import { problemTeam } from "./problemTeam.js";
 import { getProblemSnapshot, snapshotInput } from "./problemSnapshot.js";
 import { schema } from "@icpc-trainer/db";
 import { eq } from "drizzle-orm";
@@ -20,6 +21,7 @@ export const createFindProblemsRouter = (t: TrpcInstance) =>
       return await ctx.database.db.select({ entries: catalog.entries, checkedAt: catalog.checkedAt })
         .from(catalog).where(eq(catalog.id, 1)).get() ?? null;
     }),
+    team: t.procedure.query(({ ctx }) => problemTeam(ctx.database, requireAppUser(ctx.appUser).id)),
     snapshot: t.procedure.input(snapshotInput).query(({ ctx, input }) =>
       getProblemSnapshot(ctx.database, requireAppUser(ctx.appUser).id, input)),
     overview: t.procedure.input(listInputSchema).query(({ ctx, input }) =>

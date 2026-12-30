@@ -69,6 +69,14 @@ it("keeps repeat Problems reads fast with 10,000 problems and 27,000 submissions
           expect(value.sql).not.toMatch(/\b(submissions|judge_submission_history)\b/i);
         }
         compile.mockClear();
+        const team = await caller.findProblems.team();
+        expect(team.members).toHaveLength(5);
+        for (const member of team.members) expect(member.submissions).toHaveLength(3000);
+        for (const { value } of compile.mock.results) {
+          expect(value.sql).not.toMatch(/\b(submissions|judge_submission_history)\b/i);
+        }
+        console.info("Team picker JSON bytes", Buffer.byteLength(JSON.stringify(team)));
+        compile.mockClear();
         expect(await unchanged()).toEqual({ versions: cold.versions });
         expect(compile).toHaveBeenCalled();
         for (const { value } of compile.mock.results) {
@@ -79,10 +87,11 @@ it("keeps repeat Problems reads fast with 10,000 problems and 27,000 submissions
       }
 
       // Compare medians on the same runner to tolerate different CI machine speeds.
+      const teamMs = await medianMs(() => caller.findProblems.team());
       const fullMs = await medianMs(() => Promise.all([caller.findProblems.overview(), caller.upsolving.overview()]));
       const refreshMs = await medianMs(refresh);
       const unchangedMs = await medianMs(unchanged);
-      console.info("Problems API medians (ms)", { fullMs, refreshMs, unchangedMs });
+      console.info("Problems API medians (ms)", { fullMs, refreshMs, unchangedMs, teamMs });
       expect(refreshMs, "cached catalog with fresh progress").toBeLessThan(fullMs / 10);
       expect(unchangedMs, "version check only").toBeLessThan(fullMs / 50);
     });

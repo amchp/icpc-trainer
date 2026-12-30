@@ -52,6 +52,14 @@ it("versions shared and private data independently and recovers stale and invali
         { ...submission, judgeId: "five", problemId: 1000000000, status: SUBMISSION_STATUSES.WA },
         { ...submission, judgeId: "six", problemId: 2, judge: JUDGES.Qoj, userId: qoj!.id }
       ]);
+      await expect(appRouter.createCaller(ctx).findProblems.team()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      const team = await caller.findProblems.team();
+      expect(team.members).toEqual([
+        { id: profile!.id, judge: JUDGES.Codeforces, handle: "profile", submissions: [[1, date.getTime()], [1000000000, null]] },
+        { id: qoj!.id, judge: JUDGES.Qoj, handle: "qoj", submissions: [] }
+      ]);
+      const otherTeam = await appRouter.createCaller({ ...ctx, appUser: other }).findProblems.team();
+      expect(otherTeam.members).toEqual([]);
       const next = await snapshot(before.versions);
       expect(next.catalog).toBeUndefined();
       expect(next.personal).toMatchObject({ attempted: "Aw==", solved: "AQ==", friendCounts: [1, 0] });
@@ -74,6 +82,8 @@ it("versions shared and private data independently and recovers stale and invali
         userId: qoj!.id, contestId: extra!.id, simulated: true, submissionCount: 2,
         distinctProblemCount: 2, acceptedCount: 1, updatedAt: date
       });
+      const withQoj = await caller.findProblems.team();
+      expect(withQoj.members[1]!.submissions).toEqual([[2, date.getTime()]]);
       const visible = await snapshot(next.versions);
       expect(visible.personal?.extra.problems).toHaveLength(1);
       expect(visible.personal?.solved).toBe("BA==");

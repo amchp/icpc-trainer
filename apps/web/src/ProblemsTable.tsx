@@ -40,6 +40,7 @@ import {
   type ProblemFilters,
 } from "./trainingFilters.js";
 import ProblemJournalDialog, { type JournalProblem } from "./ProblemJournalDialog.js";
+import { ProblemTeamFilter, type ProblemTeamState } from "./ProblemTeamFilter.js";
 import { PracticeScoreDialog } from "./PracticeScoreDialog.js";
 import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
@@ -60,6 +61,7 @@ function journalProblem(row: CombinedProblemRow | PrivateProblem): JournalProble
 }
 
 export function ProblemsTable({
+  team,
   headerActions,
   journal,
   firstSolves,
@@ -75,6 +77,7 @@ export function ProblemsTable({
   onStatusChange,
   saving = false,
 }: {
+  readonly team?: ProblemTeamState;
   readonly headerActions?: HTMLDivElement | null;
   readonly journal?: ReadonlySet<number>;
   readonly firstSolves?: Record<number, number>;
@@ -286,6 +289,7 @@ export function ProblemsTable({
     setResetRevision((revision) => revision + 1);
     setSort(undefined);
     setJournalFilter("all");
+    team?.reset();
     setFilters(defaultProblemFilters);
   };
   return (
@@ -310,6 +314,7 @@ export function ProblemsTable({
         onReset={resetFilters}
         actions={
           <>
+            {team && <ProblemTeamFilter team={team} />}
             {journal && <FilterField label={t("journal.title")} className="w-48">
               <FilterSelectMenu<JournalFilter> value={journalFilter}
                 triggerLabel={t("journal.filter")} menuLabel={t("journal.filter")}
