@@ -10,6 +10,7 @@ export interface ContestFinderRow {
   readonly judgeId: string;
   readonly name: string;
   readonly link: string;
+  readonly durationSeconds: number | null;
   readonly participants: number | null;
   readonly stars: number | null;
   readonly friendCount: number;
@@ -43,6 +44,7 @@ export const getContestFinderOverview = async (
       judgeId: contests.judgeId,
       name: contests.name,
       link: contests.link,
+      durationSeconds: contests.durationSeconds,
       participants: contests.participants,
       stars: contests.stars,
       friendCount,

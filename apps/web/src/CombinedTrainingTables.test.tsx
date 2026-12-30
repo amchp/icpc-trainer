@@ -103,6 +103,7 @@ const finder: ContestFinderRow[] = [
     judge: "codeforces",
     judgeId: "100",
     name: "Discover contest",
+    durationSeconds: 7200,
     link: "https://codeforces.com/contest/100",
     participants: 100,
     stars: 2,
@@ -116,6 +117,7 @@ const simulated: UpsolvingContestRow[] = [
     judge: "qoj",
     judgeId: "200",
     name: "Profiles contest",
+    durationSeconds: 9000,
     link: "https://qoj.ac/contest/200",
     problemCount: 10,
     solvedCount: 4,
@@ -528,6 +530,25 @@ describe("combined Contests", () => {
       screen.queryByRole("link", { name: "Discover contest" }),
     ).not.toBeInTheDocument();
   });
+  it("applies inclusive duration limits to discovery and history, hiding unknown lengths only with a limit", () => {
+    const unknown = { ...finder[0]!, id: 3, judgeId: "300", name: "Unknown length", durationSeconds: null };
+    render(<TrainingContestsTable finder={[...finder, unknown]} simulated={simulated} />);
+    const limit = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Filter by duration" }));
+      fireEvent.click(screen.getByRole("menuitemradio", { name }));
+    };
+    expect(screen.getByText("2h 30m")).toBeInTheDocument();
+    limit("Up to 2h");
+    expect(screen.getByLabelText("1 contest")).toBeInTheDocument();
+    expect(screen.getByText("Discover contest")).toBeInTheDocument();
+    limit("Up to 3h");
+    expect(screen.getByLabelText("2 contests")).toBeInTheDocument();
+    selectContestScope("Participated");
+    expect(screen.getByLabelText("1 contest")).toBeInTheDocument();
+    expect(screen.getByText("Profiles contest")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(screen.getByLabelText("3 contests")).toBeInTheDocument();
+  });
   it("deduplicates overlap and gives simulation progress precedence", () => {
     render(
       <TrainingContestsTable
@@ -615,7 +636,7 @@ describe("combined filter URLs", () => {
 
   it("round trips contest participation and migrates old contest view links without losing other filters", () => {
     for (const participation of ["all", "participated", "not-participated"] as const) {
-      const filters = { ...defaultContestFilters, participation, searchQuery: "alice", judgeSourceFilters: ["qoj"] as const };
+      const filters = { ...defaultContestFilters, participation, duration: "3h" as const, searchQuery: "alice", judgeSourceFilters: ["qoj"] as const };
       expect(contestFilterUrlConfig.fromSearch({ ...validateContestSearch(contestFilterUrlConfig.toSearch(filters)) })).toEqual(filters);
     }
     expect(validateContestSearch({ view: "unsimulated", q: "alice", judges: "qoj" })).toMatchObject({ participation: "not-participated", q: "alice", judges: "qoj" });

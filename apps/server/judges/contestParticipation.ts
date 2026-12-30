@@ -1,7 +1,7 @@
 import { type JudgeSyncInput } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { JudgeSubmission } from "./judges.js";
@@ -33,6 +33,7 @@ const contestFallbackName = (judge: JUDGES, contestJudgeId: string): string =>
   `${judge === JUDGES.Codeforces ? "Codeforces" : "QOJ"} Contest ${contestJudgeId}`;
 
 export interface CatalogContestInput {
+  readonly durationSeconds?: number;
   readonly contestJudgeId: string;
   readonly contestName?: string;
   readonly contestLink: string;
@@ -92,7 +93,7 @@ export const ensureCatalogContests = (
   const entriesToUpsert: CatalogContestInput[] = [];
   for (const entryChunk of chunks(uniqueEntries, SQLITE_BINDING_CHUNK_SIZE)) {
     const rows = await database.db
-      .select({ id: contests.id, judgeId: contests.judgeId, name: contests.name, link: contests.link })
+      .select({ id: contests.id, judgeId: contests.judgeId, name: contests.name, link: contests.link, durationSeconds: contests.durationSeconds })
       .from(contests)
       .where(and(eq(contests.judge, judge), inArray(contests.judgeId, entryChunk.map((entry) => entry.contestJudgeId))))
       .all();
@@ -100,7 +101,8 @@ export const ensureCatalogContests = (
     for (const entry of entryChunk) {
       const existing = existingByJudgeId.get(entry.contestJudgeId);
       const name = entry.contestName?.trim();
-      if (existing && (!name || (existing.name === name && existing.link === entry.contestLink))) {
+      const durationChanged = entry.durationSeconds !== undefined && existing?.durationSeconds !== entry.durationSeconds;
+      if (existing && !durationChanged && (!name || (existing.name === name && existing.link === entry.contestLink))) {
         nextIds.set(entry.contestJudgeId, existing.id);
       } else {
         entriesToUpsert.push(entry);
@@ -126,6 +128,7 @@ export const ensureCatalogContests = (
             ? contestFallbackName(judge, entry.contestJudgeId)
             : trimmedName,
           link: entry.contestLink,
+          durationSeconds: entry.durationSeconds,
           participants: null,
           stars: null,
           createdAt: timestamp,
@@ -137,6 +140,7 @@ export const ensureCatalogContests = (
         set: {
           name: excludedColumn("name"),
           link: excludedColumn("link"),
+          durationSeconds: sql`coalesce(excluded.duration_seconds, ${contests.durationSeconds})`,
           updatedAt: excludedColumn("updated_at")
         }
       })

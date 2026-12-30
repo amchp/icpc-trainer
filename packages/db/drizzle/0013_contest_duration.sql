@@ -1,0 +1,1 @@
+ALTER TABLE `contests` ADD `duration_seconds` integer;

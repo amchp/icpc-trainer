@@ -305,6 +305,7 @@ export const upsertContest = (
       judge,
       name: contest.name,
       link,
+      durationSeconds: contest.durationSeconds,
       participants: contest.participants,
       stars: contest.stars,
       createdAt: timestamp,
@@ -315,6 +316,7 @@ export const upsertContest = (
       set: {
         name: contest.name,
         link,
+        durationSeconds: contest.durationSeconds,
         participants: contest.participants,
         stars: contest.stars,
         updatedAt: timestamp

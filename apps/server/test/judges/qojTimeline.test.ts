@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parseQojHistory, contestDuration, virtualStart } from "../../judges/qojHistory.js";
+import { parseQojHistory, contestDurations, virtualStart } from "../../judges/qojHistory.js";
 import { analyzeQoj } from "../../judges/qojTimeline.js";
 
 const feed = (result: string) => `<input name="submitter" value="solo"><tr>
@@ -36,7 +36,7 @@ score={"solo":{"0":[100,62,51,0,100,0,[]]},"peer":{"0":[100,30,1,0,100]},"miss":
 
 it("aligns a completed virtual run with real virtual peers and excludes later practice", () => {
   const start = virtualStart('Virtual Participations<tr><td><a href="/contest/7">Cup</a></td><td><time datetime="2026-02-01T08:00:00+08:00"></time></td></tr></table>', "7")!;
-  const duration = contestDuration('<tr><td><a href="/contest/7">Cup</a></td><td></td><td>2 hours 30 minutes</td></tr>', "7")!;
+  const duration = contestDurations('<tr><td><a href="/contest/7">Cup</a></td><td></td><td>2 hours 30 minutes</td></tr>').get("7")!;
   expect(duration).toBe(9000);
   const attempt = { handle: "solo", id: "51", problemId: "101", submittedAt: new Date("2026-02-01T00:01:02Z"), verdict: "AC" as const };
   const result = analyzeQoj(board, "7", duration, [{ handle: "Solo", start }], [], [

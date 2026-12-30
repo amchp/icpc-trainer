@@ -24,7 +24,13 @@ export interface ProblemFilters extends UpsolvingFilterState {
   readonly maxRating?: number;
   readonly selectedTags: readonly string[];
 }
+export const durationLimits = { "2h": 7200, "3h": 10800, "5h": 18000 } as const;
+type DurationLimit = keyof typeof durationLimits;
+const durationLimit = (value: unknown): DurationLimit | undefined =>
+  typeof value === "string" && Object.hasOwn(durationLimits, value) ? value as DurationLimit : undefined;
+
 export interface ContestFilters extends JudgeFilterState {
+  readonly duration?: DurationLimit;
   readonly participation: ContestParticipation;
 }
 
@@ -62,6 +68,7 @@ export interface ProblemSearch
   readonly participation?: ProblemParticipation;
 }
 export interface ContestSearch extends JudgeFilterSearch {
+  readonly duration?: DurationLimit;
   readonly participation?: ContestParticipation;
 }
 export const validateProblemSearch = (
@@ -78,6 +85,7 @@ export const validateContestSearch = (
   search: Record<string, unknown>,
 ): ContestSearch => ({
   ...validateJudgeFilterSearch(search),
+  duration: durationLimit(search.duration),
   participation:
     contestParticipation(search) === "all" ? undefined : contestParticipation(search),
 });
@@ -109,10 +117,12 @@ export const problemFilterUrlConfig: UrlFilterConfig<ProblemFilters> = {
 export const contestFilterUrlConfig: UrlFilterConfig<ContestFilters> = {
   fromSearch: (search) => ({
     ...judgeFilterUrlConfig.fromSearch(search),
+    duration: durationLimit(search.duration),
     participation: contestParticipation(search),
   }),
   toSearch: (filters) => ({
     ...judgeFilterUrlConfig.toSearch(filters),
+    duration: filters.duration,
     participation: filters.participation === "all" ? undefined : filters.participation,
     view: undefined,
   }),

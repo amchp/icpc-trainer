@@ -89,6 +89,7 @@ export const contests = sqliteTable("contests", {
   name: text("name").notNull(),
   link: text("link").notNull(),
   participants: integer("participants"),
+  durationSeconds: integer("duration_seconds"),
   stars: integer("stars"),
   ...timestamps
 }, (table) => [

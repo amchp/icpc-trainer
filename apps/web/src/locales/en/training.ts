@@ -39,6 +39,10 @@ export const training = {
   contestsTitle: "Contests",
   contestsSubtitle:
     "Discover contests through friends and track your simulated contests.",
+  duration: "Duration",
+  filterByDuration: "Filter by duration",
+  anyDuration: "Any",
+  upToDuration: "Up to {{duration}}",
   contestScope: "Participation",
   contestScopeAll: "All",
   contestScopeParticipated: "Participated",

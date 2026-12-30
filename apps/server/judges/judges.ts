@@ -39,6 +39,7 @@ export type JudgeError =
   | JudgeCredentialError;
 
 export interface JudgeCatalogContest {
+  readonly durationSeconds?: number;
   readonly judgeId: string;
   readonly name: string;
   readonly link?: string;
@@ -60,10 +61,7 @@ export interface JudgeProblem {
 export type Problem = JudgeProblem;
 export type JudgeRegularCatalogProblem = JudgeProblem;
 
-export interface JudgeContest {
-  readonly judgeId: string;
-  readonly name: string;
-  readonly link?: string;
+export interface JudgeContest extends JudgeCatalogContest {
   readonly participants: number;
   readonly problems: ReadonlyArray<Problem>;
   readonly stars: number;

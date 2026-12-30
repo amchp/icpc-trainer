@@ -27,8 +27,16 @@ import {
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { compareText, formatNumber } from "./i18n/format.js";
 import { TableFilterBar, FilterField } from "./TableFilterBar.js";
-import type { ContestFilters } from "./trainingFilters.js";
+import { durationLimits, type ContestFilters } from "./trainingFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
+
+function formatDuration(seconds: number | null) {
+  if (!seconds || seconds <= 0) return "—";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const rest = seconds % 60;
+  return [hours && `${hours}h`, minutes && `${minutes}m`, rest && `${rest}s`].filter(Boolean).join(" ");
+}
 
 export const defaultContestFilters: ContestFilters = {
   searchQuery: "",
@@ -66,17 +74,19 @@ export function TrainingContestsTable({
     [finder, simulated],
   );
   const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
-  const { participation, judgeSourceFilters } = filters;
+  const { participation, judgeSourceFilters, duration } = filters;
+  const maxSeconds = duration && durationLimits[duration];
   const filteredRows = useMemo(
     () =>
       rows.filter(
         (row) =>
           (participation === "all" ||
             row.simulated === (participation === "participated")) &&
+          (maxSeconds === undefined || (row.durationSeconds != null && row.durationSeconds > 0 && row.durationSeconds <= maxSeconds)) &&
           judgeSourceFilters.includes(judgeSourceFor(row)) &&
           (search === "" || row.searchText.includes(search)),
       ),
-    [rows, participation, judgeSourceFilters, search],
+    [rows, participation, maxSeconds, judgeSourceFilters, search],
   );
   const showHistory = filteredRows.some((row) => row.simulated);
   const columns = useMemo<Array<ColumnDef<CombinedContestRow>>>(
@@ -95,6 +105,13 @@ export function TrainingContestsTable({
           >
             {original.name}
           </a>
+        ),
+      },
+      {
+        accessorKey: "durationSeconds",
+        header: t("duration"),
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap text-xs tabular-nums">{formatDuration(row.original.durationSeconds)}</span>
         ),
       },
       {
@@ -241,14 +258,29 @@ export function TrainingContestsTable({
             onChange={(judgeSourceFilters) => patch({ judgeSourceFilters })}
           />
         </FilterField>
+        <FilterField label={t("duration")} className="w-48">
+          <FilterSelectMenu
+            value={duration ?? "any"}
+            triggerLabel={t("filterByDuration")}
+            menuLabel={t("duration")}
+            options={[
+              { value: "any", label: t("anyDuration") },
+              ...Object.keys(durationLimits).map((duration) => ({
+                value: duration as keyof typeof durationLimits,
+                label: t("upToDuration", { duration }),
+              })),
+            ]}
+            onChange={(value) => patch({ duration: value === "any" ? undefined : value })}
+          />
+        </FilterField>
       </TableFilterBar>
       {visibleRows.length ? (
         <VirtualGridTable
           rows={visibleRows}
           estimateSize={58}
           getRowKey={(row) => row.id}
-          gridTemplateColumns={`2.75rem minmax(0, 1fr) ${showHistory ? "7rem " : ""}6rem 9rem 7rem minmax(10rem, 20%)`}
-          minWidthClassName={showHistory ? "min-w-[51rem] sm:min-w-[58rem]" : "min-w-[800px]"}
+          gridTemplateColumns={`2.75rem minmax(0, 1fr) 6.5rem ${showHistory ? "7rem " : ""}5rem 8rem 6rem minmax(9rem, 18%)`}
+          minWidthClassName={showHistory ? "min-w-[54rem] sm:min-w-[60rem]" : "min-w-[52rem]"}
           headerGroups={table
             .getHeaderGroups()
             .map((group) =>

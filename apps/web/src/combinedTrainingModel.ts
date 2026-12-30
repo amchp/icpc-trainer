@@ -109,6 +109,7 @@ export interface CombinedContestRow {
   readonly judgeId: string;
   readonly name: string;
   readonly link: string;
+  readonly durationSeconds: number | null;
   readonly simulated: boolean;
   readonly problemCount: number | null;
   readonly solvedCount: number | null;

@@ -359,6 +359,7 @@ describe("QOJ judge HTML fixtures", () => {
       expect.arrayContaining([
         expect.objectContaining({
           judgeId: "3876",
+          durationSeconds: 18000,
           name: "The 4th Al-Khwarizmi International Informatics Olympiad (KHIMIO 2026). Day 2"
         }),
         expect.objectContaining({

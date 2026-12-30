@@ -50,12 +50,16 @@ export function virtualStart(html: string, contestId: string) {
   return Number.isFinite(ms) ? ms / 1000 : undefined;
 }
 
-export function contestDuration(html: string, contestId: string) {
+export function contestDurations(html: string) {
+  const durations = new Map<string, number>();
   for (const row of rows(html)) {
-    if (!row.includes(`href="/contest/${contestId}"`)) continue;
+    const id = /href=["'][^"']*\/contest\/(\d+)(?:[?#][^"']*)?["']/i.exec(row)?.[1];
+    if (!id) continue;
     const value = text(row.split("</td>")[2]);
     const m = /^(?:(\d+) hours?\s*)?(?:(\d+) minutes?)?$/.exec(value);
-    if (m) return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60;
+    if (!m) continue;
+    const seconds = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60;
+    if (Number.isSafeInteger(seconds) && seconds > 0) durations.set(id, seconds);
   }
-  return undefined;
+  return durations;
 }

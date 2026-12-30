@@ -15,7 +15,7 @@ it("supports a limited and full response for every table endpoint", async () => 
       const now = new Date("2026-01-01T00:00:00Z");
       const contests = await database.db.insert(schema.contests).values(
         Array.from({ length: 120 }, (_, i) => ({ judgeId: `c${i}`, judge: JUDGES.Codeforces,
-          name: `Contest ${String(i).padStart(3, "0")}`, link: `https://example.com/c/${i}`,
+          name: `Contest ${String(i).padStart(3, "0")}`, durationSeconds: 7200 + i, link: `https://example.com/c/${i}`,
           createdAt: now, updatedAt: now }))
       ).returning().all();
       const problems = await database.db.insert(schema.problems).values(contests.map((contest, i) => ({
@@ -69,14 +69,14 @@ it("supports a limited and full response for every table endpoint", async () => 
       expect(smallUpsolving.contests).toEqual(allUpsolving.contests.slice(0, 50));
       expect(await caller.upsolving.contests({ limit: 50 })).toEqual({ contests: smallUpsolving.contests });
       expect(await caller.upsolving.contests()).toEqual({ contests: allUpsolving.contests });
-      expect(allUpsolving.contests[0]?.solvedCount).toBe(1);
+      expect(allUpsolving.contests[0]).toMatchObject({ solvedCount: 1, durationSeconds: 7200 });
       await expect(appRouter.createCaller({ database }).upsolving.contests())
         .rejects.toMatchObject({ code: "UNAUTHORIZED" });
       const [smallContests, allContests] = await Promise.all([
         caller.contestFinder.overview({ limit: 50 }), caller.contestFinder.overview()
       ]);
       expect(allContests.contests).toHaveLength(60);
-      expect(allContests.contests[0]).toMatchObject({ friendCount: 2, handles: ["user-058", "user-059"] });
+      expect(allContests.contests[0]).toMatchObject({ durationSeconds: 7260, friendCount: 2, handles: ["user-058", "user-059"] });
       expect(smallContests.contests).toEqual(allContests.contests.slice(0, 50));
       const [smallFriends, allFriends] = await Promise.all([
         caller.friends.roster({ limit: 50 }), caller.friends.roster()
