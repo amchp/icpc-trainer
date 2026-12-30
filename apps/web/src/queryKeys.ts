@@ -7,6 +7,7 @@ export const queryKeys = {
   accountLocale: (userId: string | null | undefined) => ["account", "locale", userId ?? "anonymous"] as const,
   accountDataStatus: ["account", "dataStatus"] as const,
   contestFinderOverview: ["contestFinder", "overview"] as const,
+  privateProblems: ["privateProblems", "list"] as const,
   problemSnapshot: ["findProblems", "snapshot"] as const,
   findProblemsOverview: ["findProblems", "overview"] as const,
   friendsRoster: ["friends", "roster"] as const,
@@ -36,6 +37,7 @@ const authenticatedQueryRoots = new Set([
   "friends",
   "learningProgress",
   "leaderboard",
+  "privateProblems",
   "profiles",
   "upsolving"
 ]);

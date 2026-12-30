@@ -15,9 +15,11 @@ import { Shuffle } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
+import { matchesPrivate, PrivateDialog, usePrivateProblemCells, type PrivateProblem } from "./PrivateProblems.js";
 import { RatingRangeFilter } from "./RatingRangeFilter.js";
 import {
   combineProblems,
+  interleaveProblems,
   problemKey,
   type CombinedProblemRow,
 } from "./combinedTrainingModel.js";
@@ -25,6 +27,7 @@ import { TagFilterDropdown } from "./FindProblemsTableFilters.js";
 import {
   JudgeSourceFilterDropdown,
   judgeSourceForLink,
+  problemJudgeSourceFilters,
 } from "./JudgeSourceFilter.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { compareText } from "./i18n/format.js";
@@ -42,6 +45,7 @@ import { VirtualGridTable } from "./VirtualGridTable.js";
 export function ProblemsTable({
   catalog,
   snapshotRows,
+  privateRows = [],
   upsolving,
   filters: controlledFilters,
   onFiltersChange,
@@ -50,6 +54,7 @@ export function ProblemsTable({
   saving = false,
 }: {
   readonly catalog?: FindProblemsOverview;
+  readonly privateRows?: PrivateProblem[];
   readonly snapshotRows?: CombinedProblemRow[];
   readonly upsolving: readonly UpsolvingProblemRow[];
   readonly filters?: ProblemFilters;
@@ -77,17 +82,23 @@ export function ProblemsTable({
     () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),
     [snapshotRows, catalog, upsolving],
   );
-  const tags = useMemo(() => {
+  const catalogTags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows)
       for (const tag of row.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return counts;
+  }, [rows]);
+  const tags = useMemo(() => {
+    const counts = new Map(catalogTags);
+    for (const row of privateRows)
+      for (const tag of row.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     // Preserve saved tags while either dataset is still loading.
     for (const tag of filters.selectedTags)
       if (!counts.has(tag)) counts.set(tag, 0);
     return [...counts]
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => compareText(a.name, b.name, locale));
-  }, [rows, filters.selectedTags, locale]);
+  }, [catalogTags, privateRows, filters.selectedTags, locale]);
   const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
   const { participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags } = filters;
   const filteredRows = useMemo(
@@ -155,7 +166,7 @@ export function ProblemsTable({
     sortDescFirst: true,
   });
   // Sort plain data so TanStack only has to construct rows for the virtual window.
-  const visibleRows = useMemo(() => {
+  const sortedCatalog = useMemo(() => {
     const sort = sorting[0];
     if (!sort) return filteredRows;
     const { id, desc } = sort;
@@ -168,6 +179,13 @@ export function ProblemsTable({
     if (id !== "rating" && id !== "solvePercentage" && id !== "friendSolvedCount") return filteredRows;
     return filteredRows.toSorted((a, b) => desc ? b[id] - a[id] : a[id] - b[id]);
   }, [filteredRows, sorting]);
+  const visibleRows = useMemo(() => interleaveProblems(
+    sortedCatalog, privateRows.filter(row => matchesPrivate(row, filters, search)), sorting[0]
+  ), [sortedCatalog, privateRows, filters, search, sorting]);
+  const count = visibleRows.length;
+  const [privateId, setPrivateId] = useState<number>();
+  const privateCells = usePrivateProblemCells(setPrivateId);
+  const current = privateId === undefined ? undefined : privateRows.find(row => row.id === privateId);
   // Bumped on reset so rating drafts clear even when the applied bound is unchanged.
   const [resetRevision, setResetRevision] = useState(0);
   const resetFilters = () => {
@@ -182,7 +200,7 @@ export function ProblemsTable({
         onSearchChange={(searchQuery) => patch({ searchQuery })}
         searchLabel={upsolvingT("searchLabel")}
         searchPlaceholder={upsolvingT("searchPlaceholder")}
-        count={visibleRows.length}
+        count={count}
         itemName={problemsT("problemCount", { count: 1 })}
         pluralItemName={problemsT("problemCount", { count: 2 })}
         onReset={resetFilters}
@@ -191,11 +209,11 @@ export function ProblemsTable({
             type="button"
             variant="secondary"
             className="h-10"
-            disabled={partial || visibleRows.length === 0}
+            disabled={partial || count === 0}
             onClick={() => {
-              const row = visibleRows[Math.floor(Math.random() * visibleRows.length)];
-              if (!partial && row)
-                window.open(row.problemLink, "_blank", "noreferrer");
+              const index = Math.floor(Math.random() * count);
+              const row = visibleRows.at(index);
+              if (!partial && row) window.open("link" in row ? row.link : row.problemLink, "_blank", "noreferrer");
             }}
           >
             <Shuffle className="size-3.5" aria-hidden="true" />
@@ -218,6 +236,7 @@ export function ProblemsTable({
         </FilterField>
         <FilterField label={t("judge")} className="w-44">
           <JudgeSourceFilterDropdown
+            sources={problemJudgeSourceFilters}
             selectedSources={filters.judgeSourceFilters}
             onChange={(judgeSourceFilters) => patch({ judgeSourceFilters })}
           />
@@ -243,11 +262,12 @@ export function ProblemsTable({
           resetKey={resetRevision}
         />
       </TableFilterBar>
+      {current && <PrivateDialog key={current.id} row={current} close={() => setPrivateId(undefined)} />}
       {visibleRows.length > 0 ? (
         <VirtualGridTable
           rows={visibleRows}
           estimateSize={62}
-          getRowKey={problemKey}
+          getRowKey={row => "link" in row ? "private:" + row.id : problemKey(row)}
           gridTemplateColumns="2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 5rem 6.5rem 5.5rem 5.5rem"
           minWidthClassName="min-w-[1120px]"
           headerGroups={table
@@ -257,7 +277,7 @@ export function ProblemsTable({
                 flexRender(header.column.columnDef.header, header.getContext()),
               ),
             )}
-          renderCells={(row, index) =>
+          renderCells={(row, index) => "link" in row ? privateCells(row) :
             createRow(table, problemKey(row), row, index, 0)
               .getVisibleCells()
               .map((cell) =>

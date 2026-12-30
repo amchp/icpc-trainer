@@ -61,7 +61,7 @@ export function VirtualGridTable<TRow>({
   renderCells,
   showRowNumbers = true
 }: {
-  readonly rows: readonly TRow[];
+  readonly rows: Pick<readonly TRow[], "length" | "at">;
   readonly estimateSize: number;
   readonly getRowKey: (row: TRow, index: number) => string;
   readonly gridTemplateColumns: string;
@@ -88,7 +88,7 @@ export function VirtualGridTable<TRow>({
   });
   const virtualRows: readonly VirtualRow[] = shouldVirtualizeRows
     ? rowVirtualizer.getVirtualItems()
-    : rows.map((_, index) => ({
+    : Array.from({ length: rows.length }, (_, index) => ({
         index,
         start: index * estimateSize
       }));
@@ -135,7 +135,7 @@ export function VirtualGridTable<TRow>({
           style={{ height: `${virtualizedHeight}px` }}
         >
           {virtualRows.map((virtualRow) => {
-            const row = rows[virtualRow.index];
+            const row = rows.at(virtualRow.index);
             if (row === undefined) {
               return null;
             }

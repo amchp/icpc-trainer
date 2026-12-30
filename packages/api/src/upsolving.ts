@@ -1,7 +1,7 @@
 import { listInputSchema } from "./listInput.js";
 import { schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, UPSOLVING_MANUAL_PROBLEM_STATUSES, UPSOLVING_PROBLEM_STATUSES, type JudgeProvider, type UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
-import { and, eq, exists, or } from "drizzle-orm";
+import { and, isNull, eq, exists, or } from "drizzle-orm";
 import type { initTRPC } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -45,6 +45,7 @@ const setProblemStatus = async (ctx: ApiContext, input: {
     .select({ id: problems.id })
     .from(problems)
     .where(and(
+      isNull(problems.appUserId),
       eq(problems.judge, input.judge),
       eq(problems.judgeId, input.problemJudgeId),
       or(

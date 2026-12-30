@@ -58,6 +58,48 @@ export function combineProblems(
   }
   return [...rows.values()];
 }
+function firstMatchingIndex(length: number, matches: (index: number) => boolean) {
+  let start = 0;
+  let end = length;
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2);
+    if (matches(mid)) end = mid;
+    else start = mid + 1;
+  }
+  return start;
+}
+
+// Only index the private rows. The grid reads the current window without
+// copying or sorting the entire shared catalog after each private edit.
+export function interleaveProblems<T extends { rating: number | null }>(
+  catalog: readonly CombinedProblemRow[],
+  personal: T[],
+  sort?: { id: string; desc: boolean },
+): Pick<readonly (CombinedProblemRow | T)[], "length" | "at"> {
+  if (!personal.length) return catalog;
+  if (sort?.id !== "rating") {
+    // Private problems have no solve or friend statistics. Keep missing values last.
+    return {
+      length: catalog.length + personal.length,
+      at: i => i < catalog.length ? catalog[i] : personal[i - catalog.length]
+    };
+  }
+  const direction = sort.desc ? -1 : 1;
+  const sorted = personal.toSorted((a, b) => a.rating === null || b.rating === null
+    ? Number(a.rating === null) - Number(b.rating === null)
+    : direction * (a.rating - b.rating));
+  const positions = sorted.map((row, offset) => offset + firstMatchingIndex(
+    catalog.length, i => row.rating !== null && direction * (catalog[i]!.rating - row.rating) >= 0
+  ));
+  return {
+    length: catalog.length + sorted.length,
+    at(index) {
+      const before = firstMatchingIndex(positions.length, i => positions[i]! >= index);
+      return positions[before] === index ? sorted[before] : catalog[index - before];
+    }
+  };
+}
+
 export interface CombinedContestRow {
   readonly key: string;
   readonly searchText: string;

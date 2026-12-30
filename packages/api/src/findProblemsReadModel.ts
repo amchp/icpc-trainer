@@ -1,6 +1,6 @@
 import { type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, type UpsolvingProblemStatus } from "@icpc-trainer/shared";
-import { and, asc, eq, exists, inArray, notExists, sql } from "drizzle-orm";
+import { and, isNull, asc, eq, exists, inArray, notExists, sql } from "drizzle-orm";
 
 import { problemMetadata, rosterIds } from "./problemMetadata.js";
 
@@ -44,7 +44,7 @@ export const getFindProblemsOverview = async (
     .where(and(profileSubmission, eq(submissions.status, SUBMISSION_STATUSES.AC)));
   const attempted = database.db.select({ id: submissions.id }).from(submissions)
     .where(and(profileSubmission, eq(submissions.judge, JUDGES.Codeforces)));
-  const eligible = and(eq(problems.judge, JUDGES.Codeforces), notExists(accepted));
+  const eligible = and(isNull(problems.appUserId), eq(problems.judge, JUDGES.Codeforces), notExists(accepted));
   const order = [asc(problems.rating), asc(contests.name), asc(problems.judgeId)];
   // A rating tie can span hundreds of problems. Select the preview before collecting tags and friend counts.
   const selection = limit === undefined ? eligible : inArray(problems.id, database.db

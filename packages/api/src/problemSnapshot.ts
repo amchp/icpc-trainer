@@ -1,6 +1,6 @@
 import { schema, type DatabaseService } from "@icpc-trainer/db";
 import { JUDGES, USER_TYPES, type UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, isNull, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -76,7 +76,7 @@ function metadata(database: DatabaseService) {
   const tags = database.db.select({ tags: sql`json_group_array(${problemTags.tag})` })
     .from(problemTags).where(eq(problemTags.problemId, problems.id));
   return database.db.select({
-    id: problems.id, contest: problems.contestId, contestName: contests.name,
+    id: problems.id, contest: contests.id, contestName: contests.name,
     judgeId: problems.judgeId, name: problems.name, link: problems.link,
     rating: problems.rating, solvePercentage: problems.solvePercentage,
     tags: sql`${tags}`.mapWith((value): string[] => JSON.parse(value))
@@ -107,7 +107,7 @@ const cache = new WeakMap<DatabaseService, Shared>();
 async function sharedData(database: DatabaseService, version: ProblemVersions): Promise<Shared> {
   const previous = cache.get(database);
   const keys = { catalogVersion: version.catalog, statisticsVersion: version.statistics };
-  const filter = eq(problems.judge, JUDGES.Codeforces);
+  const filter = and(isNull(problems.appUserId), eq(problems.judge, JUDGES.Codeforces));
   if (previous?.catalogVersion === version.catalog) {
     if (previous.statisticsVersion === version.statistics) return previous;
     const rows = await database.db.select({ rating: problems.rating, percent: problems.solvePercentage })
@@ -130,7 +130,7 @@ async function personalData(database: DatabaseService, appUserId: number, catalo
       .from(reviews).where(eq(reviews.appUserId, appUserId)),
     database.db.select({ id: contests.id }).from(contests).where(inArray(contests.id, simulated))
       .orderBy(desc(contests.updatedAt), asc(contests.name), asc(contests.id)),
-    metadata(database).where(and(eq(problems.judge, JUDGES.Qoj), inArray(problems.contestId, simulated)))
+    metadata(database).where(and(isNull(problems.appUserId), eq(problems.judge, JUDGES.Qoj), inArray(problems.contestId, simulated)))
       .orderBy(asc(problems.id)),
     ...versionQueries(database, appUserId)
   ]);

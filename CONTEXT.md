@@ -17,8 +17,11 @@ A numeric **Contest** difficulty rating. Higher values mean a harder **Contest**
 _Avoid_: Raw score, solved count
 
 **Problem**:
-A single task from a **Contest**. Each **Problem** belongs to exactly one **Contest** in the app.
+A single task on a **Judge**. Each catalog problem belongs to exactly one **Contest**.
 _Avoid_: Task, lesson exercise, learning challenge
+
+**Private Problem**:
+An **App User** saves a **Private Problem** with a link, title and personal rating. Rating filters use this estimate. Only the owner can see it or edit its details, including an optional contest name, contest link and tags. The name and link can be saved independently. The **Problems** table lists these rows under the **User Problems** judge. A contest link never establishes **Contest Participation**. Personal completion unlocks difficulty feedback and does not create a **Submission** or **Problem Solve**.
 
 **Submission**:
 A **Judge User**'s attempt at a **Problem** on a **Judge**. A **Judge User** may have many **Submissions** for the same **Problem**.

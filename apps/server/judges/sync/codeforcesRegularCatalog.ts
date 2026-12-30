@@ -4,7 +4,7 @@ import {
 } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SYNC_OPERATION_PHASES } from "@icpc-trainer/shared";
-import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 import type { JudgeRegularCatalogContest, JudgeRegularCatalogProblem } from "../judges.js";
@@ -221,7 +221,7 @@ export const upsertCodeforcesRegularCatalog = (
               judgeId: problems.judgeId,
               name: problems.name,
               link: problems.link,
-              contestId: problems.contestId,
+              contestId: sql<number>`${problems.contestId}`,
               solves: problems.solves,
               tags: sql<string>`(
                 select json_group_array(${problemTags.tag}) from ${problemTags}
@@ -231,7 +231,7 @@ export const upsertCodeforcesRegularCatalog = (
               rating: problems.rating
             })
             .from(problems)
-            .where(and(eq(problems.judge, JUDGES.Codeforces), inArray(problems.judgeId, problemJudgeIdChunk)))
+            .where(and(isNull(problems.appUserId), eq(problems.judge, JUDGES.Codeforces), inArray(problems.judgeId, problemJudgeIdChunk)))
             .all();
 
           for (const row of rows) {

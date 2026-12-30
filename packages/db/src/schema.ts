@@ -1,6 +1,6 @@
 import { APP_LOCALE_VALUES, JUDGES, LEARNING_PROGRESS_STATUSES, SUBMISSION_STATUSES, USER_TYPES, UPSOLVING_MANUAL_PROBLEM_STATUSES, UPSOLVING_PROBLEM_STATUSES } from "@icpc-trainer/shared";
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const enumValues = <T extends Record<string, string>>(values: T): [T[keyof T], ...T[keyof T][]] =>
   Object.values(values) as [T[keyof T], ...T[keyof T][]];
@@ -99,15 +99,28 @@ export const contests = sqliteTable("contests", {
 export const problems = sqliteTable("problems", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   judgeId: text("judge_id").notNull(),
-  judge: text("judge", { enum: enumValues(JUDGES) }).notNull(),
+  judge: text("judge", { enum: [...enumValues(JUDGES), "private"] }).notNull(),
   name: text("name").notNull().default(""),
   link: text("link").notNull(),
-  contestId: integer("contest_id").references(() => contests.id).notNull(),
+  contestId: integer("contest_id").references(() => contests.id),
+  appUserId: integer("app_user_id").references(() => appUsers.id, { onDelete: "cascade" }),
+  privateContest: text("private_contest"),
+  privateContestName: text("private_contest_name"),
+  privateTags: text("private_tags", { mode: "json" }).$type<string[]>(),
+  completed: integer("completed", { mode: "boolean" }).notNull().default(false),
+  difficulty: text("difficulty", { enum: ["easy", "medium", "hard"] }),
   solves: integer("solves").notNull(),
   solvePercentage: integer("solve_percentage").notNull().default(0),
   rating: integer("rating").notNull(),
   ...timestamps
 }, (table) => [
+  check("problem_visibility", sql`(
+    (app_user_id IS NULL AND contest_id IS NOT NULL AND judge <> 'private' AND private_contest_name IS NULL
+      AND private_contest IS NULL AND private_tags IS NULL AND completed = 0 AND difficulty IS NULL)
+    OR (app_user_id IS NOT NULL AND contest_id IS NULL AND judge = 'private'
+      AND (completed = 1 OR difficulty IS NULL))
+  )`),
+  index("problems_owner_idx").on(table.appUserId, table.id).where(sql`${table.appUserId} is not null`),
   uniqueIndex("problems_judge_id_judge_unique").on(table.judgeId, table.judge),
   index("problems_contest_id_idx").on(table.contestId),
   index("problems_solve_percentage_idx").on(table.solvePercentage),

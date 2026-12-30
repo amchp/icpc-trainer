@@ -35,6 +35,7 @@ export const common = {
     unsorted: "not sorted"
   },
   judgeFilter: {
+    private: "User Problems",
     codeforcesContest: "Codeforces Contest",
     codeforcesGym: "Codeforces Gym",
     qoj: "QOJ",

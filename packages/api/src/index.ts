@@ -17,6 +17,7 @@ import {
   type FriendSubmissionSyncService
 } from "./contestFinder.js";
 import { createFindProblemsRouter } from "./findProblems.js";
+import { createPrivateProblemsRouter } from "./privateProblems.js";
 import { createFriendsRouter } from "./friends.js";
 import { createJudgesRouter, type JudgeSyncService } from "./judges.js";
 import { createLearningProgressRouter } from "./learningProgress.js";
@@ -87,6 +88,7 @@ export const appRouter = t.router({
   credentials: createCredentialsRouter(t),
   contestFinder: createContestFinderRouter(t),
   findProblems: createFindProblemsRouter(t),
+  privateProblems: createPrivateProblemsRouter(t),
   friends: createFriendsRouter(t),
   judges: createJudgesRouter(t),
   learningProgress: createLearningProgressRouter(t),

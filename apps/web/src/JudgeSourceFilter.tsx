@@ -12,17 +12,14 @@ export interface JudgeSourceClassifiable {
   readonly link: string;
 }
 
-export const judgeSourceFilterOptions: Array<{
-  readonly value: JudgeSourceFilterId;
-  readonly label: string;
-}> = [
-  { value: JUDGE_SOURCE_FILTERS.CodeforcesContest, label: "Codeforces Contest" },
-  { value: JUDGE_SOURCE_FILTERS.CodeforcesGym, label: "Codeforces Gym" },
-  { value: JUDGE_SOURCE_FILTERS.Qoj, label: "QOJ" }
+export const defaultJudgeSourceFilters: readonly JudgeSourceFilterId[] = [
+  JUDGE_SOURCE_FILTERS.CodeforcesContest,
+  JUDGE_SOURCE_FILTERS.CodeforcesGym,
+  JUDGE_SOURCE_FILTERS.Qoj
 ];
-
-export const defaultJudgeSourceFilters: readonly JudgeSourceFilterId[] =
-  judgeSourceFilterOptions.map((option) => option.value);
+export const problemJudgeSourceFilters: readonly JudgeSourceFilterId[] = [
+  ...defaultJudgeSourceFilters, JUDGE_SOURCE_FILTERS.Private
+];
 
 export const judgeSourceFor = (row: JudgeSourceClassifiable): JudgeSourceFilterId => {
   return judgeSourceForLink(row.judge, row.link);
@@ -41,20 +38,21 @@ export const judgeSourceForLink = (
 
 export function JudgeSourceFilterDropdown({
   selectedSources,
+  sources = defaultJudgeSourceFilters,
   onChange
 }: {
+  readonly sources?: readonly JudgeSourceFilterId[];
   readonly selectedSources: readonly JudgeSourceFilterId[];
   readonly onChange: (value: readonly JudgeSourceFilterId[]) => void;
 }): React.JSX.Element {
   const { t } = useTranslation("common");
-  const localizedOptions = judgeSourceFilterOptions.map((option) => ({
-    ...option,
-    label: option.value === JUDGE_SOURCE_FILTERS.CodeforcesContest
-      ? t("judgeFilter.codeforcesContest")
-      : option.value === JUDGE_SOURCE_FILTERS.CodeforcesGym
-        ? t("judgeFilter.codeforcesGym")
-        : t("judgeFilter.qoj")
-  }));
+  const labels = {
+    "codeforces-contest": t("judgeFilter.codeforcesContest"),
+    "codeforces-gym": t("judgeFilter.codeforcesGym"),
+    qoj: t("judgeFilter.qoj"),
+    private: t("judgeFilter.private")
+  };
+  const localizedOptions = sources.map(value => ({ value, label: labels[value] }));
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const selectedSet = new Set(selectedSources);
@@ -99,9 +97,7 @@ export function JudgeSourceFilterDropdown({
       ? selectedSources.filter((selected) => selected !== source)
       : [...selectedSources, source];
 
-    onChange(judgeSourceFilterOptions
-      .map((option) => option.value)
-      .filter((option) => next.includes(option)));
+    onChange(sources.filter(source => next.includes(source)));
   };
 
   return (

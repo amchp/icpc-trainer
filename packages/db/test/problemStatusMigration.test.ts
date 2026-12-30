@@ -26,11 +26,15 @@ it("preserves saved Review later rows when upgrading to support In Progress", as
     const now = new Date("2026-01-01T00:00:00Z");
     const [owner] = yield* Effect.promise(() => database.db.insert(schema.appUsers).values({ clerkUserId: "migration-owner", createdAt: now, updatedAt: now }).returning());
     const [contest] = yield* Effect.promise(() => database.db.insert(schema.contests).values({ judgeId: "100", judge: "codeforces", name: "Contest", link: "https://codeforces.com/contest/100", createdAt: now, updatedAt: now }).returning());
-    const [problem] = yield* Effect.promise(() => database.db.insert(schema.problems).values({ judgeId: "100A", judge: "codeforces", name: "Problem", link: "https://codeforces.com/contest/100/problem/A", contestId: contest!.id, solves: 0, rating: 800, createdAt: now, updatedAt: now }).returning());
-    yield* Effect.promise(() => database.db.run(sql`insert into app_user_problem_reviews (app_user_id, problem_id, created_at, updated_at) values (${owner!.id}, ${problem!.id}, ${now.getTime()}, ${now.getTime()})`));
+    // Insert using the legacy columns, before private problems exist.
+    yield* Effect.promise(() => database.db.run(sql`insert into problems
+      (id, judge_id, judge, name, link, contest_id, solves, rating, created_at, updated_at)
+      values (1, '100A', 'codeforces', 'Problem', '/contest/100/problem/A', ${contest!.id}, 0, 800, 0, 0)`));
+    yield* Effect.promise(() => database.db.run(sql`insert into app_user_problem_reviews (app_user_id, problem_id, created_at, updated_at) values (${owner!.id}, 1, ${now.getTime()}, ${now.getTime()})`));
     yield* database.migrate;
+    expect(yield* Effect.promise(() => database.db.values(sql`pragma foreign_key_check`))).toEqual([]);
     const review = yield* Effect.promise(() => database.db.select().from(schema.appUserProblemReviews).get());
-    expect(review).toEqual({ appUserId: owner!.id, problemId: problem!.id, status: "review_later", createdAt: now, updatedAt: now });
+    expect(review).toEqual({ appUserId: owner!.id, problemId: 1, status: "review_later", createdAt: now, updatedAt: now });
     yield* database.migrate;
     expect(yield* Effect.promise(() => database.db.select().from(schema.appUserProblemReviews).all())).toHaveLength(1);
   });
