@@ -263,115 +263,115 @@ describe("DataStructuresPage", () => {
     expect(reference).toHaveTextContent("Complexity comparison");
   });
 
-  it("keeps the first solution text-only and gives the other problems controllable walkthroughs without solution code", () => {
+  const learnTool = /Learn the tool/;
+  const showSolution = /Show the full solution explanation/;
+  const algorithmWalkthrough = /Walk through the algorithm:/;
+
+  function openSolution(id: string, learn: RegExp, revealName: RegExp): HTMLElement {
+    const section = document.getElementById(id)!;
+    const lesson = within(section);
+    fireEvent.click(lesson.getByRole("button", { name: learn, expanded: false }));
+    const reveal = lesson.getByRole("button", { name: revealName, expanded: false });
+    fireEvent.click(reveal);
+    expect(reveal).toHaveAttribute("aria-expanded", "true");
+
+    const solution = document.getElementById(reveal.getAttribute("aria-controls")!)!;
+    expect(section).toContainElement(solution);
+    return solution;
+  }
+
+  it.each([
+    {
+      language: "en",
+      learn: learnTool,
+      reveal: showSolution,
+      title: "Solution",
+      oldTitle: "Main idea",
+      oldLabels: ["Represent the problem", "Run the idea", "Why it works"],
+      walkthrough: algorithmWalkthrough,
+      play: "Play animation",
+      next: "Next step",
+      description: "Read the idea, follow how it processes the sample",
+      oldDescription: "play the walkthrough",
+      vectorCount: "Subtracting begin() gives 0, 2, 3, and 4 shops",
+      vectorReason: "the distance from begin() is exactly the affordable prefix length",
+      lessons: [
+        ["numeric", "largest intermediate value: 10⁹ × 10⁹ = 10¹⁸", "fixed number of primitive operations"],
+        ["vector", "Sorting [3, 10, 8, 6] gives [3, 6, 8, 10]", "Scanning every shop for every customer would cost O(nq)"],
+        ["stack", "only opening symbols that still need a partner", "string containing only openings"],
+        ["queue", "oldest is always at front()", "those removals never repeat"],
+        ["set", "braces, commas, and spaces are formatting", "Space is bounded by O(26)"],
+        ["map", "stored value for that name is the suffix", "costs O(log m)"],
+        ["ranges", "(value, minimum so far)", "Each operation does a constant amount of work"]
+      ]
+    },
+    {
+      language: "es",
+      learn: /Aprender la herramienta/,
+      reveal: /Mostrar la solución explicada completa/,
+      title: "Solución",
+      oldTitle: "Idea principal",
+      oldLabels: ["Representa el problema", "Ejecuta la idea", "Por qué funciona"],
+      walkthrough: /Recorre el algoritmo:/,
+      play: "Reproducir animación",
+      next: "Siguiente paso",
+      description: "Lee la idea, sigue cómo procesa el ejemplo",
+      oldDescription: "reproduce el recorrido",
+      vectorCount: "Al restar begin() obtienes 0, 2, 3 y 4 tiendas",
+      vectorReason: "la distancia desde begin() mide exactamente la longitud del prefijo asequible",
+      lessons: [
+        ["numeric", "mayor valor intermedio: 10⁹ × 10⁹ = 10¹⁸", "cantidad fija de operaciones primitivas"],
+        ["vector", "Después de ordenar [3, 10, 8, 6] obtienes [3, 6, 8, 10]", "Revisar todas las tiendas para cada cliente costaría O(nq)"],
+        ["stack", "solamente los símbolos de apertura que todavía esperan pareja", "cadena formada solo por aperturas"],
+        ["queue", "más antiguo siempre está en front()", "esas retiradas no se repiten"],
+        ["set", "llaves, comas y espacios son solo formato", "espacio está limitado a O(26)"],
+        ["map", "valor guardado para ese nombre es el número", "cuesta O(log m)"],
+        ["ranges", "(valor, mínimo hasta aquí)", "cantidad constante de trabajo"]
+      ]
+    }
+  ] as const)("keeps only the first solution text-only and provides walkthrough controls for the rest ($language)", async (copy) => {
+    await i18n.changeLanguage(copy.language);
     render(<DataStructuresPage />);
 
-    const expectations = [
-      ["numeric", "largest intermediate value: 10⁹ × 10⁹ = 10¹⁸", "fixed number of primitive operations"],
-      ["vector", "Sorting [3, 10, 8, 6] gives [3, 6, 8, 10]", "Scanning every shop for every customer would cost O(nq)"],
-      ["stack", "only opening symbols that still need a partner", "string containing only openings"],
-      ["queue", "oldest is always at front()", "those removals never repeat"],
-      ["set", "braces, commas, and spaces are formatting", "Space is bounded by O(26)"],
-      ["map", "stored value for that name is the suffix", "costs O(log m)"],
-      ["ranges", "(value, minimum so far)", "Each operation does a constant amount of work"]
-    ] as const;
-
-    for (const [id, ideaDetail, costDetail] of expectations) {
-      const section = document.getElementById(id)!;
-      fireEvent.click(within(section).getByRole("button", { name: /Learn the tool/ }));
-      const reveal = within(section).getByRole("button", { name: /Show the full solution explanation/ });
-      fireEvent.click(reveal);
-
-      expect(reveal).toHaveAttribute("aria-expanded", "true");
-      expect(within(section).getByRole("heading", { name: "Solution" })).toBeVisible();
-      expect(within(section).queryByRole("heading", { name: "Main idea" })).not.toBeInTheDocument();
-      expect(within(section).queryByText("Represent the problem")).not.toBeInTheDocument();
-      expect(within(section).queryByText("Run the idea")).not.toBeInTheDocument();
-      expect(within(section).queryByText("Why it works")).not.toBeInTheDocument();
-      if (id === "numeric") {
-        expect(within(section).queryByRole("region", { name: /Walk through the algorithm:/ })).not.toBeInTheDocument();
-        expect(within(section).queryByRole("button", { name: "Play animation" })).not.toBeInTheDocument();
-        expect(within(section).queryByRole("button", { name: "Next step" })).not.toBeInTheDocument();
-      } else {
-        expect(within(section).getByRole("region", { name: /Walk through the algorithm:/ })).toBeVisible();
-        expect(within(section).getByRole("button", { name: "Play animation" })).toBeVisible();
-        expect(within(section).getByRole("button", { name: "Next step" })).toBeVisible();
+    for (const [id, ideaDetail, costDetail] of copy.lessons) {
+      const solution = openSolution(id, copy.learn, copy.reveal);
+      const content = within(solution);
+      expect(content.getByRole("heading", { name: copy.title })).toBeVisible();
+      expect(content.queryByRole("heading", { name: copy.oldTitle })).not.toBeInTheDocument();
+      for (const label of copy.oldLabels) {
+        expect(content.queryByText(label)).not.toBeInTheDocument();
       }
-      expect(section).toHaveTextContent("Read the idea, follow how it processes the sample");
-      expect(section).not.toHaveTextContent("play the walkthrough");
-      expect(section).toHaveTextContent(ideaDetail);
-      expect(section).toHaveTextContent(costDetail);
-
-      const solutionId = reveal.getAttribute("aria-controls");
-      const solution = solutionId === null ? null : document.getElementById(solutionId);
-      expect(solution).not.toBeNull();
-      expect(solution!.querySelector("pre")).toBeNull();
-      expect(solution!.querySelector("code")).toBeNull();
+      if (id === "numeric") {
+        expect(content.queryByRole("region", { name: copy.walkthrough })).not.toBeInTheDocument();
+        expect(content.queryByRole("button", { name: copy.play })).not.toBeInTheDocument();
+        expect(content.queryByRole("button", { name: copy.next })).not.toBeInTheDocument();
+      } else {
+        const walkthrough = content.getByRole("region", { name: copy.walkthrough });
+        expect(walkthrough).toBeVisible();
+        expect(within(walkthrough).getByRole("button", { name: copy.play })).toBeVisible();
+        expect(within(walkthrough).getByRole("button", { name: copy.next })).toBeVisible();
+      }
+      expect(solution).toHaveTextContent(copy.description);
+      expect(solution).not.toHaveTextContent(copy.oldDescription);
+      expect(solution).toHaveTextContent(ideaDetail);
+      expect(solution).toHaveTextContent(costDetail);
+      expect(solution.querySelector("pre, code")).toBeNull();
     }
 
     expect(document.body).not.toHaveTextContent("int main()");
     expect(document.body).not.toHaveTextContent("struct MinStack");
-    expect(document.getElementById("vector")).toHaveTextContent("Subtracting begin() gives 0, 2, 3, and 4 shops");
-    expect(document.getElementById("vector")).toHaveTextContent("the distance from begin() is exactly the affordable prefix length");
+    expect(document.getElementById("vector")).toHaveTextContent(copy.vectorCount);
+    expect(document.getElementById("vector")).toHaveTextContent(copy.vectorReason);
   });
 
-  it("offers the same first-solution-only exception in Spanish", async () => {
-    await i18n.changeLanguage("es");
-    render(<DataStructuresPage />);
-
-    const expectations = [
-      ["numeric", "mayor valor intermedio: 10⁹ × 10⁹ = 10¹⁸", "cantidad fija de operaciones primitivas"],
-      ["vector", "Después de ordenar [3, 10, 8, 6] obtienes [3, 6, 8, 10]", "Revisar todas las tiendas para cada cliente costaría O(nq)"],
-      ["stack", "solamente los símbolos de apertura que todavía esperan pareja", "cadena formada solo por aperturas"],
-      ["queue", "más antiguo siempre está en front()", "esas retiradas no se repiten"],
-      ["set", "llaves, comas y espacios son solo formato", "espacio está limitado a O(26)"],
-      ["map", "valor guardado para ese nombre es el número", "cuesta O(log m)"],
-      ["ranges", "(valor, mínimo hasta aquí)", "cantidad constante de trabajo"]
-    ] as const;
-
-    for (const [id, ideaDetail, costDetail] of expectations) {
-      const section = document.getElementById(id)!;
-      fireEvent.click(within(section).getByRole("button", { name: /Aprender la herramienta/ }));
-      const reveal = within(section).getByRole("button", { name: /Mostrar la solución explicada completa/ });
-      fireEvent.click(reveal);
-
-      expect(reveal).toHaveAttribute("aria-expanded", "true");
-      expect(within(section).getByRole("heading", { name: "Solución" })).toBeVisible();
-      expect(within(section).queryByRole("heading", { name: "Idea principal" })).not.toBeInTheDocument();
-      expect(within(section).queryByText("Representa el problema")).not.toBeInTheDocument();
-      expect(within(section).queryByText("Ejecuta la idea")).not.toBeInTheDocument();
-      expect(within(section).queryByText("Por qué funciona")).not.toBeInTheDocument();
-      if (id === "numeric") {
-        expect(within(section).queryByRole("region", { name: /Recorre el algoritmo:/ })).not.toBeInTheDocument();
-        expect(within(section).queryByRole("button", { name: "Reproducir animación" })).not.toBeInTheDocument();
-        expect(within(section).queryByRole("button", { name: "Siguiente paso" })).not.toBeInTheDocument();
-      } else {
-        expect(within(section).getByRole("region", { name: /Recorre el algoritmo:/ })).toBeVisible();
-        expect(within(section).getByRole("button", { name: "Reproducir animación" })).toBeVisible();
-        expect(within(section).getByRole("button", { name: "Siguiente paso" })).toBeVisible();
-      }
-      expect(section).toHaveTextContent("Lee la idea, sigue cómo procesa el ejemplo");
-      expect(section).not.toHaveTextContent("reproduce el recorrido");
-      expect(section).toHaveTextContent(ideaDetail);
-      expect(section).toHaveTextContent(costDetail);
-    }
-
-    expect(document.body).not.toHaveTextContent("int main()");
-    expect(document.body).not.toHaveTextContent("struct MinStack");
-    expect(document.getElementById("vector")).toHaveTextContent("Al restar begin() obtienes 0, 2, 3 y 4 tiendas");
-    expect(document.getElementById("vector")).toHaveTextContent("la distancia desde begin() mide exactamente la longitud del prefijo asequible");
-  });
+  function openWalkthrough(sectionId: string) {
+    const solution = openSolution(sectionId, learnTool, showSolution);
+    const element = within(solution).getByRole("region", { name: algorithmWalkthrough });
+    return Object.assign(within(element), { element });
+  }
 
   it("lets the learner change inputs in each remaining solution walkthrough", () => {
     render(<DataStructuresPage />);
-
-    const openWalkthrough = (sectionId: string) => {
-      const section = document.getElementById(sectionId)!;
-      fireEvent.click(within(section).getByRole("button", { name: /Learn the tool/ }));
-      fireEvent.click(within(section).getByRole("button", { name: /Show the full solution explanation/ }));
-      const element = within(section).getByRole("region", { name: /Walk through the algorithm:/ });
-      return Object.assign(within(element), { element });
-    };
 
     const vectorWalkthrough = openWalkthrough("vector");
     fireEvent.change(vectorWalkthrough.getByRole("textbox", { name: "Shop prices" }), { target: { value: "5, 1, 4" } });
@@ -435,11 +435,7 @@ describe("DataStructuresPage", () => {
     vi.useFakeTimers();
     try {
       render(<DataStructuresPage />);
-      const vector = document.getElementById("vector")!;
-      fireEvent.click(within(vector).getByRole("button", { name: /Learn the tool/ }));
-      fireEvent.click(within(vector).getByRole("button", { name: /Show the full solution explanation/ }));
-      const walkthrough = within(vector).getByRole("region", { name: /Walk through the algorithm:/ });
-      const controls = within(walkthrough);
+      const controls = openWalkthrough("vector");
       const progress = controls.getByRole("progressbar", { name: "Walkthrough progress" });
 
       fireEvent.click(controls.getByRole("button", { name: "Play animation" }));
