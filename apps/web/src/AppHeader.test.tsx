@@ -126,7 +126,8 @@ describe("AppHeader", () => {
       "/find-problems",
       "/contests",
       "/revisit",
-      "/weak-topics"
+      "/weak-topics",
+      "/weekly-recap"
     ]);
     expect(within(practice).queryByText(/waiting/)).not.toBeInTheDocument();
     expect(within(practice).getByRole("menuitem", { current: "page" })).toHaveAttribute("href", "/find-problems");

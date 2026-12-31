@@ -25,6 +25,10 @@ export function useProblemStatusMutation() {
       }));
       await trpc.upsolving.setProblemStatus.mutate(input);
 
+      await Promise.all([queryKeys.recapActivity, queryKeys.problemSnapshot].map(async queryKey => {
+        await client.cancelQueries({ queryKey });
+        await client.invalidateQueries({ queryKey });
+      }));
       await Promise.all(snapshots.map(async ({ queryKey, state }) => {
         const data = state?.data;
         const status = input.status;

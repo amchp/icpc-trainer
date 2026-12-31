@@ -69,7 +69,8 @@ export const judgeSubmissionHistory = sqliteTable("judge_submission_history", {
   isPending: integer("is_pending", { mode: "boolean" }).notNull().default(false)
 }, (table) => [
   primaryKey({ columns: [table.userId, table.judgeId] }),
-  index("history_user_contest_idx").on(table.userId, table.judgeContestId)
+  index("history_user_contest_idx").on(table.userId, table.judgeContestId),
+  index("history_user_time_idx").on(table.userId, table.submittedAt)
 ]);
 
 export const learningProgress = sqliteTable("learning_progress", {
@@ -177,6 +178,7 @@ export const submissions = sqliteTable("submissions", {
   uniqueIndex("submissions_judge_id_judge_user_unique").on(table.judgeId, table.judge, table.userId),
   // Problem-first serves per-Problem status lookups; status-first serves the Leaderboard's first-AC scan.
   index("submissions_problem_user_status_idx").on(table.problemId, table.userId, table.status),
+  index("submissions_user_time_idx").on(table.userId, table.submittedAt),
   index("submissions_user_judge_idx").on(table.userId, table.judge),
   index("submissions_status_user_problem_submitted_idx").on(
     table.status,

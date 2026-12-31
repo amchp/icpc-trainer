@@ -118,6 +118,24 @@ const upsolvingRoute = createRoute({
   }
 });
 
+const recapRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: appPaths.recap,
+  component: lazyRouteComponent(() => import("./WeeklyRecapPage.js"), "WeeklyRecapPage")
+});
+
+const oldDailyRecapRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/daily-recap",
+  beforeLoad: () => { throw redirect({ to: appPaths.recap, replace: true }); }
+});
+
+const oldPlannerRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/training-plan",
+  beforeLoad: () => { throw redirect({ to: appPaths.recap, replace: true }); }
+});
+
 const contestsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: appPaths.contests,
@@ -272,6 +290,9 @@ const routeTree = rootRoute.addChildren([
     judgesRoute,
     contestFinderRoute,
     contestsRoute,
+    recapRoute,
+    oldDailyRecapRoute,
+    oldPlannerRoute,
     contestDetailRoute,
     findProblemsRoute,
     revisitRoute,

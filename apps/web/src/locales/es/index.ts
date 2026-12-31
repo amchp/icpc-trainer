@@ -1,3 +1,4 @@
+import { recap } from "./recap.js";
 import { judgeSetup } from "./judgeSetup.js";
 import { judgeTutorial } from "./judgeTutorial.js";
 import { weak } from "./weakTopics.js";
@@ -11,6 +12,7 @@ import { timeComplexity } from "./timeComplexity.js";
 
 export const es = {
   ...core,
+  recap,
   judges: { ...core.judges, ...judgeSetup, ...judgeTutorial },
   training: { ...core.training, weak, leetcode: { ...core.training.leetcode, ...leetcodeSetup } },
   animations, dataStructures, introduction, programmingFundamentals, timeComplexity
