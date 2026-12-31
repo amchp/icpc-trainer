@@ -9,6 +9,7 @@ import {
 import { type DatabaseService, DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, type JudgeProvider } from "@icpc-trainer/shared";
 import { and, eq, sql } from "drizzle-orm";
+import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
 import { Effect } from "effect";
 import { Buffer } from "node:buffer";
 import process from "node:process";
@@ -485,8 +486,69 @@ describe("createJudgeSyncService", () => {
       trips = 0;
       expect(await sync()).toMatchObject({ fetched: 0, inserted: 0, updated: 0, skipped: 1 });
       expect(trips).toBe(1);
+      // A single trip could still scan the entire submission history. After
+      // warmup the only SQL needed is a point lookup for the handle marker.
+      const compile = vi.spyOn(SQLiteAsyncDialect.prototype, "sqlToQuery");
+      try {
+        expect(await sync()).toMatchObject({ fetched: 0, skipped: 1 });
+        const statements = compile.mock.results.map(({ value }) => value.sql);
+        expect(statements).toHaveLength(1);
+        expect(statements[0]).toMatch(/select .* from "training_versions".*"scope" = .*"owner" = /i);
+      } finally {
+        compile.mockRestore();
+      }
       expect(await db.select().from(schema.problemProgress)).toEqual(progress);
+
+      // Simulate a different process interrupting sync after mapping a row.
+      await db.delete(userContestStates).where(eq(userContestStates.userId, friend!.id));
+      await sync();
+      expect(await db.select().from(userContestStates)).toMatchObject([{ submissionCount: 1 }]);
+      await sync();
+      await db.delete(submissions).where(eq(submissions.userId, friend!.id));
+      expect(await sync()).toMatchObject({ fetched: 0, inserted: 1 });
+      await sync();
+      await db.delete(schema.judgeSubmissionHistory).where(eq(schema.judgeSubmissionHistory.userId, friend!.id));
+      expect(await sync()).toMatchObject({ fetched: 0, skipped: 0 });
     }, { saveCredentials: false, onQuery: () => { trips++; } });
+  });
+
+  it("keeps partial friend participation stable until the missing problem arrives", async () => {
+    await withDatabase(async (database, appUserId) => {
+      const { db } = database;
+      const date = new Date();
+      const base = { judge: JUDGES.Codeforces, createdAt: date, updatedAt: date };
+      const [friend] = await db.insert(users).values({ ...base, username: "partial" }).returning();
+      const [contest] = await db.insert(contests).values({ ...base, judgeId: "1", name: "Round", link: "/1" }).returning();
+      const add = (id: string) => db.insert(problems).values({ ...base, contestId: contest!.id, judgeId: id,
+        name: id, link: "/" + id, solves: 0, rating: 900 });
+      const sync = (first = false) => Effect.runPromise(syncCodeforcesFriendSubmissions(database, friend!, () =>
+        Effect.succeed(first ? ["1A", "1B"].map((id, i) => ({
+          judgeId: String(100 + i), judgeProblemId: id, judgeContestId: "1", problemName: id,
+          verdict: SUBMISSION_STATUSES.AC, submittedAt: date
+        })) : [])
+      ).pipe(Effect.provideService(AppUserIdTag, appUserId)));
+      await add("1A");
+      expect(await sync(true)).toMatchObject({ inserted: 1 });
+      await sync();
+      const before = await totalChanges(database);
+      expect(await sync()).toMatchObject({ fetched: 0, skipped: 2 });
+      expect(await totalChanges(database)).toBe(before);
+      expect(await db.select().from(userContestStates)).toMatchObject([{ submissionCount: 2, simulated: true }]);
+      // A teammate may sync the same handle as a profile. Retrying 1B must
+      // not overwrite the full participation with just the mapped problem.
+      await db.insert(appUserJudgeUsers).values({
+        appUserId, userId: friend!.id, role: USER_TYPES.Profile, createdAt: date, updatedAt: date
+      });
+      const events = await collect(createCodeforcesJudgeSync(database, { provider: "codeforces", appUserId }, {
+        getSubmissions: () => Effect.succeed([]),
+        getContest: () => Effect.fail(new Error("Unexpected contest lookup"))
+      }));
+      expect(events.at(-1)).toMatchObject({ summary: { errors: 0, submissionsSkipped: 2 } });
+      expect(await db.select().from(userContestStates)).toMatchObject([{ submissionCount: 2, simulated: true }]);
+      await add("1B");
+      expect(await sync()).toMatchObject({ fetched: 0, inserted: 1 });
+      expect(await db.select().from(submissions)).toHaveLength(2);
+    }, { saveCredentials: false });
   });
 
   it.each([USER_TYPES.Profile, USER_TYPES.Friend])("syncs %s submissions incrementally without losing earlier Gym participation", async (role) => {

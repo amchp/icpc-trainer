@@ -5,6 +5,7 @@ import { and, count, countDistinct, eq, inArray, isNull, max, sql, sum } from "d
 import { Effect } from "effect";
 
 import type { JudgeSubmission } from "../judges.js";
+import { forgetHistory } from "./submissionHistory.js";
 import { writeContestStates } from "./contestState.js";
 import {
   syncEffect,
@@ -203,6 +204,7 @@ const upsertSubmissionRows = async (
     } else await upsert.run();
   }
 
+  for (const userId of new Set(writes.map(write => write.user.id))) forgetHistory(database, userId);
   return {
     inserted: writes.filter((write) => write.existing === undefined).length,
     updated: writes.filter((write) => write.existing !== undefined).length,
