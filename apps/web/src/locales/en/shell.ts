@@ -27,6 +27,7 @@ export const shell = {
     findProblems: "Problems",
     upsolving: "Upsolving",
     contests: "Contests",
+    recap: "Weekly recap",
     contestFinder: "Find a Contest",
     resources: "Guides",
     animations: "Visualizations",
@@ -38,6 +39,7 @@ export const shell = {
   navDescriptions: {
     revisits: "Recall hard solves from your journal",
     weakTopics: "See where you struggle and practice at your level",
+    recap: "Review team submissions and compare weekly progress",
     findProblems: "Discover problems and continue upsolving",
     upsolving: "Finish problems from contests you've done",
     contestFinder: "Find contests you haven't done",

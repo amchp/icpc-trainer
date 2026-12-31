@@ -55,6 +55,8 @@ export function useProblemSnapshot() {
       await trpc.upsolving.setProblemStatus.mutate(input);
       // A late completion from a previous session must not write into a new account.
       if (!active || active !== client.getQueryCache().find({ queryKey, exact: true })) return;
+      void client.cancelQueries({ queryKey: queryKeys.recapActivity });
+      void client.invalidateQueries({ queryKey: queryKeys.recapActivity });
       for (const preview of [catalogPreview, upsolvingPreview]) {
         client.removeQueries({ queryKey: preview.queryKey, exact: true });
       }

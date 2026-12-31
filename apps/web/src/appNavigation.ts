@@ -17,6 +17,7 @@ export const appPaths = {
   connectQojTutorial: "/connect-judges/qoj/tutorial",
   contestFinder: "/contest-finder",
   contests: "/contests",
+  recap: "/weekly-recap",
   findProblems: "/find-problems",
   revisits: "/revisit",
   friends: "/friends",
@@ -61,7 +62,7 @@ export const isGroupActive = (pathname: string, group: NavGroup): boolean =>
 
 const navItem = (
   t: TFunction<"shell">,
-  key: "revisits" | "weakTopics" | "findProblems" | "upsolving" | "contestFinder" | "contests" | "resources" | "animations" | "profiles" | "friends" | "leaderboard",
+  key: "revisits" | "weakTopics" | "findProblems" | "upsolving" | "contestFinder" | "contests" | "recap" | "resources" | "animations" | "profiles" | "friends" | "leaderboard",
   to: string
 ): NavItem => ({
   to,
@@ -78,7 +79,8 @@ export const protectedNavGroups = (t: TFunction<"shell">): readonly NavGroup[] =
       navItem(t, "findProblems", appPaths.findProblems),
       navItem(t, "contests", appPaths.contests),
       navItem(t, "revisits", appPaths.revisits),
-      navItem(t, "weakTopics", appPaths.weakTopics)
+      navItem(t, "weakTopics", appPaths.weakTopics),
+      navItem(t, "recap", appPaths.recap)
     ]
   },
   {

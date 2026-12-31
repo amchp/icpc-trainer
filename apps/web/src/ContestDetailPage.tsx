@@ -2,11 +2,12 @@ import type { ContestRun, TimelineProblem } from "@icpc-trainer/api";
 import { isJudgeProvider, summarizeSolveTimes } from "@icpc-trainer/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, Check, Clock3, ExternalLink, MemoryStick, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { queryKeys, trainingStaleTime } from "./queryKeys.js";
+import { VerdictIcon } from "./VerdictIcon.js";
 import { SolveCountFilter } from "./SolveCountFilter.js";
 import { trpc } from "./trpc.js";
 import "./contestTimeline.css";
@@ -15,15 +16,7 @@ const clock = (seconds: number) =>
   `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}`;
 
 type Attempt = NonNullable<TimelineProblem["attempts"]>[number];
-const icons = { AC: Check, WA: X, TLE: Clock3, RTE: TriangleAlert, MLE: MemoryStick };
 const failures = ["WA", "TLE", "RTE", "MLE"] as const;
-
-function VerdictIcon({ verdict }: Pick<Attempt, "verdict">) {
-  const Icon = icons[verdict];
-  return <span className="ct-symbol" data-verdict={verdict} aria-hidden="true">
-    <Icon size={14} strokeWidth={verdict === "AC" || verdict === "WA" ? 3.5 : 2.4} />
-  </span>;
-}
 
 // Keep each timestamp on the time axis. Use the space below and above it
 // for collisions, reserving the center for the first acceptance.

@@ -6,6 +6,8 @@ export const trainingStaleTime = 5 * 60_000;
 export const queryKeys = {
   accountLocale: (userId: string | null | undefined) => ["account", "locale", userId ?? "anonymous"] as const,
   accountDataStatus: ["account", "dataStatus"] as const,
+  recap: ["recap"] as const,
+  recapActivity: ["recap", "activity"] as const,
   contestDetail: ["contestFinder", "detail"] as const,
   contestFinderOverview: ["contestFinder", "overview"] as const,
   privateProblems: ["privateProblems", "list"] as const,
@@ -48,6 +50,7 @@ const authenticatedQueryRoots = new Set([
   "learningProgress",
   "leaderboard",
   "privateProblems",
+  "recap",
   "profiles",
   "upsolving"
 ]);
@@ -62,7 +65,7 @@ const invalidate = (queryClient: QueryClient, queryKeysToInvalidate: readonly Qu
   for (const queryKey of queryKeysToInvalidate) {
     // A prefetch can otherwise commit pre-sync data after invalidation.
     if (
-      queryKey === queryKeys.firstSolves || queryKey === queryKeys.journal ||
+      queryKey === queryKeys.recap || queryKey === queryKeys.firstSolves || queryKey === queryKeys.journal ||
       queryKey === queryKeys.problemTeam || queryKey === queryKeys.problemSnapshot || queryKey === queryKeys.findProblemsOverview ||
       queryKey === queryKeys.upsolvingOverview
     ) {
@@ -75,6 +78,7 @@ const invalidate = (queryClient: QueryClient, queryKeysToInvalidate: readonly Qu
 export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
     queryKeys.accountDataStatus,
+    queryKeys.recap,
     queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
@@ -91,6 +95,7 @@ export const invalidateAfterJudgeSync = (queryClient: QueryClient): void => {
 
 export const invalidateAfterFriendSubmissionSync = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
+    queryKeys.recap,
     queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
@@ -103,6 +108,7 @@ export const invalidateAfterFriendSubmissionSync = (queryClient: QueryClient): v
 export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
     queryKeys.accountDataStatus,
+    queryKeys.recap,
     queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
@@ -118,6 +124,7 @@ export const invalidateAfterProfilesRosterChange = (queryClient: QueryClient): v
 
 export const invalidateAfterFriendRosterChange = (queryClient: QueryClient): void => {
   invalidate(queryClient, [
+    queryKeys.recap,
     queryKeys.contestDetail,
     queryKeys.contestFinderOverview,
     queryKeys.findProblemsOverview,
