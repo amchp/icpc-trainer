@@ -1,16 +1,11 @@
-import {
-  rebuildProblemProgress,
-  type JudgeSyncInput,
-  JudgeSyncStep
-} from "@icpc-trainer/api";
+import { rebuildProblemProgress, type JudgeSyncInput } from "@icpc-trainer/api";
 import { chunks, excludedColumn, SQLITE_BINDING_CHUNK_SIZE, type DatabaseService, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, SYNC_OPERATION_PHASES, USER_TYPES } from "@icpc-trainer/shared";
 import { and, count, countDistinct, eq, inArray, isNull, max, sql, sum } from "drizzle-orm";
 import { Effect } from "effect";
 
-import type { JudgeContest, JudgeSubmission } from "../judges.js";
+import type { JudgeSubmission } from "../judges.js";
 import { writeContestStates } from "./contestState.js";
-import { estimateSolvePercentage, estimateTrainingRating, trainingRatingSource } from "./problemRating.js";
 import {
   syncEffect,
   SyncOperationError,
@@ -49,14 +44,6 @@ export interface PendingSubmissionRetryResult extends UpsertSubmissionResult {
 }
 
 const now = (): Date => new Date();
-
-const requiredContestLink = (contest: JudgeContest): string => {
-  if (contest.link === undefined || contest.link.trim() === "") {
-    throw new Error(`Simulated contest ${contest.judgeId} is missing a link.`);
-  }
-
-  return contest.link;
-};
 
 export const getSyncUsers = (
   database: DatabaseService,
@@ -300,143 +287,6 @@ export const refreshUserContestStatesFromSubmissions = (
   await writeContestStates(database, stateRows, "mapped");
 });
 
-export const upsertContest = (
-  database: DatabaseService,
-  judge: JUDGES,
-  contest: JudgeContest,
-  context: SyncOperationContext
-): Effect.Effect<number, SyncOperationError> => syncEffect(context, async () => {
-  const timestamp = now();
-  const link = requiredContestLink(contest);
-
-  await database.db
-    .insert(contests)
-    .values({
-      judgeId: contest.judgeId,
-      judge,
-      name: contest.name,
-      link,
-      durationSeconds: contest.durationSeconds,
-      participants: contest.participants,
-      stars: contest.stars,
-      createdAt: timestamp,
-      updatedAt: timestamp
-    })
-    .onConflictDoUpdate({
-      target: [contests.judgeId, contests.judge],
-      set: {
-        name: contest.name,
-        link,
-        durationSeconds: contest.durationSeconds,
-        participants: contest.participants,
-        stars: contest.stars,
-        updatedAt: timestamp
-      }
-    })
-    .run();
-
-  const row = await database.db
-    .select({ id: contests.id })
-    .from(contests)
-    .where(and(eq(contests.judge, judge), eq(contests.judgeId, contest.judgeId)))
-    .get();
-
-  if (row === undefined) {
-    throw new Error(`Simulated contest ${contest.judgeId} was not found after upsert.`);
-  }
-
-  return row.id;
-});
-
-export const upsertContestProblems = (
-  database: DatabaseService,
-  judge: JUDGES,
-  contest: JudgeContest,
-  contestId: number,
-  context: SyncOperationContext
-): Effect.Effect<number, SyncOperationError> => syncEffect(context, async () => {
-  const timestamp = now();
-  const source = trainingRatingSource(judge, contest.link);
-  // A catalog sync refreshes solve counts. Only a new standings publication
-  // should replace a published estimate for the same Cup stage and task.
-  const field = source === "qoj" ? await database.db.select({ tasks: schema.contestFields.tasks })
-    .from(schema.contestFields).where(and(
-      eq(schema.contestFields.key, `qoj:${contest.judgeId}`),
-      eq(schema.contestFields.source, "cup")
-    )).get() : undefined;
-  const published = new Map(field?.tasks.map(task => [task.id, task.publishedRating]));
-  const maxSolvesInContest = Math.max(0, ...contest.problems.map((problem) => problem.solves));
-  const problemRows = contest.problems.map((problem) => {
-    const rating = problem.rating ?? published.get(problem.judgeId) ?? estimateTrainingRating({
-      stars: contest.stars,
-      participants: contest.participants,
-      solves: problem.solves,
-      maxSolvesInContest
-    }, source);
-    const solvePercentage = estimateSolvePercentage({
-      participants: contest.participants,
-      solves: problem.solves,
-      maxSolvesInContest
-    });
-
-    return {
-      judgeId: problem.judgeId,
-      judge,
-      name: problem.name,
-      link: problem.link,
-      contestId,
-      solves: problem.solves,
-      solvePercentage,
-      rating,
-      createdAt: timestamp,
-      updatedAt: timestamp
-    };
-  });
-
-  for (const problemRowChunk of chunks(problemRows, SQLITE_BINDING_CHUNK_SIZE)) {
-    if (problemRowChunk.length === 0) {
-      continue;
-    }
-
-    await database.db
-      .insert(problems)
-      .values(problemRowChunk)
-      .onConflictDoUpdate({
-        target: [problems.judgeId, problems.judge],
-        set: {
-          name: excludedColumn("name"),
-          link: excludedColumn("link"),
-          contestId: excludedColumn("contest_id"),
-          solves: excludedColumn("solves"),
-          solvePercentage: excludedColumn("solve_percentage"),
-          rating: source ? excludedColumn("rating") : problems.rating,
-          updatedAt: excludedColumn("updated_at")
-        }
-      })
-      .run();
-  }
-
-  return contest.problems.length;
-});
-
-export const upsertFetchedContest = (
-  database: DatabaseService,
-  provider: JudgeSyncInput["provider"],
-  judge: JUDGES,
-  contest: JudgeContest
-): Effect.Effect<number, SyncOperationError> =>
-  Effect.gen(function* () {
-    const contestContext = {
-      provider,
-      phase: SYNC_OPERATION_PHASES.Contests as const,
-      step: JudgeSyncStep.Contests,
-      action: `contest ${contest.judgeId}`,
-      contestJudgeId: contest.judgeId
-    };
-    const contestId = yield* upsertContest(database, judge, contest, contestContext);
-    return yield* upsertContestProblems(database, judge, contest, contestId, contestContext);
-  });
-
 export const submissionContext = (
   provider: JudgeSyncInput["provider"],
   user: SyncUser,
@@ -622,27 +472,16 @@ export const retryPendingSubmissions = (
   database: DatabaseService,
   provider: JudgeSyncInput["provider"],
   judge: JUDGES,
-  pendingSubmissions: ReadonlyArray<PendingSubmission>,
+  groups: readonly { user: SyncUser; submissions: readonly JudgeSubmission[] }[],
   deferredProgress: Set<number>
 ): Effect.Effect<PendingSubmissionRetryResult, SyncOperationError> =>
   Effect.gen(function* () {
-    const pendingByUser = new Map<number, { readonly user: SyncUser; readonly submissions: JudgeSubmission[] }>();
-
-    for (const pending of pendingSubmissions) {
-      const entry = pendingByUser.get(pending.user.id) ?? {
-        user: pending.user,
-        submissions: []
-      };
-      entry.submissions.push(pending.submission);
-      pendingByUser.set(pending.user.id, entry);
-    }
-
     let inserted = 0;
     let updated = 0;
     let skipped = 0;
     const missingSubmissions: PendingSubmission[] = [];
 
-    for (const { user, submissions: userSubmissions } of pendingByUser.values()) {
+    for (const { user, submissions: userSubmissions } of groups) {
       const result = yield* syncUserSubmissionRows(database, provider, judge, user, {
         userSubmissions,
         queueMissingSubmissions: false,

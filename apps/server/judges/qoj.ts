@@ -30,10 +30,9 @@ import {
   type JudgeUser,
   type Problem
 } from "./judges.js";
-import {
-  upsertContestFinderCatalog
-} from "./contestFinder/index.js";
-import { createQojJudgeSync, syncQojContest } from "./sync/sync_qoj.js";
+import { contestLink } from "./contestLinks.js";
+import { importContestCatalog, syncContest } from "./sync/catalogImport.js";
+import { createQojJudgeSync } from "./sync/sync_qoj.js";
 import { syncUserSubmissions } from "./sync/persistence.js";
 
 const QOJ_BASE_URL = "https://qoj.ac";
@@ -359,7 +358,7 @@ const toProblem = (
     ? problem.name
     : `${problem.letter}. ${problem.name}`,
   solves: resultStats?.solvesByLetter.get(problem.letter) ?? problem.solves,
-  link: `${QOJ_BASE_URL}/contest/${encodeURIComponent(contestId)}/problem/${encodeURIComponent(
+  link: `${contestLink(JUDGES.Qoj, contestId)}/problem/${encodeURIComponent(
     problem.id
   )}`
 });
@@ -561,14 +560,6 @@ const decodeHtmlEntities = (value: string): string => {
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const qojContestLink = (contestJudgeId: string): string =>
-  `${QOJ_BASE_URL}/contest/${encodeURIComponent(contestJudgeId)}`;
-
-const withQojContestLink = (contest: JudgePreviewContest): JudgePreviewContest => ({
-  ...contest,
-  link: qojContestLink(contest.judgeId)
-});
-
 const validateQojAuthentication = (
   input: JudgeAuthenticationInput,
   baseUrl = QOJ_BASE_URL
@@ -745,21 +736,10 @@ export const syncQojContestFinderCatalog = (
   database: DatabaseService,
   client: QojPlaygroundClient
 ): ReturnType<Judge["syncContestFinderCatalog"]> => Effect.gen(function* () {
-  const catalog = (yield* client.getContestCatalog(database)).map(withQojContestLink);
-  const contestsUpserted = yield* upsertContestFinderCatalog(
-    database,
-    "qoj",
-    JUDGES.Qoj,
-    catalog
-  ).pipe(
+  const catalog = yield* client.getContestCatalog(database);
+  return yield* importContestCatalog(database, JUDGES.Qoj, catalog).pipe(
     Effect.mapError((error) => new JudgeAPIError({ judgeId: "qoj", cause: error }))
   );
-
-  return {
-    contestsUpserted,
-    regularContestsImported: 0,
-    regularProblemsImported: 0
-  };
 });
 
 export const makeQojJudge = (
@@ -828,7 +808,7 @@ export const makeQojJudge = (
     syncContestFinderCatalog: () => syncQojContestFinderCatalog(database, client),
 
     refetchContest: (input) =>
-      syncQojContest(database, input.provider, client, input.contestJudgeId).pipe(
+      syncContest(database, JUDGES.Qoj, input.contestJudgeId, client.getContest).pipe(
         Effect.asVoid
       ),
 

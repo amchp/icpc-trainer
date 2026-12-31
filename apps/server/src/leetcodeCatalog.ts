@@ -1,11 +1,9 @@
-import { schema, type DatabaseService } from "@icpc-trainer/db";
-import { eq, lt } from "drizzle-orm";
+import type { DatabaseService } from "@icpc-trainer/db";
+import { loadLeetcodeSnapshot, publishLeetcodeSnapshot, type LeetcodeEntry as Entry } from "../judges/sync/catalogStore.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { ServerConfig } from "./config.js";
 
-const { leetcodeCatalog } = schema;
-type Entry = (typeof leetcodeCatalog.$inferSelect)["entries"][number];
 type Credentials = NonNullable<ServerConfig["clist"]>;
 const pageSize = 100;
 const week = 7 * 24 * 60 * 60 * 1000;
@@ -130,18 +128,16 @@ export async function fetchClistSolves(credentials: Credentials, offset?: number
   }
 }
 
-async function refresh({ db }: DatabaseService, credentials: Credentials) {
+async function refresh(database: DatabaseService, credentials: Credentials) {
   const started = Date.now();
-  const previous = await db.select().from(leetcodeCatalog).where(eq(leetcodeCatalog.id, 1)).get();
+  const previous = await loadLeetcodeSnapshot(database);
   // Upgrade rating-only snapshots once, including problems outside the daily overlap.
   const reconcile = !previous || started - previous.reconciledAt >= week ||
     previous.entries.some(entry => entry.contestStats === undefined);
   const { entries, full, scanned } = await readProblems(credentials, false, reconcile ? undefined : previous.entries);
   // Publish after verification, never while paging. An older run cannot replace a newer snapshot.
   const snapshot = { entries, checkedAt: started, reconciledAt: full ? started : previous!.reconciledAt };
-  await db.insert(leetcodeCatalog).values({ id: 1, ...snapshot }).onConflictDoUpdate({
-    target: leetcodeCatalog.id, set: snapshot, setWhere: lt(leetcodeCatalog.checkedAt, started)
-  }).run();
+  await publishLeetcodeSnapshot(database, snapshot);
   return { count: entries.length, scanned, full };
 }
 

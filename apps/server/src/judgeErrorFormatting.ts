@@ -47,6 +47,7 @@ export const formatJudgeError = (error: JudgeError): string => {
     case "JudgeAPIError":
       return `Judge API rejected the request for ${error.judgeId}.${suffix}`;
     case "JudgeUnavailableError":
+      if (detail && /\bAPI is unavailable\b/i.test(detail)) return detail;
       return `Judge is unavailable for ${error.judgeId}.${suffix}`;
   }
 };

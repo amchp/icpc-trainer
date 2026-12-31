@@ -402,7 +402,6 @@ describe("Codeforces judge operations", () => {
               name: "Matching Names"
             },
             {
-              contestId: 566,
               index: "B",
               name: "Replicating Processes"
             }
@@ -455,13 +454,13 @@ describe("Codeforces judge operations", () => {
           judgeId: "566A",
           name: "A. Matching Names",
           solves: 3,
-          link: "https://codeforces.com/gym/566/problem/A"
+          link: "https://codeforces.com/contest/566/problem/A"
         },
         {
           judgeId: "566B",
           name: "B. Replicating Processes",
           solves: 2,
-          link: "https://codeforces.com/gym/566/problem/B"
+          link: "https://codeforces.com/contest/566/problem/B"
         }
       ]
     });

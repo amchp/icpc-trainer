@@ -8,7 +8,6 @@ import {
 } from "@icpc-trainer/api";
 import { type DatabaseService, DatabaseServiceTag } from "@icpc-trainer/db";
 import {
-  JUDGE_RESOURCES,
   LOCALIZED_MESSAGE_CODES,
   SYNC_ERROR_PHASES,
   SYNC_OPERATION_PHASES,
@@ -16,7 +15,7 @@ import {
 } from "@icpc-trainer/shared";
 import { Data, Effect } from "effect";
 
-import type { JudgeError } from "../judges.js";
+import { formatJudgeError, isJudgeError } from "../../src/judgeErrorFormatting.js";
 
 export type MutableJudgeSyncSummary = {
   -readonly [Key in keyof JudgeSyncSummary]: JudgeSyncSummary[Key];
@@ -51,61 +50,9 @@ export const emptySummary = (): MutableJudgeSyncSummary => ({
   errors: 0
 });
 
-const causeMessage = (cause: unknown): string | undefined => {
-  if (cause === undefined || cause === null) {
-    return undefined;
-  }
-
-  if (typeof cause === "string") {
-    return cause;
-  }
-
-  if (cause instanceof Error) {
-    return cause.message;
-  }
-
-  if (typeof cause === "object" && "comment" in cause && typeof cause.comment === "string") {
-    return cause.comment;
-  }
-
-  return String(cause);
-};
-
-const isJudgeError = (error: unknown): error is JudgeError => {
-  if (typeof error !== "object" || error === null || !("_tag" in error)) {
-    return false;
-  }
-
-  return [
-    "JudgeCredentialError",
-    "JudgeNotFoundError",
-    "JudgeAPIError",
-    "JudgeUnavailableError"
-  ].includes(String(error._tag));
-};
-
-const formatSyncJudgeError = (error: JudgeError): string => {
-  const detail = "cause" in error ? causeMessage(error.cause) : undefined;
-  const suffix = detail === undefined || detail === "" ? "" : ` ${detail}`;
-
-  switch (error._tag) {
-    case "JudgeCredentialError":
-      return `Credential error for ${error.judgeId}.${suffix}`;
-    case "JudgeNotFoundError":
-      return `${error.resource === JUDGE_RESOURCES.Contest ? "Contest" : "User"} not found on judge: ${error.judgeId}.`;
-    case "JudgeAPIError":
-      return `Judge API rejected the request for ${error.judgeId}.${suffix}`;
-    case "JudgeUnavailableError":
-      if (detail !== undefined && /\bAPI is unavailable\b/i.test(detail)) {
-        return detail;
-      }
-      return `Judge is unavailable for ${error.judgeId}.${suffix}`;
-  }
-};
-
 const rawErrorMessage = (error: unknown): string => {
   if (isJudgeError(error)) {
-    return formatSyncJudgeError(error);
+    return formatJudgeError(error);
   }
 
   if (error instanceof Error) {
@@ -121,7 +68,6 @@ const rawErrorMessage = (error: unknown): string => {
 
 const syncErrorMessage = (
   provider: JudgeSyncInput["provider"],
-  _action: string,
   error: unknown
 ) => ({
   code: LOCALIZED_MESSAGE_CODES.SyncOperationFailed,
@@ -138,9 +84,6 @@ const eventPhase = (phase: SyncOperationPhase): JudgeSyncErrorPhase =>
         ? JudgeSyncStep.RegularCatalog
         : SYNC_ERROR_PHASES.Database;
 
-const eventStep = (step: SyncOperationContext["step"]): JudgeSyncStep | undefined =>
-  step;
-
 export const syncOperationErrorEvent = (
   error: SyncOperationError,
   stepsTotal: number,
@@ -149,8 +92,8 @@ export const syncOperationErrorEvent = (
   type: JudgeSyncEventType.Error,
   provider: error.provider,
   phase: eventPhase(error.phase),
-  step: eventStep(error.step),
-  message: syncErrorMessage(error.provider, error.action, error.cause),
+  step: error.step,
+  message: syncErrorMessage(error.provider, error.cause),
   userHandle: error.userHandle,
   contestJudgeId: error.contestJudgeId,
   judgeId: error.judgeId,

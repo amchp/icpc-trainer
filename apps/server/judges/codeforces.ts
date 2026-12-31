@@ -28,19 +28,14 @@ import {
   JudgeAPIError,
   JudgeCredentialError
 } from "./judges.js";
-import {
-  upsertContestFinderCatalog
-} from "./contestFinder/index.js";
-import { createCodeforcesJudgeSync, syncCodeforcesContest, type CodeforcesSyncOperations } from "./sync/sync_codeforces.js";
-import { upsertCodeforcesRegularCatalog } from "./sync/codeforcesRegularCatalog.js";
+import { contestLink, FIRST_GYM_ID, isGymContestId } from "./contestLinks.js";
+import { importContestCatalog, syncContest } from "./sync/catalogImport.js";
+import { createCodeforcesJudgeSync, type CodeforcesSyncOperations } from "./sync/sync_codeforces.js";
+import { codeforcesCatalog } from "./sync/codeforcesRegularCatalog.js";
 import { syncCodeforcesFriendSubmissions } from "./sync/codeforcesFriendSubmissions.js";
 import { estimateContestStarsFromName } from "./sync/problemRating.js";
 
 const CODEFORCES_API_URL = "https://codeforces.com/api";
-const CODEFORCES_GYM_URL = "https://codeforces.com/gym";
-const CODEFORCES_CONTEST_URL = "https://codeforces.com/contest";
-const CODEFORCES_GYM_CONTEST_ID_MIN = 100000;
-const CODEFORCES_GYM_CONTEST_ID_MAX = 200000;
 const CODEFORCES_PAGE_SIZE = 100_000;
 const CODEFORCES_SUBMISSION_PAGE_SIZE = 1000;
 const CODEFORCES_REQUEST_TIMEOUT_MS = 30_000;
@@ -371,41 +366,15 @@ const toPreviewContest = (contest: CodeforcesContest): JudgePreviewContest => ({
     ? contest.durationSeconds : undefined
 });
 
-const mergePreviewContests = (
-  ...catalogs: ReadonlyArray<ReadonlyArray<JudgePreviewContest>>
-): readonly JudgePreviewContest[] => [
-  ...new Map(
-    catalogs.flatMap((catalog) => catalog).map((contest) => [contest.judgeId, contest])
-  ).values()
-];
-
-const toProblem = (
-  problem: CodeforcesProblem,
-  problemIndex: number,
-  rows: ReadonlyArray<CodeforcesRanklistRow>
-): Problem => ({
-  judgeId: `${problem.contestId ?? ""}${problem.index}`,
-  name: `${problem.index}. ${problem.name}`,
-  rating: problem.rating,
-  solves: rows.reduce((total, row) => {
-    const result = row.problemResults[problemIndex];
-    return total + (result?.points !== undefined && result.points > 0 ? 1 : 0);
-  }, 0),
-  link: `${CODEFORCES_GYM_URL}/${problem.contestId ?? ""}/problem/${problem.index}`
-});
-
-const toRegularCatalogProblem = (
-  problem: CodeforcesProblem & { readonly contestId: number },
-  solves: number
-): JudgeRegularCatalogProblem => ({
-  judgeId: `${problem.contestId}${problem.index}`,
-  judgeContestId: String(problem.contestId),
-  name: `${problem.index}. ${problem.name}`,
-  solves,
-  rating: problem.rating,
-  tags: problem.tags ?? [],
-  link: `${CODEFORCES_CONTEST_URL}/${problem.contestId}/problem/${problem.index}`
-});
+function toProblem(problem: CodeforcesProblem, contestId: number, solves: number): Problem {
+  return {
+    judgeId: `${contestId}${problem.index}`,
+    name: `${problem.index}. ${problem.name}`,
+    rating: problem.rating,
+    solves,
+    link: `${contestLink(JUDGES.Codeforces, String(contestId))}/problem/${problem.index}`
+  };
+}
 
 const isContestDifficulty = (value: number | undefined): value is number =>
   value !== undefined && Number.isInteger(value) && value >= 1 && value <= 5;
@@ -421,7 +390,10 @@ const toContest = (standings: CodeforcesStandings): JudgeContest => {
   return {
     ...toPreviewContest(standings.contest),
     participants: rows.length,
-    problems: standings.problems.map((problem, index) => toProblem(problem, index, rows)),
+    problems: standings.problems.map((problem, index) => {
+      const solves = rows.reduce((total, row) => total + Number((row.problemResults[index]?.points ?? 0) > 0), 0);
+      return toProblem(problem, problem.contestId ?? standings.contest.id, solves);
+    }),
     stars: contestStars(standings.contest)
   };
 };
@@ -446,7 +418,7 @@ const toSubmissionStatus = (verdict: string | undefined): SUBMISSION_STATUSES =>
 // Regular standings omit virtual entries. Keep the judge's clock, never infer it from practice dates.
 function virtualRun({ author, contestId, creationTimeSeconds }: CodeforcesSubmission) {
   const start = author?.startTimeSeconds;
-  if (contestId >= CODEFORCES_GYM_CONTEST_ID_MIN || author?.participantType !== "VIRTUAL" || author.ghost ||
+  if (contestId >= FIRST_GYM_ID || author?.participantType !== "VIRTUAL" || author.ghost ||
       !start || !Number.isSafeInteger(start) || start <= 0 || start > creationTimeSeconds) return {};
   return { virtualStartSeconds: start, virtualTeamId: author.teamId };
 }
@@ -461,26 +433,6 @@ const toSubmission = (submission: CodeforcesSubmission): JudgeSubmission => ({
   verdict: toSubmissionStatus(submission.verdict),
   submittedAt: new Date(submission.creationTimeSeconds * 1000),
   ...(submission.verdict === undefined || submission.verdict === "TESTING" ? { isPending: true } : {})
-});
-
-const isGymSubmission = (submission: CodeforcesSubmission): boolean =>
-  submission.contestId >= CODEFORCES_GYM_CONTEST_ID_MIN &&
-  submission.contestId <= CODEFORCES_GYM_CONTEST_ID_MAX;
-
-const isGymContestId = (contestId: number): boolean =>
-  contestId >= CODEFORCES_GYM_CONTEST_ID_MIN &&
-  contestId <= CODEFORCES_GYM_CONTEST_ID_MAX;
-
-const codeforcesContestLink = (contestJudgeId: string): string => {
-  const contestId = Number(contestJudgeId);
-  return Number.isInteger(contestId) && isGymContestId(contestId)
-    ? `${CODEFORCES_GYM_URL}/${encodeURIComponent(contestJudgeId)}`
-    : `${CODEFORCES_CONTEST_URL}/${encodeURIComponent(contestJudgeId)}`;
-};
-
-const withCodeforcesContestLink = (contest: JudgePreviewContest): JudgePreviewContest => ({
-  ...contest,
-  link: contest.link ?? codeforcesContestLink(contest.judgeId)
 });
 
 const getAllContests = (): Effect.Effect<ReadonlyArray<CodeforcesContest>, CodeforcesApiError> =>
@@ -658,51 +610,38 @@ export const getCodeforcesRegularContests = () => {
   return getRegularContests().pipe(
     Effect.map((contests) =>
       contests
-        .filter((contest) => !isGymSubmission({
-          id: 0,
-          contestId: contest.id,
-          creationTimeSeconds: 0,
-          problem: {
-            contestId: contest.id,
-            index: "",
-            name: contest.name
-          }
-        }) && isNormalRegularCodeforcesContestName(contest.name))
+        .filter((contest) => !isGymContestId(contest.id) && isNormalRegularCodeforcesContestName(contest.name))
         .map(toPreviewContest)
     ),
     Effect.mapError((error) => toJudgeError("codeforces", "contest", error))
   );
 };
 
+function regularProblems(problemset: CodeforcesProblemset) {
+  const solvesByProblemId = new Map(
+    problemset.problemStatistics.map((statistic) => [
+      `${statistic.contestId}${statistic.index}`,
+      statistic.solvedCount
+    ])
+  );
+  return problemset.problems
+    .filter((problem): problem is CodeforcesProblem & { readonly contestId: number } =>
+      problem.contestId !== undefined && !isGymContestId(problem.contestId)
+    )
+    .map((problem): JudgeRegularCatalogProblem => ({
+      ...toProblem(problem, problem.contestId, solvesByProblemId.get(`${problem.contestId}${problem.index}`) ?? 0),
+      judgeContestId: String(problem.contestId),
+      tags: problem.tags ?? []
+    }));
+}
+
 export const getCodeforcesRegularProblems = () =>
   getProblemset().pipe(
-    Effect.map((problemset) => {
-      const solvesByProblemId = new Map(
-        problemset.problemStatistics.map((statistic) => [
-          `${statistic.contestId}${statistic.index}`,
-          statistic.solvedCount
-        ])
-      );
-      const regularProblems = problemset.problems
-        .filter((problem): problem is CodeforcesProblem & { readonly contestId: number } =>
-          problem.contestId !== undefined &&
-          !isGymSubmission({
-            id: 0,
-            contestId: problem.contestId,
-            creationTimeSeconds: 0,
-            problem
-          })
-        )
-        .map((problem) =>
-          toRegularCatalogProblem(
-            problem,
-            solvesByProblemId.get(`${problem.contestId}${problem.index}`) ?? 0
-          )
-        );
-
-      return regularProblems;
+    Effect.tryMap({
+      try: regularProblems,
+      catch: () => ({ comment: "Codeforces returned a malformed problem set.", unavailable: true })
     }),
-    Effect.mapError((error) => toJudgeError("codeforces", "contest", error))
+    Effect.mapError(error => toJudgeError("codeforces", "contest", error))
   );
 
 const codeforcesSyncOperations: CodeforcesSyncOperations = {
@@ -715,29 +654,12 @@ export const syncCodeforcesContestFinderCatalog = (
 ): ReturnType<Judge["syncContestFinderCatalog"]> => Effect.gen(function* () {
   const gymCatalog = yield* getCodeforcesContests();
   const regularCatalog = yield* getCodeforcesRegularContests();
-  const catalog = mergePreviewContests(gymCatalog, regularCatalog).map(withCodeforcesContestLink);
-  const contestsUpserted = yield* upsertContestFinderCatalog(
-    database,
-    "codeforces",
-    JUDGES.Codeforces,
-    catalog
-  ).pipe(
-    Effect.mapError((error) => new JudgeAPIError({ judgeId: "codeforces", cause: error }))
-  );
-  const regularProblemCatalog = yield* getCodeforcesRegularProblems();
-  const regularImport = yield* upsertCodeforcesRegularCatalog(
-    database,
-    "codeforces",
-    new Set(regularCatalog.map((contest) => contest.judgeId)),
-    regularCatalog.map(withCodeforcesContestLink),
-    regularProblemCatalog
-  );
-
-  return {
-    contestsUpserted,
-    regularContestsImported: regularImport.contestsImported,
-    regularProblemsImported: regularImport.problemsImported
-  };
+  const problems = yield* Effect.either(getCodeforcesRegularProblems());
+  // Even if the problem endpoint fails, publish the successfully fetched previews.
+  const entries = codeforcesCatalog(gymCatalog, regularCatalog, problems._tag === "Right" ? problems.right : []);
+  const result = yield* importContestCatalog(database, JUDGES.Codeforces, entries);
+  if (problems._tag === "Left") return yield* Effect.fail(problems.left);
+  return result;
 });
 
 export const makeCodeforcesCredentialValidator = (): JudgeCredentialValidator => ({
@@ -805,7 +727,7 @@ export const makeCodeforcesJudge = (database: DatabaseService): Judge => {
     syncContestFinderCatalog: () => syncCodeforcesContestFinderCatalog(database),
 
     refetchContest: (input) =>
-      syncCodeforcesContest(database, input.provider, input.contestJudgeId, codeforcesSyncOperations).pipe(
+      syncContest(database, JUDGES.Codeforces, input.contestJudgeId, getCodeforcesContest).pipe(
         Effect.asVoid
       ),
 

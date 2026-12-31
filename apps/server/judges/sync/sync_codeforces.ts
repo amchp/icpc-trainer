@@ -4,7 +4,6 @@ import {
   recordPracticeImports,
   type AppScopedJudgeSyncInput,
   type JudgeSyncEvent,
-  type JudgeSyncInput,
   JudgeSyncStep
 } from "@icpc-trainer/api";
 import { type DatabaseService, type DatabaseServiceTag } from "@icpc-trainer/db";
@@ -16,24 +15,20 @@ import type {
   GetSubmissionsOptions,
   JudgeSubmission
 } from "../judges.js";
-import {
-  upsertExistingContestParticipations,
-  type ExistingContestParticipationInput
-} from "../contestParticipation.js";
+import { isGymContestId } from "../contestLinks.js";
+import { syncContest } from "./catalogImport.js";
+import { upsertExistingContestParticipations } from "../contestParticipation.js";
 import {
   emptySummary,
   finalEvent,
-  runJudgeOperation,
   syncOperationErrorEvent,
-  syncEffect,
-  type SyncOperationError
+  syncEffect
 } from "./events.js";
 import {
   getSyncUsers,
   missingProblemAfterContestSyncError,
   retryPendingSubmissions,
   syncUserSubmissions,
-  upsertFetchedContest,
   type PendingSubmission
 } from "./persistence.js";
 import {
@@ -47,78 +42,12 @@ import {
   type EmitSyncEvent
 } from "./progress.js";
 
-const CODEFORCES_GYM_CONTEST_ID_MIN = 100000;
-const CODEFORCES_GYM_CONTEST_ID_MAX = 200000;
-const CODEFORCES_GYM_CONTEST_URL = "https://codeforces.com/gym";
-const CODEFORCES_REGULAR_CONTEST_URL = "https://codeforces.com/contest";
-
 export interface CodeforcesSyncOperations {
   readonly getContest: (contestId: string) => Effect.Effect<JudgeContest, unknown, DatabaseServiceTag | AppUserIdTag>;
   readonly getSubmissions: (
     options?: GetSubmissionsOptions
   ) => Effect.Effect<ReadonlyArray<JudgeSubmission>, unknown, DatabaseServiceTag | AppUserIdTag>;
 }
-
-const isGymContestJudgeId = (contestJudgeId: string): boolean => {
-  const contestId = Number(contestJudgeId);
-  return Number.isInteger(contestId) &&
-    contestId >= CODEFORCES_GYM_CONTEST_ID_MIN &&
-    contestId <= CODEFORCES_GYM_CONTEST_ID_MAX;
-};
-
-const pendingContestParticipations = (
-  contestJudgeId: string,
-  pendingSubmissions: readonly PendingSubmission[]
-): ExistingContestParticipationInput[] => {
-  const submissionsByUser = new Map<number, {
-    readonly user: PendingSubmission["user"];
-    readonly submissions: JudgeSubmission[];
-  }>();
-
-  for (const pending of pendingSubmissions) {
-    const entry = submissionsByUser.get(pending.user.id) ?? {
-      user: pending.user,
-      submissions: []
-    };
-    entry.submissions.push(pending.submission);
-    submissionsByUser.set(pending.user.id, entry);
-  }
-
-  return [...submissionsByUser.values()].map(({ user, submissions }) => ({
-    user,
-    contestJudgeId,
-    submissions
-  }));
-};
-
-
-const codeforcesContestLink = (contestJudgeId: string): string =>
-  isGymContestJudgeId(contestJudgeId)
-    ? `${CODEFORCES_GYM_CONTEST_URL}/${encodeURIComponent(contestJudgeId)}`
-    : `${CODEFORCES_REGULAR_CONTEST_URL}/${encodeURIComponent(contestJudgeId)}`;
-
-const withCodeforcesContestLink = (contest: JudgeContest): JudgeContest => ({
-  ...contest,
-  link: contest.link ?? codeforcesContestLink(contest.judgeId)
-});
-
-export const syncCodeforcesContest = (
-  database: DatabaseService,
-  provider: JudgeSyncInput["provider"],
-  contestJudgeId: string,
-  operations: CodeforcesSyncOperations
-): Effect.Effect<number, SyncOperationError, AppUserIdTag> =>
-  Effect.gen(function* () {
-    const contest = yield* runJudgeOperation(database, {
-      provider,
-      phase: SYNC_OPERATION_PHASES.Contests,
-      step: JudgeSyncStep.Contests,
-      action: `contest ${contestJudgeId}`,
-      contestJudgeId
-    }, operations.getContest(contestJudgeId));
-
-    return yield* upsertFetchedContest(database, provider, JUDGES.Codeforces, withCodeforcesContestLink(contest));
-  });
 
 const runCodeforcesSyncProgram = (
   database: DatabaseService,
@@ -143,7 +72,6 @@ const runCodeforcesSyncProgram = (
     // A profile may import several missing contests. Build its progress once after all retries.
     const deferredProgress = new Set<number>();
     const pendingSubmissionsByContest = new Map<string, PendingSubmission[]>();
-    const missingProblemIdsByContest = new Map<string, Set<string>>();
     yield* emit(startedEvent(provider));
 
     const submissionProgress = createSyncStepProgress(
@@ -211,26 +139,19 @@ const runCodeforcesSyncProgram = (
         summary.submissionsSkipped += userSyncResult.right.skipped + userSubmissionsResult.right.skipped;
 
         for (const pending of userSyncResult.right.pendingSubmissions) {
-          if (pending.submission.judgeContestId === undefined) {
-            continue;
-          }
-
-          const pendingSubmissions = pendingSubmissionsByContest.get(pending.submission.judgeContestId) ?? [];
-          pendingSubmissions.push(pending);
-          pendingSubmissionsByContest.set(pending.submission.judgeContestId, pendingSubmissions);
-
-          const missingProblemIds = missingProblemIdsByContest.get(pending.submission.judgeContestId) ?? new Set<string>();
-          missingProblemIds.add(pending.submission.judgeProblemId);
-          missingProblemIdsByContest.set(pending.submission.judgeContestId, missingProblemIds);
+          const id = pending.submission.judgeContestId;
+          if (id === undefined || !isGymContestId(Number(id))) continue;
+          const group = pendingSubmissionsByContest.get(id) ?? [];
+          group.push(pending);
+          pendingSubmissionsByContest.set(id, group);
         }
       }
 
       yield* submissionProgress.completeCurrent(user.username);
     }
 
-    const contestIds = [...missingProblemIdsByContest.entries()]
-      .filter(([contestJudgeId]) => isGymContestJudgeId(contestJudgeId))
-      .filter(([, problemIds]) => problemIds.size >= 2)
+    const contestIds = [...pendingSubmissionsByContest]
+      .filter(([, entries]) => new Set(entries.map(entry => entry.submission.judgeProblemId)).size >= 2)
       .map(([contestJudgeId]) => contestJudgeId)
       .sort((left, right) => Number(left) - Number(right));
     const contestProgress = createSyncStepProgress(
@@ -245,7 +166,7 @@ const runCodeforcesSyncProgram = (
       yield* contestProgress.running(index, contestJudgeId);
 
       const contestSyncResult = yield* Effect.either(
-        syncCodeforcesContest(database, provider, contestJudgeId, operations)
+        syncContest(database, judgeId, contestJudgeId, operations.getContest)
       );
 
       if (contestSyncResult._tag === "Left") {
@@ -259,13 +180,19 @@ const runCodeforcesSyncProgram = (
         continue;
       }
 
-      const pendingSubmissions = pendingSubmissionsByContest.get(contestJudgeId) ?? [];
+      const pending = pendingSubmissionsByContest.get(contestJudgeId) ?? [];
       pendingSubmissionsByContest.delete(contestJudgeId);
+      const groups = Map.groupBy(pending, entry => entry.user.id);
+      const participations = [...groups.values()].map(entries => ({
+        user: entries[0]!.user,
+        contestJudgeId,
+        submissions: entries.map(entry => entry.submission)
+      }));
       const participationResult = yield* Effect.either(upsertExistingContestParticipations(
         database,
         provider,
         judgeId,
-        pendingContestParticipations(contestJudgeId, pendingSubmissions)
+        participations
       ));
       if (participationResult._tag === "Left") {
         summary.errors += 1;
@@ -277,7 +204,7 @@ const runCodeforcesSyncProgram = (
       }
 
       const retryResult = yield* Effect.either(
-        retryPendingSubmissions(database, provider, judgeId, pendingSubmissions, deferredProgress)
+        retryPendingSubmissions(database, provider, judgeId, participations, deferredProgress)
       );
       if (retryResult._tag === "Left") {
         summary.errors += 1;

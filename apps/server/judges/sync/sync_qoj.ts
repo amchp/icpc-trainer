@@ -1,3 +1,4 @@
+import { syncContest } from "./catalogImport.js";
 import { saveSubmissionHistory } from "./submissionHistory.js";
 import {
   AppUserIdTag,
@@ -11,7 +12,7 @@ import { JUDGES, SYNC_OPERATION_PHASES, USER_TYPES } from "@icpc-trainer/shared"
 import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
-import { JudgeCredentialError, type JudgeContest, type JudgePreviewContest, type JudgeSubmission } from "../judges.js";
+import { JudgeCredentialError, type JudgePreviewContest, type JudgeSubmission } from "../judges.js";
 import type { QojPlaygroundClient } from "../qoj.js";
 import {
   upsertExistingContestParticipations,
@@ -28,7 +29,6 @@ import {
 import {
   getSyncUsers,
   syncUserSubmissions,
-  upsertFetchedContest,
   type SyncUser
 } from "./persistence.js";
 import { createJudgeSyncRunner } from "./runtime.js";
@@ -39,7 +39,6 @@ import {
 } from "./progress.js";
 
 const { contests, userContestStates } = schema;
-const QOJ_CONTEST_URL = "https://qoj.ac/contest";
 
 interface QojUserSyncData {
   readonly user: SyncUser;
@@ -121,32 +120,6 @@ const simulatedQojContestKeys = async (
 
   return new Set(rows.map((row) => `${row.judgeId}:${row.userId}`));
 };
-
-const qojContestLink = (contestJudgeId: string): string =>
-  `${QOJ_CONTEST_URL}/${encodeURIComponent(contestJudgeId)}`;
-
-const withQojContestLink = (contest: JudgeContest): JudgeContest => ({
-  ...contest,
-  link: contest.link ?? qojContestLink(contest.judgeId)
-});
-
-export const syncQojContest = (
-  database: DatabaseService,
-  provider: JudgeSyncInput["provider"],
-  judge: QojPlaygroundClient,
-  contestJudgeId: string
-): Effect.Effect<number, SyncOperationError, AppUserIdTag> =>
-  Effect.gen(function* () {
-    const contest = yield* runJudgeOperation(database, {
-      provider,
-      phase: SYNC_OPERATION_PHASES.Contests,
-      step: JudgeSyncStep.Contests,
-      action: `contest ${contestJudgeId}`,
-      contestJudgeId
-    }, judge.getContest(contestJudgeId));
-
-    return yield* upsertFetchedContest(database, provider, JUDGES.Qoj, withQojContestLink(contest));
-  });
 
 const runQojSyncProgram = (
   database: DatabaseService,
@@ -259,7 +232,7 @@ const runQojSyncProgram = (
       yield* contestProgress.running(index, contestJudgeId);
 
       const contestSyncResult = yield* Effect.either(
-        syncQojContest(database, provider, judge, contestJudgeId)
+        syncContest(database, judgeId, contestJudgeId, judge.getContest)
       );
 
       if (contestSyncResult._tag === "Left") {
@@ -303,7 +276,6 @@ const runQojSyncProgram = (
         ...userData.contests.map((contest) => ({
           user,
           contestJudgeId: contest.judgeId,
-          contestName: contest.name,
           submissions: []
         }))
       );

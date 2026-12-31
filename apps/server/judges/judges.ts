@@ -46,7 +46,6 @@ export interface JudgeCatalogContest {
 }
 
 export type JudgePreviewContest = JudgeCatalogContest;
-export type JudgeRegularCatalogContest = JudgeCatalogContest;
 
 export interface JudgeProblem {
   readonly judgeId: string;
