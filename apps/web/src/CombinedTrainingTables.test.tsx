@@ -489,7 +489,7 @@ describe("combined Problems", () => {
     );
     expect(screen.getByLabelText("2 problems")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Filter by tag" }));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "dp" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Dynamic Programming" }));
     expect(screen.getByLabelText("1 problem")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     selectContestScope("Participated");

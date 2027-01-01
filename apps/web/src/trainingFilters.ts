@@ -26,12 +26,6 @@ export interface ProblemFilters extends UpsolvingFilterState {
   readonly selectedTags: readonly string[];
 }
 
-// LeetCode uses title case for topics that also occur in lowercase on Codeforces.
-export function matchesProblemTags(tags: readonly string[] | null | undefined, selected: readonly string[]) {
-  return !selected.length || !!tags?.some(tag =>
-    selected.some(value => value.toLowerCase() === tag.toLowerCase()));
-}
-
 export const durationLimits = { "2h": 7200, "3h": 10800, "5h": 18000 } as const;
 type DurationLimit = keyof typeof durationLimits;
 const durationLimit = (value: unknown): DurationLimit | undefined =>

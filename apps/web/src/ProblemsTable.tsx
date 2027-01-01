@@ -25,6 +25,7 @@ import {
   problemKey,
   type CombinedProblemRow,
 } from "./combinedTrainingModel.js";
+import { matchesProblemTags, problemTopic } from "./problemTopics.js";
 import { TagFilterDropdown } from "./FindProblemsTableFilters.js";
 import {
   JudgeSourceFilterDropdown,
@@ -38,7 +39,6 @@ import { TableFilterBar, FilterField } from "./TableFilterBar.js";
 import {
   defaultProblemFilters,
   defaultProblemSorting,
-  matchesProblemTags,
   type ProblemFilters,
 } from "./trainingFilters.js";
 import type { JournalProblem } from "./ProblemJournalDialog.js";
@@ -121,28 +121,34 @@ export function ProblemsTable({
     [snapshotRows, catalog, upsolving],
   );
   const { participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags } = filters;
+  const selectedTopics = useMemo(() => [...new Set(selectedTags.map(tag => problemTopic(tag) ?? tag))], [selectedTags]);
   const catalogTags = useMemo(() => {
-    const names = new Map<string, string>();
+    const tags = new Set<string>();
     for (const row of rows) {
       if (!judgeSourceFilters.includes(judgeSourceForLink(row.judge, row.problemLink))) continue;
-      for (const tag of row.tags) names.set(tag.toLowerCase(), tag);
+      for (const tag of row.tags) tags.add(tag);
     }
-    return names;
+    return tags;
   }, [rows, judgeSourceFilters]);
   const leetcodeTags = useMemo(() => new Set(leetcode.flatMap(row => row.tags)), [leetcode]);
   const tags = useMemo(() => {
-    const names = new Map(catalogTags);
+    const names = new Set<string>();
+    function addTopics(tags: Set<string>) {
+      for (const tag of tags) {
+        const name = problemTopic(tag);
+        if (name) names.add(name);
+      }
+    }
+    addTopics(catalogTags);
+    if (judgeSourceFilters.includes("leetcode")) addTopics(leetcodeTags);
     if (judgeSourceFilters.includes("private")) {
       for (const row of privateRows)
-        for (const tag of row.tags ?? []) names.set(tag.toLowerCase(), tag);
-    }
-    if (judgeSourceFilters.includes("leetcode")) {
-      for (const tag of leetcodeTags) names.set(tag.toLowerCase(), tag);
+        for (const tag of row.tags ?? []) names.add(problemTopic(tag) ?? tag);
     }
     // Keep URL selections removable while loading or switching judges.
-    for (const tag of selectedTags) names.set(tag.toLowerCase(), tag);
-    return [...names.values()].sort((a, b) => compareText(a, b, locale)).map(name => ({ name }));
-  }, [catalogTags, judgeSourceFilters, privateRows, leetcodeTags, selectedTags, locale]);
+    for (const name of selectedTopics) names.add(name);
+    return [...names].sort((a, b) => compareText(a, b, locale)).map(name => ({ name }));
+  }, [catalogTags, judgeSourceFilters, privateRows, leetcodeTags, selectedTopics, locale]);
   const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
   const filteredRows = useMemo(
     () =>
@@ -380,10 +386,10 @@ export function ProblemsTable({
             }}
           />
         </FilterField>
-        <FilterField label={t("tags")} className="w-36">
+        <FilterField label={t("tags")} className="w-64">
           <TagFilterDropdown
             tags={tags}
-            selectedTags={filters.selectedTags}
+            selectedTags={selectedTopics}
             onChange={(selectedTags) => patch({ selectedTags })}
           />
         </FilterField>

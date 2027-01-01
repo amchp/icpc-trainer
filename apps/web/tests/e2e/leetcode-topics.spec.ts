@@ -24,7 +24,8 @@ test("loads LeetCode topics in the browser and preserves the selected tag on rel
   await selectLocale(page, "en");
   await expect(page.getByRole("link", { name: "Two Sum" })).toBeVisible();
   await page.getByRole("button", { name: "Filter by tag" }).click();
-  await page.getByRole("searchbox", { name: "Search tags" }).fill("dynamic");
+  await page.getByRole("searchbox", { name: "Search tags" }).fill("dp");
+  await expect(page.getByText("Also known as DP")).toBeVisible();
   await page.getByRole("menuitemcheckbox", { name: "Dynamic Programming" }).click();
   await expect(page.getByLabel("1 problem", { exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("tags")).toBe("Dynamic Programming");
