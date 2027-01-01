@@ -1,7 +1,7 @@
 import "./i18n/registerLeetcodeSetupResources.js";
 import { defaultLeetcodeRating, parseProblemLink, type LeetcodeDifficulty } from "@icpc-trainer/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, BookOpen, ExternalLink, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -43,6 +43,7 @@ function previewPages(pages: Page[], rows: Map<string, LeetcodeRow>) {
 export function LeetcodeProgressImport() {
   const { t, i18n } = useTranslation("training");
   const client = useQueryClient();
+  const navigate = useNavigate();
   const { catalog, progress, imports, rows } = useLeetcodeRows();
   const reader = useRef<HTMLIFrameElement>(null);
   const [revision, setRevision] = useState(0);
@@ -190,7 +191,9 @@ export function LeetcodeProgressImport() {
                 </span>
               </label>)}
             </div>
-            <Button disabled={invalid || !selected.length} onClick={() => save.mutate(selected)}>
+            <Button disabled={invalid || !selected.length} onClick={() => save.mutate(selected, {
+              onSuccess: () => void navigate({ to: appPaths.findProblems })
+            })}>
               {t("leetcode.confirmImport", { total: selected.length })}
             </Button>
           </>}

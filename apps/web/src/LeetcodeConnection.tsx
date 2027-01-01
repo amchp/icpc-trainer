@@ -1,6 +1,6 @@
 import "./i18n/registerLeetcodeSetupResources.js";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, CircleCheck, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,14 +32,20 @@ function SolveReview({ data }: { data: Progress }) {
   const { t } = useTranslation("training");
   const { locale } = useLocale();
   const client = useQueryClient();
+  const navigate = useNavigate();
   const [reopened, setReopened] = useState(false);
   const [search, setSearch] = useState("");
   const { rows } = useLeetcodeRows();
   const confirm = useMutation({
     mutationFn: () => trpc.leetcode.confirmSolves.mutate({ checkedAt: data.checkedAt }),
-    onSuccess: () => setReopened(false),
     onSettled: () => client.invalidateQueries({ queryKey: queryKeys.leetcodeProgress })
   });
+
+  function finishSetup() {
+    setReopened(false);
+    void navigate({ to: appPaths.findProblems });
+  }
+
   if (data.reviewed && !reopened) return <div className="space-y-3">
     <p className="flex items-center gap-2 text-emerald-300" role="status">
       <CircleCheck className="size-4" />{t("leetcode.setupComplete")}
@@ -81,7 +87,9 @@ function SolveReview({ data }: { data: Progress }) {
     </p>
     <div className="flex flex-wrap gap-2">
       <Button disabled={confirm.isPending || Boolean(data.failed || data.remaining)}
-        onClick={() => data.reviewed ? setReopened(false) : confirm.mutate()}>{t("leetcode.matchesClist")}</Button>
+        onClick={() => data.reviewed ? finishSetup() : confirm.mutate(undefined, { onSuccess: finishSetup })}>
+        {t("leetcode.matchesClist")}
+      </Button>
       <ImportLink />
     </div>
     {confirm.isError && <p role="alert" className="text-amber-300">{t("leetcode.reviewFailed")}</p>}

@@ -120,7 +120,7 @@ For automatic progress, first link LeetCode on CLIST. Then in **Judges → Conne
 
 Connecting loads the complete CLIST solve list once. Each subsequent personal check makes at most one CLIST request for up to 100 problems. Trainer reuses the saved older entries when they account for the remaining total. Otherwise the next check resumes from the next page and Judges shows how many records remain. The last complete result stays visible. CLIST orders by problem ID, so changes deep in the list that cancel each other out in the total may go undetected.
 
-Compare the synced list with [LeetCode Progress](https://leetcode.com/progress/). If it matches, choose **Looks good, finish setup**. Trainer remembers this for the current connection. You can reopen **Judges → Review solves** at any time. Reconnecting resets the review.
+Compare the synced list with [LeetCode Progress](https://leetcode.com/progress/). If it matches, choose **Looks good, finish setup**. Trainer saves the review for the current connection and opens **Find Problems**. You can reopen **Judges → Review solves** at any time. Reconnecting resets the review.
 
 If CLIST misses problems, choose **Fix missing solves**. This opens the [manual import page](#import-solved-leetcode-problems-manually) with a link to the step-by-step guide. If the list contains someone else's solves, check the linked handle on CLIST first. Imports and CLIST solves appear once under LeetCode in Problems. Legacy user-created copies remain accessible under User Problems.
 
@@ -138,7 +138,7 @@ Open the [import guide](http://127.0.0.1:5173/connect-judges/leetcode/import) or
 2. Click the blue field in the [importer](http://127.0.0.1:5173/connect-judges/leetcode/import-solves) and paste with Ctrl+V or ⌘V. Trainer reads it locally and separates new solves from previous completions.
 3. Compare the unique count with [LeetCode Progress](https://leetcode.com/progress/). If the list matches, select **Mark completed**. If solves are missing, check the account and copy the entire JSON again. LeetCode does not document this format, so availability and coverage may change.
 
-Trainer sends confirmed problem identifiers in batches of up to 100, along with difficulty labels needed for default ratings. If saving stops partway through, review the remaining matches and retry.
+Trainer sends confirmed problem identifiers in batches of up to 100, along with difficulty labels needed for default ratings. **Find Problems** opens once all batches are saved. If saving stops partway through, review the remaining matches and retry.
 
 Trainer preserves saved ratings and uses the CLIST rating where available. If a problem has no rating, the import uses 400 for Easy, 1200 for Medium or unknown difficulty, and 2000 for Hard. A new CLIST rating supersedes the fallback on the next catalog refresh.
 

@@ -17,7 +17,9 @@ vi.mock("./trpc.js", () => ({ trpc: {
   privateProblems: { list: { query: api.list }, add: { mutate: api.add }, complete: { mutate: api.complete } },
   findProblems: { leetcode: { query: api.catalog } }
 } }));
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigate,
   Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) =>
     <a href={search ? to + "?" + new URLSearchParams(search) : to}>{children}</a>
 }));
@@ -67,6 +69,16 @@ it("keeps the missing solves link available after review", async () => {
     .toHaveAttribute("href", "/connect-judges/leetcode/import-solves");
   expect(screen.queryByRole("textbox", { name: "Paste solved problems from LeetCode" })).toBeNull();
   expect(api.importSolved).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("finishes a reopened review without confirming the same solves again", async () => {
+  api.progress.mockResolvedValue({ username: "example", solves: [], reviewed: true, checkedAt: 1 });
+  render(<QueryClientProvider client={new QueryClient()}><Connection /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Review solves" }));
+  fireEvent.click(screen.getByRole("button", { name: "Looks good, finish setup" }));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/find-problems" });
+  expect(api.confirm).not.toHaveBeenCalled();
 });
 
 it("keeps the judge identity, title and rating even with an older private copy", async () => {
@@ -214,6 +226,7 @@ it("connects with a personal key and catches up automatically on a stale signed-
   expect(api.sync).toHaveBeenCalledWith({ manual: false }, expect.anything());
   expect(api.sync).toHaveBeenCalledTimes(1);
   expect(api.progress).toHaveBeenCalledTimes(1);
+  expect(navigate).not.toHaveBeenCalled();
 });
 
 function sendList(json: string, source?: Window) {
@@ -245,6 +258,7 @@ it("previews user-supplied progress locally and sends only checked, new slugs", 
   fireEvent.click(screen.getByRole("checkbox", { name: "Trees" }));
   fireEvent.click(screen.getByRole("button", { name: "Mark completed (1)" }));
   expect(await screen.findByText(/Imported 1 LeetCode/)).toBeVisible();
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/find-problems" });
   expect(api.importSolved).toHaveBeenCalledExactlyOnceWith({ slugs: ["pairs"] });
   expect(api.sync).not.toHaveBeenCalled();
   expect(input).not.toBeInTheDocument();
@@ -354,10 +368,12 @@ it("saves a large reviewed list in batches and resumes after a partial failure",
   } } });
   fireEvent.click(screen.getByText("Mark completed (415)"));
   await screen.findByText(/Couldn’t save/);
+  expect(navigate).not.toHaveBeenCalled();
   expect(input).toBeInTheDocument();
   expect(api.importSolved).toHaveBeenCalledTimes(2);
   fireEvent.click(await screen.findByText("Mark completed (315)"));
   await screen.findByText(/Imported 315 LeetCode/);
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/find-problems" });
   expect(api.importSolved.mock.calls.map(([input]) => input.slugs.length)).toEqual([100, 100, 100, 100, 100, 15]);
   expect(api.importSolved.mock.calls.slice(2).flatMap(([input]) => input.slugs)).toEqual(entries.slice(100).map(e => e.slug));
 });
@@ -371,11 +387,25 @@ it("shows all CLIST solves including missing catalog entries and finishes withou
   expect(screen.getByRole("link", { name: "Not Yet Synced" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Looks good, finish setup" }));
   expect(await screen.findByText("Setup complete")).toBeVisible();
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/find-problems" });
   expect(api.confirm).toHaveBeenCalledExactlyOnceWith({ checkedAt: 111 });
   expect(api.importSolved).not.toHaveBeenCalled();
   expect(screen.queryByRole("textbox")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Review solves" }));
   expect(screen.getByRole("link", { name: "Pairs" })).toBeVisible();
+});
+
+it("stays on the solve review until confirmation succeeds", async () => {
+  api.progress.mockResolvedValue({ username: "tester", checkedAt: 111, solves: [] });
+  api.confirm.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ok: true });
+  render(<QueryClientProvider client={new QueryClient()}><Connection /></QueryClientProvider>);
+  const finish = await screen.findByRole("button", { name: "Looks good, finish setup" });
+  fireEvent.click(finish);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Couldn’t confirm/);
+  expect(navigate).not.toHaveBeenCalled();
+  fireEvent.click(finish);
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/find-problems" }));
+  expect(api.confirm).toHaveBeenCalledTimes(2);
 });
 
 it("offers the separate importer when CLIST returns zero", async () => {
