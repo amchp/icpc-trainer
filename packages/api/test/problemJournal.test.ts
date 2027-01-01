@@ -37,10 +37,15 @@ it("isolates journal entries even on a shared profile and counts only the first 
         ...base, userId, problemId: id, judgeId: String(index), status: SUBMISSION_STATUSES.AC,
         submittedAt: new Date(timestamp.getTime() + index * 1000)
       });
+      const list = { search: "", offset: 0, missing: false };
       await accept(friend.id, 0);
+      expect((await a.completed(list)).problems).toEqual([]);
+      expect(await a.pending()).toEqual({ total: 0, problems: [] });
+      expect(await a.tags()).toEqual(["graphs"]);
       await expect(a.save({ problemId: id, entry })).rejects.toMatchObject({ code: "NOT_FOUND" });
       await accept(profile.id, 1);
       await accept(profile.id, 2);
+      expect(await a.pending()).toMatchObject({ total: 1, problems: [{ id }] });
       expect(await a.firstSolves()).toEqual({ [id]: timestamp.getTime() + 1000 });
       await expect(appRouter.createCaller({ database, judges }).problemJournal.index()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
       await expect(a.save({ problemId: hidden.id, entry })).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -72,14 +77,66 @@ it("isolates journal entries even on a shared profile and counts only the first 
       const input = { problemId: personal.id, entry };
       await expect(a.save(input)).rejects.toMatchObject({ code: "NOT_FOUND" });
       await mine.complete({ id: personal.id, completed: true });
-      await a.save(input);
+      const firstPage = await a.pending();
+      expect(firstPage).toMatchObject({ total: 2, problems: [{ id, solvedAt: timestamp.getTime() + 1000 }] });
+      const next = { after: firstPage.problems[0]!, limit: 3 };
+      expect(await a.pending(next)).toMatchObject({ total: 1, problems: [{ id: personal.id, solvedAt: -1 }] });
+      expect(await b.pending(next)).toEqual({ total: 0, problems: [] });
+      await a.save({ ...input, createOnly: true });
+      await expect(a.save({ ...input, entry: { ...entry, note: "Another tab" }, createOnly: true }))
+        .rejects.toMatchObject({ code: "CONFLICT" });
+      expect(await a.pending()).toMatchObject({ total: 1, problems: [{ id }] });
+      expect(await a.pending(next)).toEqual({ total: 0, problems: [] });
       expect(await a.read(personal.id)).toEqual(entry);
+      expect((await a.completed(list)).problems.map(p => p.id)).toEqual([personal.id, id]);
+      expect((await a.completed({ ...list, search: "PRIVATE" })).problems).toEqual([
+        { id: personal.id, displayProblemName: "Private task", problemLink: personal.link, contestName: null }
+      ]);
+      expect((await b.completed(list)).problems.map(p => p.id)).toEqual([id]);
+      expect((await a.completed({ ...list, missing: true })).problems.map(p => p.id)).toEqual([id]);
       await expect(b.save(input)).rejects.toMatchObject({ code: "NOT_FOUND" });
       expect(await b.read(personal.id)).toBeNull();
       expect(await a.firstSolves()).not.toHaveProperty(String(personal.id));
       await mine.complete({ id: personal.id, completed: false });
       expect(await a.index()).toEqual([]);
       expect(await a.read(personal.id)).toBeNull();
+    });
+  });
+  await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
+});
+
+it("seeks past saved and skipped problems sharing an acceptance time and caps preloading at three", async () => {
+  const program = Effect.gen(function* () {
+    const database = yield* DatabaseServiceTag;
+    yield* database.migrate;
+    yield* Effect.promise(async () => {
+      const { db } = database;
+      const owner = await createTestAppUser(database, "queue");
+      const journal = appRouter.createCaller({
+        database, judges: { validateCredentials: async () => undefined }, appUser: owner
+      }).problemJournal;
+      const time = new Date("2026-02-01");
+      const base = { createdAt: time, updatedAt: time, judge: JUDGES.Codeforces };
+      const profile = await db.insert(schema.users).values({ ...base, username: "Ada" }).returning().get();
+      const contest = await db.insert(schema.contests).values({ ...base, judgeId: "1", name: "Cup", link: "#" }).returning().get();
+      await attachJudgeUser(database, owner.id, profile.id, USER_TYPES.Profile);
+      const rows = await db.insert(schema.problems).values(["A", "B", "C", "D", "E"].map(name => ({
+        ...base, contestId: contest.id, name, judgeId: "1" + name, rating: 1000, solves: 1, link: "#"
+      }))).returning();
+      await db.insert(schema.submissions).values(rows.map(({ id, name }) => ({
+        ...base, userId: profile.id, problemId: id, judgeId: name,
+        status: SUBMISSION_STATUSES.AC, submittedAt: time
+      })));
+      const first = await journal.pending();
+      expect(first).toMatchObject({ total: 5, problems: [{ displayProblemName: "E" }] });
+      const after = first.problems[0]!;
+      await expect(journal.pending({ after, limit: 4 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      const next = await journal.pending({ after, limit: 3 });
+      expect(next.problems.map(p => p.displayProblemName)).toEqual(["D", "C", "B"]);
+      await journal.save({ problemId: after.id, createOnly: true, entry: { ...entry, tags: [] } });
+      expect(await journal.pending({ after: next.problems.at(-1)!, limit: 1 }))
+        .toMatchObject({ total: 1, problems: [{ displayProblemName: "A" }] });
+      expect(await journal.pending()).toMatchObject({ total: 4, problems: [{ displayProblemName: "D" }] });
     });
   });
   await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));

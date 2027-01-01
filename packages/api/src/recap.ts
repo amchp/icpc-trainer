@@ -44,7 +44,7 @@ async function activity(database: DatabaseService, owner: number, input: z.infer
   const start = new Date(input.start), end = new Date(input.end);
   const profiles = rosterIds(database, owner, USER_TYPES.Profile);
   const fields = {
-    member: users.id, handle: users.username, judge: users.judge, link: problems.link,
+    member: users.id, handle: users.username, judge: users.judge, link: problems.link, catalogId: problems.id,
     manual: reviews.status,
     editable: sql`(${problems.id} is not null and ${accessibleProblem(database, owner)})`.mapWith(Boolean),
     solved: sql`exists (select 1 from ${submissions} as accepted

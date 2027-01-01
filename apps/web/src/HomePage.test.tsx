@@ -52,7 +52,7 @@ describe("HomePage", () => {
   it("offers practice without contest features for a LeetCode-only connection", () => {
     connection.leetcode = { expired: false };
     render(<HomePage />);
-    expect(activityLinks().map(link => link.getAttribute("href"))).toEqual(["/find-problems", "/find-problems?status=solved&sort=solvedAt&direction=desc", "/resources", "/connect-judges"]);
+    expect(activityLinks().map(link => link.getAttribute("href"))).toEqual(["/find-problems", "/find-problems?status=solved", "/resources", "/connect-judges"]);
   });
 
   it("offers all eight destinations with a connected judge without loading profiles or submissions", () => {
@@ -60,7 +60,7 @@ describe("HomePage", () => {
     render(<HomePage />);
 
     const labels = ["Find problems", "Upsolving", "Recently solved", "Find contest", "Learn", "Add profiles", "Add friends", "Connect a judge"];
-    const destinations = ["/find-problems", "/find-problems?participation=participated", "/find-problems?status=solved&sort=solvedAt&direction=desc", "/contests?participation=not-participated", "/resources", "/profiles", "/friends", "/connect-judges"];
+    const destinations = ["/find-problems", "/find-problems?participation=participated", "/weekly-recap", "/contests?participation=not-participated", "/resources", "/profiles", "/friends", "/connect-judges"];
     expect(activityLinks()).toHaveLength(8);
     for (const [index, name] of labels.entries()) {
       expect(activityLinks()[index]).toBe(screen.getByRole("link", { name }));

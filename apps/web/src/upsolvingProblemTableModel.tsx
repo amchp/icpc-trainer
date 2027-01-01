@@ -104,8 +104,7 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
   t: TFunction<"upsolving">,
   locale: AppLocale,
   onStatusChange?: (row: UpsolvingProblemRow, status: UpsolvingManualProblemStatus | null) => void,
-  saving = false,
-  journalAction?: (row: TRow) => React.ReactNode
+  saving = false
 ): Array<ColumnDef<TRow>> => [
   {
     accessorKey: "displayProblemName",
@@ -185,7 +184,6 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
     id: "actions",
     header: t("columns.actions"),
     cell: ({ row }) => {
-      if (row.original.status === "solved" && journalAction) return journalAction(row.original);
       return onStatusChange && !row.original.statusLocked ? (
         <UpsolvingProblemActions problem={row.original} saving={saving} onChange={onStatusChange} />
       ) : null;

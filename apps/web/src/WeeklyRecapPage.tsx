@@ -1,17 +1,18 @@
 import "./i18n/registerRecapResources.js";
 import type { RecapMember } from "@icpc-trainer/api";
-import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { appPaths } from "./appNavigation.js";
 import { Button } from "./components/ui.js";
-import { useLocale } from "./i18n/LocaleProvider.js";
+import { firstWeek, RecapWeekPicker } from "./RecapWeekPicker.js";
 import { queryKeys, trainingStaleTime } from "./queryKeys.js";
-import { RecapTimeline } from "./RecapTimeline.js";
+import { JournalProvider, RecapJournal } from "./RecapJournal.js";
+import { RecapTimeline, type WeekEdge } from "./RecapTimeline.js";
 import { readTeam, RecapTeam } from "./RecapTeam.js";
-import { dateInput, dayStart, weekStart } from "./recapModel.js";
+import { dayStart, timelineEvents, weekStart } from "./recapModel.js";
 import { trpc } from "./trpc.js";
 
 function Retry({ retry }: { retry: () => void }) {
@@ -20,10 +21,53 @@ function Retry({ retry }: { retry: () => void }) {
   return <div role="alert" className="mt-6 space-x-3 text-sm">{t("retry")} <Button variant="secondary" onClick={retry}>{common("retry")}</Button></div>;
 }
 
+function WeekFeed({ start, latest, members, now, onWeek }: {
+  start: number; latest: number; members: number[]; now: number; onWeek: (week: number) => void;
+}) {
+  const { t } = useTranslation("common");
+  const [weeks, setWeeks] = useState([start]);
+  // Each page shares the same cache entry as a direct calendar jump.
+  const queries = useQueries({
+    queries: weeks.map(week => {
+      const input = { members, start: week, end: dayStart(week, 7) };
+      return {
+        queryKey: [...queryKeys.recapActivity, input],
+        queryFn: ({ signal }: { signal: AbortSignal }) => trpc.recap.activity.query(input, { signal }),
+        select: timelineEvents,
+        staleTime: trainingStaleTime
+      };
+    })
+  });
+  const initial = queries[weeks.indexOf(start)]!;
+  if (initial.isPending) return <p className="mt-6" role="status">{t("loading")}</p>;
+  if (!initial.data) return <Retry retry={() => void initial.refetch()} />;
+
+  const edge = (older: boolean): WeekEdge | undefined => {
+    const i = older ? 0 : weeks.length - 1;
+    const query = queries[i]!;
+    const next = dayStart(weeks[i]!, older ? -7 : 7);
+    if (!query.data) return {
+      loading: query.isPending, error: query.isError, load: () => void query.refetch()
+    };
+    if (next < firstWeek || next > latest) return;
+    return {
+      loading: false, error: false,
+      load: () => setWeeks(current => current.includes(next) ? current : older ? [next, ...current] : [...current, next])
+    };
+  };
+  const pages = queries.flatMap(({ data }, i) => {
+    if (!data) return [];
+    // The API sorts by time. Keep completed weeks stable as the clock advances.
+    const events = (data.at(-1)?.row.time ?? 0) > now ? data.filter(event => event.row.time <= now) : data;
+    return [{ week: weeks[i]!, events }];
+  });
+  return <JournalProvider>
+    <RecapTimeline pages={pages} older={edge(true)} newer={edge(false)} onWeek={onWeek} />
+  </JournalProvider>;
+}
+
 function TeamWeek({ owner, members }: { owner: number; members: RecapMember[] }) {
   const { t } = useTranslation("recap");
-  const { t: common } = useTranslation("common");
-  const { locale } = useLocale();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
@@ -31,51 +75,43 @@ function TeamWeek({ owner, members }: { owner: number; members: RecapMember[] })
   }, []);
   const [saved, setSaved] = useState(() => readTeam(owner));
   const [chosen, setChosen] = useState<number | null>(null);
+  const [visibleWeek, setVisibleWeek] = useState<number>();
+  const [jump, setJump] = useState(0);
+  const goTo = (target: number | null) => {
+    setChosen(target);
+    setVisibleWeek(undefined);
+    setJump(id => id + 1);
+  };
   const profiles = members.filter(m => m.role === "profile");
   const picked = members.filter(m => saved.includes(m.id));
   const team = picked.length ? picked : profiles.length ? profiles.slice(0, 100) : members.slice(0, 1);
   const latest = weekStart(Math.min(now, Math.max(...team.map(m => m.latest)) || now));
-  const week = chosen ?? latest;
+  const start = chosen ?? latest;
+  const week = visibleWeek ?? start;
   const thisWeek = weekStart(now);
-  const input = { members: team.map(m => m.id), start: week, end: dayStart(week, 7) };
-  const query = useQuery({
-    queryKey: [...queryKeys.recapActivity, input],
-    queryFn: ({ signal }) => trpc.recap.activity.query(input, { signal }),
-    staleTime: trainingStaleTime
-  });
-  const dateLabel = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" })
-    .formatRange(week, dayStart(week, 6));
+  const ids = team.map(m => m.id);
   const names = team.map(m => m.handle).join(", ");
   return <>
-    <div className="mb-6 flex items-center justify-between gap-3">
-      <div className="min-w-0 flex-1">
+    <div className="mb-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div className="min-w-0">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("title")}</h1>
-        <p className="mt-1 truncate text-sm text-zinc-400" title={names}>{names}</p>
+        <p className="truncate text-sm text-zinc-400" title={names}>{names}</p>
       </div>
-      <RecapTeam owner={owner} members={members} selected={input.members} onSave={setSaved} />
-    </div>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-4">
-      <div className="flex items-center gap-1">
-        <Button variant="ghost" className="size-8 px-0" aria-label={t("previous")} disabled={week <= new Date(2000, 0, 3).getTime()}
-          onClick={() => setChosen(dayStart(week, -7))}><ChevronLeft size={17} /></Button>
-        <label className="relative flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm font-medium hover:text-blue-300 focus-within:ring-2 focus-within:ring-blue-400 sm:text-base">
-          <CalendarDays size={16} className="text-zinc-400" /><span aria-live="polite">{dateLabel}</span>
-          <input type="date" aria-label={t("jump")} className="absolute inset-0 size-full cursor-pointer opacity-0"
-            min="2000-01-03" max={dateInput(now)} value={dateInput(week)}
-            onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* Native input remains usable in embedded browsers. */ } }}
-            onChange={e => {
-              if (e.target.value && e.target.validity.valid) setChosen(weekStart(new Date(e.target.value + "T12:00").getTime()));
-            }} />
-        </label>
-        <Button variant="ghost" className="size-8 px-0" aria-label={t("next")} disabled={week >= thisWeek}
-          onClick={() => setChosen(dayStart(week, 7))}><ChevronRight size={17} /></Button>
+      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 lg:col-span-1 lg:row-start-auto">
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" className="size-8 px-0" aria-label={t("previous")} disabled={week <= firstWeek}
+            onClick={() => goTo(dayStart(week, -7))}><ChevronLeft size={17} /></Button>
+          <RecapWeekPicker week={week} now={now} onChoose={goTo} />
+          <Button variant="ghost" className="size-8 px-0" aria-label={t("next")} disabled={week >= thisWeek}
+            onClick={() => goTo(dayStart(week, 7))}><ChevronRight size={17} /></Button>
+        </div>
+        {week !== thisWeek && <Button variant="secondary" className="h-8 px-2 text-xs sm:px-3" onClick={() => goTo(thisWeek)}>{t("thisWeek")}</Button>}
+        {latest !== week && latest !== thisWeek && <Button variant="ghost" className="h-8 text-xs text-blue-300" onClick={() => goTo(null)}>{t("latest")}</Button>}
       </div>
-      {week !== thisWeek && <Button variant="secondary" className="h-8 text-xs" onClick={() => setChosen(thisWeek)}>{t("thisWeek")}</Button>}
-      {latest !== week && latest !== thisWeek && <Button variant="ghost" className="h-8 text-xs text-blue-300" onClick={() => setChosen(null)}>{t("latest")}</Button>}
+      <RecapTeam owner={owner} members={members} selected={ids} onSave={next => { setSaved(next); goTo(chosen); }} />
     </div>
-    {query.isPending ? <p className="mt-6" role="status">{common("loading")}</p> : query.isError ?
-      <Retry retry={() => void query.refetch()} /> :
-      <RecapTimeline key={week + "/" + input.members.join(",")} week={week} rows={query.data.filter(row => row.time <= now)} />}
+    <WeekFeed key={jump + "/" + start + "/" + ids.join(",")} start={start} latest={latest}
+      members={ids} now={now} onWeek={setVisibleWeek} />
   </>;
 }
 
@@ -87,13 +123,14 @@ export function WeeklyRecapPage() {
     queryFn: ({ signal }) => trpc.recap.roster.query(undefined, { signal }),
     staleTime: trainingStaleTime
   });
-  return <main className="ph-no-capture ph-mask mx-auto w-full max-w-6xl px-3 py-8 sm:px-8">
+  return <main className="recap-page ph-no-capture ph-mask mx-auto w-full max-w-[100rem] px-2 py-3 sm:px-5 lg:px-8 lg:py-4">
     {roster.isPending ? <p role="status">{common("loading")}</p> : roster.isError ?
       <Retry retry={() => void roster.refetch()} /> : roster.data.members.length ?
         <TeamWeek key={roster.data.owner} {...roster.data} /> :
         <section>
           <h1 className="text-2xl font-semibold">{t("title")}</h1>
-          <p className="mt-4 text-zinc-400">{t("noTeam")}</p>
+          <p className="my-4 text-zinc-400">{t("noTeam")}</p>
+          <RecapJournal />
           <div className="mt-3 flex gap-4 text-blue-300">
             <a className="hover:underline" href={appPaths.profiles}>{t("connect")}</a>
             <a className="hover:underline" href={appPaths.friends}>{t("manage")}</a>

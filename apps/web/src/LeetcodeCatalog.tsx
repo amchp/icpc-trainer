@@ -120,7 +120,7 @@ export function filterLeetcode(rows: LeetcodeRow[], filters: ProblemFilters, sea
   );
 }
 
-export function useLeetcodeCells(onChange: ((input: Edit) => void) | undefined, saving: boolean, showDates: boolean) {
+export function useLeetcodeCells(onChange: ((input: Edit) => void) | undefined, saving: boolean) {
   const { t } = useTranslation("training");
   const { t: upsolving } = useTranslation("upsolving");
   const { locale } = useLocale();
@@ -142,7 +142,6 @@ export function useLeetcodeCells(onChange: ((input: Edit) => void) | undefined, 
           total: formatNumber(row.contestStats.total, locale)
         }) : t("leetcode.noContestStats")} />,
       <span key="friends" className="text-zinc-600">—</span>,
-      ...(showDates ? [<span key="date" className="text-zinc-600">—</span>] : []),
       <UpsolvingProblemActions key="action" problem={{ problemName: name, status }}
         saving={saving || id === null || !onChange}
         onChange={(_, next) => { if (id !== null) onChange?.({ clistId: id, status: next }); }} />

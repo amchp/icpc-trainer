@@ -1,14 +1,21 @@
 import type { JournalEntry } from "@icpc-trainer/api";
 import { JOURNAL_REASONS, type JournalReason } from "@icpc-trainer/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { TRPCClientError } from "@trpc/client";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, UserRound, Users, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Textarea } from "./components/ui.js";
 import { cn } from "./lib.js";
 import PrivateTagPicker from "./PrivateTagPicker.js";
-import { queryKeys } from "./queryKeys.js";
+import { queryKeys, trainingStaleTime } from "./queryKeys.js";
 import { trpc } from "./trpc.js";
+
+export const journalTags = queryOptions({
+  queryKey: ["findProblems", "journalTags"],
+  queryFn: ({ signal }) => trpc.problemJournal.tags.query(undefined, { signal }),
+  staleTime: trainingStaleTime
+});
 
 export interface JournalProblem {
   id: number;
@@ -18,26 +25,22 @@ export interface JournalProblem {
 }
 
 interface Props {
-  problems: readonly JournalProblem[];
-  tagOptions: readonly string[];
+  problem: JournalProblem;
+  review?: { position: number; total: number; advance: () => void };
   onClose: () => void;
 }
 
-export default function ProblemJournalDialog({ problems, tagOptions, onClose }: Props) {
-  // Keep the original table order even as saved entries leave the filtered results.
-  const [index, setIndex] = useState(0);
-  const problem = problems[index]!;
-  const reviewing = problems.length > 1;
-  const last = index === problems.length - 1;
-  const advance = () => {
-    if (last) onClose();
-    else setIndex(index + 1);
-  };
+export default function ProblemJournalDialog({ problem, review, onClose }: Props) {
+  const advance = review?.advance ?? onClose;
   const { t } = useTranslation("training");
   const { t: common } = useTranslation("common");
   const dialog = useRef<HTMLDialogElement>(null);
   const client = useQueryClient();
+  const tags = useQuery(journalTags);
   const entry = useQuery({
+    // The queue only returns problems without an entry. Individual edits
+    // still read the private note on demand.
+    enabled: !review,
     queryKey: queryKeys.journalEntry(problem.id),
     queryFn: ({ signal }) => trpc.problemJournal.read.query(problem.id, { signal }),
     retry: false,
@@ -45,9 +48,17 @@ export default function ProblemJournalDialog({ problems, tagOptions, onClose }: 
   });
   const save = useMutation({
     mutationFn: (value: JournalEntry | null) =>
-      trpc.problemJournal.save.mutate({ problemId: problem.id, entry: value }),
+      trpc.problemJournal.save.mutate({ problemId: problem.id, entry: value, ...(review && { createOnly: true as const }) }),
+    onError: error => {
+      if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
+        void client.invalidateQueries({ queryKey: queryKeys.journal });
+      }
+    },
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.journal });
+      if (review) {
+        client.setQueryData<number[]>(queryKeys.journal, ids => ids && [...ids, problem.id]);
+      }
+      void client.invalidateQueries({ queryKey: queryKeys.journal, refetchType: review ? "none" : "active" });
       advance();
     },
     gcTime: 0
@@ -60,11 +71,11 @@ export default function ProblemJournalDialog({ problems, tagOptions, onClose }: 
   }, []);
 
   useLayoutEffect(() => {
-    if (index > 0) {
+    if (review && review.position > 1) {
       dialog.current!.scrollTop = 0;
       dialog.current!.focus();
     }
-  }, [index]);
+  }, [review?.position]);
 
   return (
     <dialog ref={dialog} aria-labelledby="journal-heading" className="ph-no-capture ph-mask m-auto max-h-[90dvh] w-[min(34rem,94vw)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-700 bg-zinc-900 text-sm text-zinc-100 shadow-xl backdrop:bg-black/65"
@@ -79,37 +90,41 @@ export default function ProblemJournalDialog({ problems, tagOptions, onClose }: 
           </h2>
           <p className="mt-0.5 truncate text-xs text-zinc-400">{problem.contestName}</p>
         </div>
-        {reviewing && <span className="shrink-0 text-xs tabular-nums text-zinc-400" role="status">
-          {t("journal.progress", { position: index + 1, total: problems.length })}
+        {review && <span className="shrink-0 text-xs tabular-nums text-zinc-400" role="status">
+          {t("journal.progress", { position: review.position, total: review.total })}
         </span>}
         <Button variant="ghost" aria-label={common("close")} disabled={save.isPending} onClick={onClose} className="size-8 p-0"><X className="size-4" /></Button>
       </header>
-      {entry.isPending ? <p className="p-5" role="status">{common("loading")}</p> :
-        entry.isError && !entry.data ? (
+      {!review && entry.isPending ? <p className="p-5" role="status">{common("loading")}</p> :
+        !review && entry.isError && !entry.data ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 p-5">
             <span className="mr-auto">{t("journal.loadError")}</span>
-            {reviewing && <Button variant="ghost" onClick={advance}>{t("journal.skip")}</Button>}
             <Button variant="secondary" onClick={() => void entry.refetch()}>{common("retry")}</Button>
           </div>
         ) : (
-          <JournalForm key={problem.id} initial={entry.data ?? null} tagOptions={tagOptions}
-            dismiss={reviewing ? () => { save.reset(); advance(); } : onClose}
-            dismissLabel={reviewing ? t("journal.skip") : common("cancel")}
-            saveLabel={!last ? t("journal.saveNext") : reviewing ? t("journal.finish") : common("save")}
-            pending={save.isPending} failed={save.isError} onSave={save.mutate} />
+          <>
+            {tags.isError && <Button variant="ghost" onClick={() => void tags.refetch()}>{common("retry")} · {t("private.tags")}</Button>}
+            <JournalForm key={problem.id} initial={review ? null : entry.data ?? null} tagOptions={tags.data ?? []}
+              dismiss={review ? () => { save.reset(); advance(); } : onClose}
+              dismissLabel={review ? t("journal.skip") : common("cancel")}
+              saveLabel={!review ? common("save") : review.position < review.total ? t("journal.saveNext") : t("journal.finish")}
+              pending={save.isPending} onSave={save.mutate}
+              error={save.error instanceof TRPCClientError && save.error.data?.code === "CONFLICT" ?
+                t("journal.alreadySaved") : save.isError ? t("journal.saveError") : null} />
+          </>
         )}
     </dialog>
   );
 }
 
-function JournalForm({ dismiss, dismissLabel, saveLabel, initial, tagOptions, pending, failed, onSave }: {
-  tagOptions: readonly string[];
+function JournalForm({ tagOptions, dismiss, dismissLabel, saveLabel, initial, pending, error, onSave }: {
+  tagOptions: string[];
   dismiss: () => void;
   dismissLabel: string;
   saveLabel: string;
   initial: JournalEntry | null;
   pending: boolean;
-  failed: boolean;
+  error: string | null;
   onSave: (entry: JournalEntry | null) => void;
 }) {
   const { t } = useTranslation("training");
@@ -169,7 +184,7 @@ function JournalForm({ dismiss, dismissLabel, saveLabel, initial, tagOptions, pe
           <summary className="cursor-pointer text-zinc-300">{t("journal.note")}</summary>
           <Textarea className="mt-2" aria-label={t("journal.note")} maxLength={280} value={note} onChange={event => setNote(event.target.value)} />
         </details>
-        {failed && <p role="alert" className="text-red-300">{t("journal.saveError")}</p>}
+        {error && <p role="alert" className="text-red-300">{error}</p>}
         <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3">
           {deleting ? <>
             <span className="mr-auto">{t("journal.confirm")}</span>

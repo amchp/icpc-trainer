@@ -65,7 +65,7 @@ const rating = (value: unknown): number | undefined => {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 };
-const problemSortColumns = ["score", "rating", "solvePercentage", "friendSolvedCount", "solvedAt"] as const;
+const problemSortColumns = ["score", "rating", "solvePercentage", "friendSolvedCount"] as const;
 export const defaultProblemSorting: SortingState = [{ id: "score", desc: true }];
 
 export interface ProblemSearch
