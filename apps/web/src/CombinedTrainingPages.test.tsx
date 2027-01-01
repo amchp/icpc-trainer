@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import {
   act,
   cleanup,
@@ -14,7 +15,8 @@ import { saveCatalog } from "./problemCatalogStorage.js";
 import type { CompleteSnapshot } from "./problemSnapshot.js";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { invalidateAfterJudgeSync, queryKeys } from "./queryKeys.js";
-import { defaultProblemFilters } from "./trainingFilters.js";
+import { defaultProblemFilters, validateProblemSearch } from "./trainingFilters.js";
+import { FindProblemsRoute } from "./FindProblemsRoute.js";
 import { RevisitPage } from "./RevisitPage.js";
 import { ProblemsPage } from "./ProblemsPage.js";
 import { HomePage } from "./HomePage.js";
@@ -58,7 +60,8 @@ vi.mock("./trpc.js", () => ({
     contestFinder: { overview: { query: api.finder } },
   },
 }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tanstack/react-router")>(),
   Link: ({ children, to, search: _search, ...rest }: { children: ReactNode; to: string; search?: unknown }) =>
     <a href={to} {...rest}>{children}</a>,
 }));
@@ -117,6 +120,68 @@ beforeEach(() => {
   api.preview.mockResolvedValue({ rows: [] });
 });
 afterEach(cleanup);
+
+function mountProblemsUrl(href: string) {
+  const root = createRootRoute();
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: "/find-problems",
+    validateSearch: validateProblemSearch,
+    component: FindProblemsRoute,
+  });
+  const history = createMemoryHistory({ initialEntries: [href] });
+  const router = createRouter({ routeTree: root.addChildren([route]), history });
+  mount(<RouterProvider router={router} />);
+  return history;
+}
+
+it("restores Problems sorting from shared URLs, history and reloads while preserving filter and unrelated parameters", async () => {
+  api.firstSolves.mockResolvedValue({});
+  const history = mountProblemsUrl("/find-problems?tags=dp&extra=keep&sort=friendSolvedCount&direction=asc");
+  const header = (name: string) => screen.findByRole("button", { name });
+  await header("Friends, sorted ascending");
+  fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
+  fireEvent.click(await header("Rating, sorted ascending"));
+  await header("Rating, sorted descending");
+  expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual({
+    tags: "dp", extra: "keep", sort: "rating", direction: "desc",
+  });
+  act(() => history.back());
+  await header("Rating, sorted ascending");
+  act(() => history.forward());
+  await header("Rating, sorted descending");
+
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "missing" } });
+  await screen.findByLabelText("0 problems");
+  fireEvent.change(search, { target: { value: "" } });
+  await header("Rating, sorted descending");
+  fireEvent.click(screen.getByRole("button", { name: "Filter by contest participation" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Participated" }));
+  await waitFor(() => expect(history.location.search).toContain("participation=participated"));
+  fireEvent.click(screen.getByRole("button", { name: "Filter by status" }));
+  fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Completed" }));
+  await waitFor(() => expect(history.location.search).toContain("solved"));
+  await header("Rating, sorted descending");
+  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+  await waitFor(() => expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual({
+    extra: "keep", sort: "rating", direction: "desc",
+  }));
+  cleanup();
+  mountProblemsUrl(history.location.href);
+  await header("Rating, sorted descending");
+});
+
+it("keeps the active Solved sort visible when reset excludes completed problems", async () => {
+  api.firstSolves.mockResolvedValue({});
+  const history = mountProblemsUrl("/find-problems?status=attempted,solved&sort=solvedAt&direction=desc");
+  fireEvent.click(await screen.findByRole("button", { name: "Solved, sorted descending" }));
+  await screen.findByRole("button", { name: "Solved, sorted ascending" });
+  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+  await waitFor(() => expect(history.location.search).not.toContain("status="));
+  expect(screen.getByRole("button", { name: "Solved, sorted ascending" })).toBeVisible();
+  expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual({ sort: "solvedAt", direction: "asc" });
+});
 
 it("uses the stored catalog without previews and revalidates private state after sync", async () => {
   vi.stubGlobal("indexedDB", new IDBFactory());
@@ -606,6 +671,8 @@ it("logs a solve in place and returns to the same sorted, filtered problems", as
   expect(headers.at(-2)).toHaveTextContent("Solved");
   expect(headers.at(-1)).toHaveTextContent("Actions");
   expect(screen.getAllByText("Dec 15, 2026")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Score, sorted descending" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Solved,/ }));
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Second problem");
   fireEvent.click(screen.getByRole("button", { name: /Solved, sorted descending/ }));
   expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
@@ -670,6 +737,7 @@ it("reviews missing entries in filtered table order, keeping skipped solves for 
   mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved", "upsolved"], maxRating: 1500 }} />);
   const button = (name: string) => screen.getByRole("button", { name });
   const review = await screen.findByRole("button", { name: "Review solves (3)" });
+  fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
   expect(button("Add problem").nextElementSibling).toBe(review);
   fireEvent.click(review);
   const dialog = await screen.findByRole("dialog", { name: "First" });

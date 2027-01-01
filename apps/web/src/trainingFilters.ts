@@ -1,3 +1,4 @@
+import type { SortingState } from "@tanstack/react-table";
 import type {
   UrlFilterConfig,
   JudgeFilterState,
@@ -20,7 +21,6 @@ export type ProblemParticipation = "all" | "participated" | "not-participated";
 export type ContestParticipation = "all" | "participated" | "not-participated";
 export interface ProblemFilters extends UpsolvingFilterState {
   readonly participation: ProblemParticipation;
-  readonly defaultSort?: "rating-asc";
   readonly minRating?: number;
   readonly maxRating?: number;
   readonly selectedTags: readonly string[];
@@ -64,22 +64,51 @@ const rating = (value: unknown): number | undefined => {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 };
+const problemSortColumns = ["score", "rating", "solvePercentage", "friendSolvedCount", "solvedAt"] as const;
+export const defaultProblemSorting: SortingState = [{ id: "score", desc: true }];
+
 export interface ProblemSearch
   extends UpsolvingFilterSearch, FindProblemsFilterSearch {
   readonly participation?: ProblemParticipation;
-  readonly defaultSort?: ProblemFilters["defaultSort"];
+  readonly sort?: typeof problemSortColumns[number];
+  readonly direction?: "asc" | "desc";
+  readonly defaultSort?: "rating-asc";
 }
 export interface ContestSearch extends JudgeFilterSearch {
   readonly duration?: DurationLimit;
   readonly participation?: ContestParticipation;
 }
-const problemDefaultSort = (value: unknown) => value === "rating-asc" ? value : undefined;
+function problemSortSearch({ sort, direction, defaultSort }: Record<string, unknown>) {
+  // Older Weak topics links encoded their order as a default.
+  if (sort === undefined && direction === undefined && defaultSort === "rating-asc") {
+    return { sort: "rating", direction: "asc" } as const;
+  }
+  const column = problemSortColumns.find(id => id === sort);
+  return column && (direction === "asc" || direction === "desc")
+    ? { sort: column, direction } as const
+    : { sort: undefined, direction: undefined };
+}
+
+export const problemSortingUrlConfig: UrlFilterConfig<SortingState> = {
+  history: "push",
+  fromSearch: (search) => {
+    const { sort, direction } = problemSortSearch(search);
+    return sort ? [{ id: sort, desc: direction === "desc" }] : defaultProblemSorting;
+  },
+  toSearch: ([column]) => ({
+    sort: column?.id,
+    direction: column ? (column.desc ? "desc" : "asc") : undefined,
+    defaultSort: undefined,
+  }),
+};
+
 export const validateProblemSearch = (
   search: Record<string, unknown>,
 ): ProblemSearch => ({
   ...validateUpsolvingFilterSearch(search),
   ...validateFindProblemsFilterSearch(search),
-  defaultSort: problemDefaultSort(search.defaultSort),
+  ...problemSortSearch(search),
+  defaultSort: undefined,
   minRating: rating(search.minRating),
   maxRating: rating(search.maxRating),
   participation:
@@ -98,7 +127,6 @@ export const problemFilterUrlConfig: UrlFilterConfig<ProblemFilters> = {
   fromSearch: (search) => ({
     ...problemSources.fromSearch(search),
     participation: problemParticipation(search),
-    defaultSort: problemDefaultSort(search.defaultSort),
     minRating: rating(search.minRating),
     maxRating: rating(search.maxRating),
     selectedTags:
@@ -108,7 +136,6 @@ export const problemFilterUrlConfig: UrlFilterConfig<ProblemFilters> = {
   }),
   toSearch: (filters) => ({
     ...problemSources.toSearch(filters),
-    defaultSort: filters.defaultSort,
     participation: filters.participation === "all" ? undefined : filters.participation,
     // Remove the legacy parameter when editing or resetting an old shared link.
     view: undefined,

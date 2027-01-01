@@ -24,6 +24,7 @@ import { combineProblems } from "./combinedTrainingModel.js";
 import {
   defaultProblemFilters,
   problemFilterUrlConfig,
+  problemSortingUrlConfig,
   contestFilterUrlConfig,
   validateProblemSearch,
   validateContestSearch,
@@ -179,6 +180,7 @@ describe("combined Problems", () => {
     const table = within(screen.getByRole("table"));
     const order = () => table.getAllByRole("link").map(link => link.textContent);
     const qoj = table.getByRole("link", { name: /Unrated QOJ/ }).textContent;
+    fireEvent.click(table.getByRole("button", { name: /Rating,/ }));
     const ascending = [qoj, "A. Warmup", "Task 900", "B. Shared problem", "Task 1600", "C. Hard problem"];
     expect(order()).toEqual(ascending);
     expect(table.getAllByRole("img", { name: "User Problems" })).toHaveLength(2);
@@ -250,8 +252,9 @@ describe("combined Problems", () => {
     expect(screen.getByRole("link", { name: "A. Item 0" })).toBeInTheDocument();
     expect(getId).toHaveBeenCalled();
     expect(getId.mock.calls.length).toBeLessThan(250);
-    getId.mockClear();
     fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
+    getId.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Rating, sorted ascending" }));
     expect(screen.getByRole("link", { name: "A. Item 7999" })).toBeInTheDocument();
     expect(getId).toHaveBeenCalled();
     expect(getId.mock.calls.length).toBeLessThan(250);
@@ -263,6 +266,7 @@ describe("combined Problems", () => {
     const sort = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
     const [warmup, shared, hard] = ["A. Warmup", "B. Shared problem", "C. Hard problem"];
     const qoj = screen.getByRole("link", { name: /Unrated QOJ/ }).textContent;
+    sort(/Rating,/);
     expect(order()).toEqual([qoj, warmup, shared, hard]);
     sort(/Friends,/);
     expect(order()).toEqual([shared, hard, warmup, qoj]);
@@ -274,20 +278,18 @@ describe("combined Problems", () => {
     expect(order()).toEqual([qoj, warmup, shared, hard]);
   });
 
-  it("sorts by descending practice score on the first click and keeps unrated problems last", () => {
+  it("defaults to highest practice score and keeps unrated problems last in both directions", () => {
     const level = { rating: 1300, seed: 1300, contests: 2, source: "contests" } as const;
     const rows = combineProblems(catalog.rows, upsolving).map(row => ({
       ...row, ...(row.rating > 0 && { practice: practiceScore(row.rating, level, 4, 2) })
     }));
     render(<ProblemsTable snapshotRows={rows} upsolving={[]} />);
     const order = () => screen.getAllByRole("link").map(link => link.textContent);
-    const initial = order();
-    const sort = () => fireEvent.click(screen.getByRole("button", { name: /Score,/ }));
-    sort();
-    expect(order()).toEqual([initial[2], initial[1], initial[3], initial[0]]);
+    const unrated = expect.stringContaining("Unrated QOJ");
+    expect(order()).toEqual(["B. Shared problem", "A. Warmup", "C. Hard problem", unrated]);
     expect(screen.getByRole("button", { name: "Explain score 115 for B. Shared problem" })).toBeVisible();
-    sort();
-    expect(order()).toEqual([initial[3], initial[1], initial[2], initial[0]]);
+    fireEvent.click(screen.getByRole("button", { name: "Score, sorted descending" }));
+    expect(order()).toEqual(["C. Hard problem", "A. Warmup", "B. Shared problem", unrated]);
   });
 
   it("opens Participated topic practice in ascending rating order up to the cap, including retries", () => {
@@ -298,16 +300,15 @@ describe("combined Problems", () => {
       inUpsolving: rating !== 1200, hasSubmission: rating === 1400,
       status: rating === 1400 ? "attempted" as const : "upsolved" as const, practice: practiceScore(rating, level)
     }));
-    const search = compareTopics(rows).results[0]!.search;
-    const filters = problemFilterUrlConfig.fromSearch({ ...validateProblemSearch(search) });
+    const search = { ...validateProblemSearch(compareTopics(rows).results[0]!.search) };
+    const filters = problemFilterUrlConfig.fromSearch(search);
     expect(filters.minRating).toBeUndefined();
     expect(filters.maxRating).toBe(1600);
-    expect(problemFilterUrlConfig.toSearch(filters).defaultSort).toBe("rating-asc");
-    render(<ProblemsTable snapshotRows={rows} filters={filters} upsolving={[]} />);
+    const sorting = problemSortingUrlConfig.fromSearch(search);
+    render(<ProblemsTable snapshotRows={rows} filters={filters} sorting={sorting} upsolving={[]} />);
     const order = () => screen.getAllByRole("link").map(link => link.textContent);
     expect(order()).toEqual(["Pick 800", "Pick 1400", "Pick 1600"]);
-    fireEvent.click(screen.getByRole("button", { name: "Rating, sorted ascending" }));
-    expect(order()).toEqual(["Pick 1600", "Pick 1400", "Pick 800"]);
+    expect(screen.getByRole("button", { name: "Rating, sorted ascending" })).toBeVisible();
   });
 
   it("defaults Participated to highest Score, honors manual sorting and explains timed solves", async () => {
@@ -331,7 +332,8 @@ describe("combined Problems", () => {
     selectContestScope("All");
     expect(screen.getByRole("button", { name: "Rating, sorted ascending" })).toBeVisible();
     selectContestScope("Participated");
-    expect(order()[0]).toBe("E. River Crossings");
+    expect(order()[0]).toContain("Unrated QOJ");
+    expect(screen.getByRole("button", { name: "Rating, sorted ascending" })).toBeVisible();
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     try {
       fireEvent.click(screen.getByRole("button", { name: /Explain score 106 for E/ }));
@@ -627,6 +629,37 @@ describe("combined Contests", () => {
   });
 });
 describe("combined filter URLs", () => {
+  it("round trips each sortable Problems column in both directions", () => {
+    for (const id of ["rating", "score", "solvePercentage", "friendSolvedCount", "solvedAt"]) {
+      for (const desc of [true, false]) {
+        const sorting = [{ id, desc }];
+        const search = validateProblemSearch(problemSortingUrlConfig.toSearch(sorting));
+        expect(search).toMatchObject({ sort: id, direction: desc ? "desc" : "asc" });
+        expect(problemSortingUrlConfig.fromSearch({ ...search })).toEqual(sorting);
+      }
+    }
+  });
+
+  it("uses highest Score for missing or invalid sort pairs regardless of participation and status", () => {
+    for (const params of [
+      {}, { participation: "participated" }, { participation: "not-participated" }, { status: "solved" },
+      { sort: "rating" }, { direction: "asc" }, { sort: "rating", direction: "invalid" },
+      { sort: "actions", direction: "asc" }, { sort: ["rating"], direction: "asc" },
+    ]) {
+      const search = validateProblemSearch(params);
+      expect(search.sort).toBeUndefined();
+      expect(search.direction).toBeUndefined();
+      expect(problemSortingUrlConfig.fromSearch({ ...search })).toEqual([{ id: "score", desc: true }]);
+    }
+  });
+
+  it("migrates old Weak topics links without overriding a newer explicit sort", () => {
+    const legacy = { defaultSort: "rating-asc", participation: "participated" };
+    expect(validateProblemSearch(legacy)).toMatchObject({ sort: "rating", direction: "asc", defaultSort: undefined });
+    expect(validateProblemSearch({ ...legacy, sort: "score", direction: "desc" }))
+      .toMatchObject({ sort: "score", direction: "desc", defaultSort: undefined });
+  });
+
   it("round trips participation, custom filters, and cleared selections without a problem view", () => {
     for (const preset of [
       defaultProblemFilters,

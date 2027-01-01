@@ -16,7 +16,7 @@ import {
 
 type SearchRecord = Record<string, unknown>;
 type NavigateSearch = (options: {
-  readonly replace: true;
+  readonly replace: boolean;
   readonly search: (previous: SearchRecord) => SearchRecord;
 }) => Promise<void>;
 
@@ -69,6 +69,7 @@ export interface LeaderboardFilterState {
 }
 
 export interface UrlFilterConfig<TFilterState> {
+  readonly history?: "replace" | "push";
   readonly fromSearch: (search: SearchRecord) => TFilterState;
   readonly toSearch: (filters: TFilterState) => SearchRecord;
 }
@@ -262,7 +263,7 @@ export const useUrlTableFilters = <TFilterState,>(
   const navigateSearch = navigate as unknown as NavigateSearch;
   const onFiltersChange = useCallback<OnChangeFn<TFilterState>>((updater) => {
     void navigateSearch({
-      replace: true,
+      replace: config.history !== "push",
       search: (previous) => ({
         ...previous,
         ...config.toSearch(functionalUpdate(updater, config.fromSearch(previous as SearchRecord)))

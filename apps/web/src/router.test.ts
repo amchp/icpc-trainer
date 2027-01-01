@@ -4,9 +4,10 @@ import { router } from "./router.js";
 
 describe("router", () => {
   it("preserves legacy problem and contest URLs as filtered combined views", async () => {
-    await router.navigate({ to: "/upsolving", search: { q: "regional", status: "in_progress", judges: "qoj" } });
+    const search = { q: "regional", status: "in_progress", judges: "qoj", sort: "solvePercentage", direction: "asc" } as const;
+    await router.navigate({ to: "/upsolving", search });
     expect(router.state.location.pathname).toBe("/find-problems");
-    expect(router.state.location.search).toMatchObject({ participation: "participated", q: "regional", status: "in_progress", judges: "qoj" });
+    expect(router.state.location.search).toMatchObject({ ...search, participation: "participated" });
     expect(router.state.location.search).not.toHaveProperty("view");
     await router.navigate({ to: "/contest-finder", search: { q: "alice", judges: "qoj" } });
     expect(router.state.location.pathname).toBe("/contests");

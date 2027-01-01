@@ -15,7 +15,7 @@ const connectJudge = { id: "connectJudge", to: appPaths.connectJudges, search: {
 const activities = [
   { id: "findProblems", to: appPaths.findProblems, search: {}, icon: Search },
   { id: "upsolving", to: appPaths.findProblems, search: { participation: "participated" }, icon: ListRestart },
-  { id: "recentlySolved", to: appPaths.findProblems, search: { status: "solved" }, icon: History },
+  { id: "recentlySolved", to: appPaths.findProblems, search: { status: "solved", sort: "solvedAt", direction: "desc" }, icon: History },
   { id: "findContest", to: appPaths.contests, search: { participation: "not-participated" }, icon: Trophy },
   learn,
   { id: "addProfiles", to: appPaths.profiles, search: {}, icon: UserPlus },
