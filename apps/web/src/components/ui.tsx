@@ -125,9 +125,10 @@ export function Badge({
 
 export function DropdownContent({
   align = "end",
+  heightLimit = 320,
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & { readonly align?: "start" | "end" }): React.JSX.Element {
+}: React.HTMLAttributes<HTMLDivElement> & { readonly align?: "start" | "end"; readonly heightLimit?: number | "viewport" }): React.JSX.Element {
   const menuRef = React.useRef<HTMLDivElement>(null);
 
   React.useLayoutEffect(() => {
@@ -146,9 +147,10 @@ export function DropdownContent({
       const margin = 8;
       const below = Math.max(0, window.innerHeight - anchor.bottom - gap - margin);
       const above = Math.max(0, anchor.top - gap - margin);
-      const desiredHeight = Math.min(menu.scrollHeight + 2, 320);
+      const limit = heightLimit === "viewport" ? window.innerHeight : heightLimit;
+      const desiredHeight = Math.min(menu.scrollHeight + 2, limit);
       const opensAbove = desiredHeight > below && above > below;
-      menu.style.maxHeight = `${Math.min(320, opensAbove ? above : below)}px`;
+      menu.style.maxHeight = `${Math.min(limit, opensAbove ? above : below)}px`;
       const bounds = menu.getBoundingClientRect();
       const preferredLeft = align === "start" ? anchor.left : anchor.right - bounds.width;
       menu.style.left = `${Math.max(margin, Math.min(preferredLeft, window.innerWidth - bounds.width - margin))}px`;
@@ -167,7 +169,7 @@ export function DropdownContent({
       observer?.disconnect();
       menu.hidePopover?.();
     };
-  }, [align]);
+  }, [align, heightLimit]);
 
   return (
     <div

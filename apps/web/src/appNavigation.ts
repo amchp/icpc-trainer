@@ -41,6 +41,11 @@ export const appPaths = {
 
 export type NavGroupId = "practice" | "learn" | "community";
 
+// Upsolving shares the Problems page, but has its own menu identity and preset.
+export const navDestination = (path: string) => path === appPaths.upsolving
+  ? { to: appPaths.findProblems, search: { participation: "participated" as const } }
+  : { to: path };
+
 export interface NavItem {
   readonly to: string;
   readonly label: string;
@@ -77,6 +82,7 @@ export const protectedNavGroups = (t: TFunction<"shell">): readonly NavGroup[] =
     label: t("groups.practice"),
     items: [
       navItem(t, "findProblems", appPaths.findProblems),
+      navItem(t, "upsolving", appPaths.upsolving),
       navItem(t, "contests", appPaths.contests),
       navItem(t, "revisits", appPaths.revisits),
       navItem(t, "weakTopics", appPaths.weakTopics),

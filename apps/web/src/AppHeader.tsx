@@ -24,7 +24,11 @@ function AuthenticatedHeader(): React.JSX.Element {
   const { t } = useTranslation("shell");
   const navigate = useNavigate();
   const { locale, selectLocale } = useLocale();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useRouterState({
+    select: ({ location }) => location.pathname === appPaths.findProblems && location.search?.participation === "participated"
+      ? appPaths.upsolving
+      : location.pathname
+  });
   const [openGroupId, setOpenGroupId] = useState<NavGroupId | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const openPalette = useCallback(() => {

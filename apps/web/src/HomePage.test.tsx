@@ -18,15 +18,16 @@ vi.mock("./useLeetcode.js", () => ({ useLeetcodeStatus: () => ({ data: connectio
 vi.mock("./useProblemIntent.js", () => ({ useProblemIntent: () => ({}) }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, search, ...props }: { children: ReactNode; to: string; search?: Record<string, string> }) => {
+  Link: ({ children, to, search, hash, ...props }: { children: ReactNode; to: string; hash?: string; search?: Record<string, string> }) => {
     const params = new URLSearchParams(search);
-    return <a href={`${to}${params.size > 0 ? `?${params}` : ""}`} {...props}>{children}</a>;
+    return <a href={`${to}${params.size > 0 ? `?${params}` : ""}${hash ? `#${hash}` : ""}`} {...props}>{children}</a>;
   }
 }));
 
 import { HomePage } from "./HomePage.js";
+import { i18n } from "./i18n/i18n.js";
 
-const activityLinks = () => within(screen.getByRole("navigation", { name: "Choose your next activity" })).getAllByRole("link");
+const activityLinks = () => within(screen.getByRole("navigation")).getAllByRole("link");
 
 beforeEach(() => {
   connection.status = "ready";
@@ -35,91 +36,97 @@ beforeEach(() => {
   connection.refresh.mockReset();
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage("en");
+});
 
 describe("HomePage", () => {
-  it("offers only Connect a judge and Learn when no judge is connected", () => {
-    render(<HomePage />);
+  it("keeps core tools available while checking connections and after setup", () => {
+    connection.status = "loading";
+    const { rerender } = render(<HomePage />);
+    const destinations = [
+      "/find-problems", "/find-problems?participation=participated", "/revisit", "/weak-topics", "/weekly-recap",
+      "/contests", "/contests?participation=not-participated", "/contests?participation=participated",
+      "/resources", "/animations", "/profiles", "/friends", "/leaderboard", "/judges", "/judges#mcp"
+    ];
+    expect(activityLinks().map(link => link.getAttribute("href"))).toEqual(destinations);
+    expect(screen.queryByText(/leetcode/i)).not.toBeInTheDocument();
 
-    expect(activityLinks()).toEqual([
-      screen.getByRole("link", { name: "Connect a judge" }),
-      screen.getByRole("link", { name: "Learn" })
-    ]);
-    expect(activityLinks().map((link) => link.getAttribute("href"))).toEqual(["/connect-judges", "/resources"]);
-    expect(screen.queryByRole("link", { name: "Add profiles" })).not.toBeInTheDocument();
-  });
-
-  it("offers practice without contest features for a LeetCode-only connection", () => {
+    connection.status = "ready";
+    rerender(<HomePage />);
+    expect(screen.getByRole("link", { name: "Connect a judge" })).toHaveAttribute("href", "/connect-judges");
     connection.leetcode = { expired: false };
-    render(<HomePage />);
-    expect(activityLinks().map(link => link.getAttribute("href"))).toEqual(["/find-problems", "/find-problems?status=solved", "/resources", "/connect-judges"]);
+    rerender(<HomePage />);
+    expect(screen.getByRole("link", { name: "Judges" })).toHaveAttribute("href", "/judges");
+    const menu = within(screen.getByRole("navigation"));
+    expect(menu.queryByText("Recently solved")).not.toBeInTheDocument();
+    const community = within(menu.getByRole("region", { name: "Community" }));
+    expect(community.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/profiles", "/friends", "/leaderboard"]);
   });
 
-  it("offers all eight destinations with a connected judge without loading profiles or submissions", () => {
+  it.each([
+    ["leetcode", "Judges", "/judges"],
+    ["mcp", "MCP connection", "/judges#mcp"],
+    ["journal", "Weekly recap", "/weekly-recap"],
+    ["recently solved", "Weekly recap", "/weekly-recap"],
+    ["upsolving", "Upsolving", "/find-problems?participation=participated"],
+    ["find contest", "Find a Contest", "/contests?participation=not-participated"],
+    ["contest history", "Contest History", "/contests?participation=participated"],
+    ["graph theory", "Graph Theory", "/resources/graph-theory"],
+    ["contests", "Contests", "/contests"],
+    ["add friends", "Friends", "/friends"]
+  ])("finds %s through its destination", (query, name, href) => {
     connection.hasConnectedJudge = true;
     render(<HomePage />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+    expect(activityLinks()[0]).toHaveAccessibleName(name);
+    expect(activityLinks()[0]).toHaveAttribute("href", href);
+  });
 
-    const labels = ["Find problems", "Upsolving", "Recently solved", "Find contest", "Learn", "Add profiles", "Add friends", "Connect a judge"];
-    const destinations = ["/find-problems", "/find-problems?participation=participated", "/weekly-recap", "/contests?participation=not-participated", "/resources", "/profiles", "/friends", "/connect-judges"];
-    expect(activityLinks()).toHaveLength(8);
-    for (const [index, name] of labels.entries()) {
-      expect(activityLinks()[index]).toBe(screen.getByRole("link", { name }));
-      expect(activityLinks()[index]).toHaveAttribute("href", destinations[index]);
+  it("prioritizes Spanish page names and finds the visible setup action", async () => {
+    await i18n.changeLanguage("es");
+    render(<HomePage />);
+    const input = screen.getByRole("searchbox");
+    for (const [value, href] of [
+      ["Concursos", "/contests"], ["Jueces", "/judges"], ["Conectar un juez", "/connect-judges"],
+      ["clasificacion", "/leaderboard"], ["buscar problemas", "/find-problems"]
+    ]) {
+      fireEvent.change(input, { target: { value } });
+      expect(activityLinks()[0]).toHaveAttribute("href", href);
     }
   });
 
-  it("updates the menu when the shared judge connection changes", () => {
-    const { rerender } = render(<HomePage />);
-    expect(activityLinks()).toHaveLength(2);
-
-    connection.hasConnectedJudge = true;
-    rerender(<HomePage />);
-    expect(activityLinks()).toHaveLength(8);
-
-    connection.hasConnectedJudge = false;
-    rerender(<HomePage />);
-    expect(activityLinks()).toHaveLength(2);
-    expect(screen.queryByRole("link", { name: "Find problems" })).not.toBeInTheDocument();
+  it("supports keyboard navigation, empty results and returning to core tools", () => {
+    render(<HomePage />);
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "xyzzy" } });
+    expect(screen.getByRole("status")).toHaveTextContent("No matches");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: "practice" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    const links = activityLinks();
+    expect(links[0]).toHaveFocus();
+    fireEvent.keyDown(links[0]!, { key: "ArrowDown" });
+    expect(links[1]).toHaveFocus();
+    fireEvent.keyDown(links[1]!, { key: "Escape" });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("link", { name: "Friends" })).toBeVisible();
   });
 
-  it("waits for connection status before deciding which menu to display", () => {
-    connection.status = "loading";
-    const { rerender } = render(<HomePage />);
-
-    expect(screen.getByRole("status", { name: "Loading your options…" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Connect a judge" })).not.toBeInTheDocument();
-    connection.status = "ready";
-    connection.hasConnectedJudge = true;
-    rerender(<HomePage />);
-    expect(screen.getByRole("link", { name: "Find problems" })).toBeInTheDocument();
-  });
-
-  it("keeps learning and connection setup accessible on errors and handles retry failures", async () => {
+  it("keeps tools available when connection checks fail and allows retries", async () => {
     connection.status = "error";
     connection.refresh.mockRejectedValueOnce(new Error("Unavailable"));
-    connection.refresh.mockImplementationOnce(async () => {
-      connection.status = "ready";
-      connection.hasConnectedJudge = true;
-    });
+    connection.refresh.mockImplementationOnce(async () => { connection.status = "ready"; });
     render(<HomePage />);
-
-    expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t check your judge connections");
-    expect(screen.getByRole("link", { name: "Learn" })).toHaveAttribute("href", "/resources");
-    expect(screen.getByRole("link", { name: "Connect a judge" })).toHaveAttribute("href", "/connect-judges");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Problems" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
-    expect(screen.getByRole("alert")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("link", { name: "Find problems" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Connect a judge" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("keeps the last known connected menu if the connection event stream fails", () => {
-    connection.status = "error";
-    connection.hasConnectedJudge = true;
-    render(<HomePage />);
-
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(activityLinks()).toHaveLength(8);
   });
 });

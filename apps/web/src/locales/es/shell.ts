@@ -6,27 +6,23 @@ export const shell = {
   },
   home: {
     title: "¿Qué te gustaría hacer?",
-    noJudgeSubtitle: "Conecta un juez para sincronizar tu entrenamiento o empieza a aprender de inmediato.",
+    placeholder: "Busca páginas y guías…",
+    clear: "Borrar búsqueda",
     activitiesLabel: "Elige tu próxima actividad",
-    loading: "Cargando tus opciones…",
-    connectionError: "No pudimos comprobar tus conexiones con los jueces. Inténtalo de nuevo para ver todas tus opciones. Puedes conectar un juez o aprender.",
-    activities: {
-      findProblems: { title: "Buscar problemas", description: "Encuentra tu próximo problema por dificultad, juez o tema." },
-      upsolving: { title: "Upsolving", description: "Termina los problemas pendientes de concursos que tus perfiles han simulado." },
-      recentlySolved: { title: "Resueltos recientemente", description: "Revisa los últimos problemas que resolviste y anota lo que aprendiste." },
-      findContest: { title: "Buscar concurso", description: "Descubre concursos que no has hecho a partir de la participación de tus amigos." },
-      learn: { title: "Aprender", description: "Sigue una guía de aprendizaje o explora una visualización de algoritmos." },
-      addProfiles: { title: "Agregar perfiles", description: "Agrega tus propios handles de jueces para seguir tus problemas resueltos y tu progreso de upsolving." },
-      addFriends: { title: "Agregar amigos", description: "Agrega los handles de tus amigos para descubrir concursos donde practicar." },
-      connectJudge: { title: "Conectar un juez", description: "Conecta Codeforces o QOJ para sincronizar tus perfiles e historial de concursos." }
-    }
+    noJudgeSubtitle: "Sincroniza tus concursos y envíos.",
+    connectJudge: "Conectar un juez",
+    connectionError: "No pudimos comprobar tus conexiones con los jueces.",
+    mcp: "Conexión MCP",
+    mcpDescription: "Revisa tus envíos con un agente de IA",
+    journalKeywords: "resueltos recientemente editorial errores notas completados revisar soluciones",
+    history: "Compara veredictos y tiempos"
   },
   nav: {
     revisits: "Problemas para repasar",
     weakTopics: "Temas por mejorar",
     findProblems: "Problemas",
     upsolving: "Upsolving",
-    contests: "Contests",
+    contests: "Concursos",
     recap: "Resumen semanal",
     contestFinder: "Buscar un concurso",
     resources: "Guías",
@@ -37,17 +33,17 @@ export const shell = {
     leaderboard: "Clasificación"
   },
   navDescriptions: {
-    revisits: "Recuerda soluciones difíciles de tu diario",
-    weakTopics: "Identifica qué te cuesta y practica a tu nivel",
-    recap: "Revisa los envíos del equipo y compara el progreso semanal",
-    findProblems: "Descubre problemas y continúa con el upsolving",
-    upsolving: "Termina problemas de concursos que ya hiciste",
+    revisits: "Recuerda cómo resolviste problemas difíciles",
+    weakTopics: "Practica los temas que más te cuestan",
+    recap: "Revisa los envíos y actualiza tu diario",
+    findProblems: "Busca problemas por dificultad o tema",
+    upsolving: "Termina problemas de concursos anteriores",
     contestFinder: "Encuentra concursos que no has hecho",
-    contests: "Busca contests y revisa tu progreso",
-    resources: "Ruta paso a paso de los temas clave",
+    contests: "Explora concursos por juez y duración",
+    resources: "Aprende algoritmos paso a paso",
     animations: "Recorridos interactivos de algoritmos",
     profiles: "Administra tus cuentas de jueces",
-    friends: "Personas cuyos concursos guían tus elecciones",
+    friends: "Sigue a otros concursantes",
     leaderboard: "Clasificación por problemas resueltos"
   },
   groups: {
@@ -84,7 +80,10 @@ export const shell = {
     selectHint: "para abrir",
     closeHint: "para cerrar",
     guideStep: "Guía {{step}} de {{total}}",
-    judgesDescription: "Conecta tus cuentas de Codeforces y QOJ"
+    add: "agregar",
+    problemKeywords: "buscar agregar privados etiquetas filtro equipo score puntaje dificultad tema",
+    contestKeywords: "contests duración filtro resultados posiciones",
+    judgesDescription: "Administra jueces e importaciones"
   },
   preparingSession: "Preparando tu sesión...",
   loadingAccount: "Cargando tu cuenta...",

@@ -69,6 +69,16 @@ describe("CommandPalette", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
+  it("links MCP searches directly to setup in Judges", () => {
+    render(<Harness />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "MCP" } });
+    expect(screen.getByRole("option")).toHaveAccessibleName("MCP connection");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/judges", hash: "mcp" });
+  });
+
   it("moves the active option with arrow keys and shows an empty state", () => {
     render(<Harness />);
     fireEvent.keyDown(window, { key: "K", metaKey: true });
