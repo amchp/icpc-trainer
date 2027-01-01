@@ -69,6 +69,39 @@ describe("contest detail", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  it("pools QOJ participants by default and resets the solve filter when switching fields", () => {
+    const group = (times: number[]) => ({
+      total: 1, peers: times.length, stats: { A: { solves: times.length, times } }
+    });
+    render(<ContestTimeline contestLink="https://qoj.ac/contest/407" duration={18000} run={{
+      comparison: "qoj", profile: "me", size: 1, virtual: true, peers: 1,
+      bySolved: [group([900])], qojOriginal: [group([120, 300]), {
+        total: 0, peers: 1, stats: { A: { solves: 0, times: [] } }
+      }],
+      problems: [{ index: "A", name: "Cake", solved: true, elapsed: 600,
+        known: 1, solves: 1, timed: 1, median: 900, q1: 900, q3: 900 }]
+    }} />);
+    const field = screen.getByRole("combobox", { name: "Compare with" });
+    const solves = screen.getByRole("button", { name: "Filter by solve count" });
+    const chart = screen.getByRole("img");
+    expect(field).toHaveDisplayValue("All participants (4)");
+    expect(chart).toHaveAccessibleName(/Your time 0:10 · Median 0:05 · 3 timed/);
+    expect(screen.getByRole("link")).toHaveTextContent("3 / 4");
+    fireEvent.click(solves);
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "1 solve 3 entries" }));
+    expect(screen.getByRole("link")).toHaveTextContent("3 / 3");
+    fireEvent.keyDown(solves, { key: "Escape" });
+    fireEvent.change(field, { target: { value: "original" } });
+    expect(field).toHaveDisplayValue("Original teams (3)");
+    expect(solves).toHaveTextContent("All solve counts");
+    expect(chart).toHaveAccessibleName(/Your time 0:10 · Median 0:03 · 2 timed/);
+    expect(screen.getByRole("link")).toHaveTextContent("2 / 3");
+    fireEvent.change(field, { target: { value: "virtual" } });
+    expect(field).toHaveDisplayValue("Virtual participants (1)");
+    expect(chart).toHaveAccessibleName(/Your time 0:10 · Median 0:15 · 1 timed/);
+    expect(screen.getByRole("link")).toHaveTextContent("1 / 1");
+  });
+
   function renderFilter() {
     const miss = { solves: 0, times: [] };
     return render(<ContestTimeline contestLink="https://codeforces.com/gym/104596/" duration={18000} run={{

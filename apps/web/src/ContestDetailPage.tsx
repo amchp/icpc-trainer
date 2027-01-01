@@ -4,12 +4,13 @@ import type { ContestRun, TimelineProblem, UpsolvingContestRow } from "@icpc-tra
 import { isJudgeProvider, summarizeSolveTimes } from "@icpc-trainer/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronDown, ExternalLink, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { queryKeys, tablePreview, trainingStaleTime } from "./queryKeys.js";
 import { VerdictIcon } from "./VerdictIcon.js";
+import { Select } from "./components/ui.js";
 import { SolveCountFilter } from "./SolveCountFilter.js";
 import { trpc } from "./trpc.js";
 import "./contestTimeline.css";
@@ -71,7 +72,6 @@ function AttemptTooltip({ elapsed, verdict }: Attempt) {
 }
 
 function compareGroups(problem: TimelineProblem, groups: ContestRun["bySolved"]) {
-  if (!groups.length) return problem;
   const stats = groups.map(group => group.stats[problem.index]!);
   return {
     ...problem,
@@ -86,7 +86,7 @@ function Track({ problem, duration, peers, groups, href }: {
   problem: TimelineProblem; duration: number; peers: number; groups: ContestRun["bySolved"];
 }) {
   const { t } = useTranslation("contests");
-  const p = compareGroups(problem, groups);
+  const p = groups.length ? compareGroups(problem, groups) : problem;
   const track = useRef<HTMLDivElement>(null);
   const observe = useUsage();
   const [width, setWidth] = useState(600);
@@ -179,13 +179,21 @@ export function ContestTimeline({ run, duration, contestLink }: {
   const { t } = useTranslation("contests");
   const observe = useUsage();
   const [selected, setSelected] = useState<number[]>([]);
-  const groups = run.bySolved.filter(group => selected.includes(group.total));
+  const [field, setField] = useState<"all" | "original" | "virtual">("all");
+  const original = run.qojOriginal;
+  const originalCount = original?.reduce((sum, group) => sum + group.peers, 0) ?? 0;
+  const bySolved = !original || field === "virtual" ? run.bySolved
+    : field === "original" ? original : [...original, ...run.bySolved];
+  const peers = !original || field === "virtual" ? run.peers
+    : field === "original" ? originalCount : originalCount + run.peers;
+  const groups = bySolved.filter(group => selected.includes(group.total));
   const verdicts = new Set(run.problems.flatMap(p => p.attempts?.map(a => a.verdict) ?? []));
   const timed = run.problems.filter(p => p.elapsed !== null);
   const rest = run.problems.filter(p => p.elapsed === null);
   const ticks = Array.from({ length: 6 }, (_, i) => clock(Math.round(duration * i / 5)));
   const renderRow = (problem: TimelineProblem) =>
-    <Track key={problem.index} problem={problem} duration={duration} peers={run.peers} groups={groups}
+    <Track key={problem.index} problem={original && field !== "virtual" ? compareGroups(problem, bySolved) : problem}
+      duration={duration} peers={peers} groups={groups}
       href={problem.link ?? `${contestLink.replace(/\/$/, "")}/problem/${encodeURIComponent(problem.index)}`} />;
   return (
     <section className="mt-7">
@@ -197,7 +205,25 @@ export function ContestTimeline({ run, duration, contestLink }: {
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-400">
             {t("compareWith")}
-            <SolveCountFilter run={run} groups={groups} onChange={next => {
+            {original && (
+              <div className="relative max-w-full">
+                <Select value={field} aria-label={t("compareWith")}
+                  className="h-9 w-auto max-w-full cursor-pointer appearance-none rounded-lg py-0 pr-9 font-medium"
+                  onChange={event => {
+                    const value = event.currentTarget.value;
+                    if (value !== "all" && value !== "original" && value !== "virtual") return;
+                    observe({ event: "comparison_changed" });
+                    setField(value);
+                    setSelected([]);
+                  }}>
+                  <option value="all">{t("allParticipants", { count: originalCount + run.peers })}</option>
+                  <option value="original">{t("originalTeams", { count: originalCount })}</option>
+                  <option value="virtual">{t("virtualParticipants", { count: run.peers })}</option>
+                </Select>
+                <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-zinc-500" />
+              </div>
+            )}
+            <SolveCountFilter run={run} bySolved={bySolved} selected={selected} onChange={next => {
               if (next.join() !== selected.join()) observe({ event: "comparison_changed" });
               setSelected(next);
             }} />
