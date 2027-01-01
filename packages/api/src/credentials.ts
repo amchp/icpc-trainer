@@ -1,3 +1,4 @@
+import { record } from "./analytics.js";
 import { JUDGES } from "@icpc-trainer/shared";
 import type { initTRPC } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
@@ -72,6 +73,17 @@ export const saveCredentialsInputSchema = z.discriminatedUnion("provider", [
   })
 ]);
 
+async function save({ ctx, input }: { ctx: ApiContext; input: SaveCredentialsInput }) {
+  const appUserId = requireAppUser(ctx.appUser).id;
+  await validateCredentials(ctx, input);
+  const { status, inserted } = await saveEncryptedCredential(
+    { database: ctx.database, appUserId }, input, encryptCredential(credentialPayloadFor(input))
+  );
+  publishCredentialChange(ctx, status);
+  if (inserted) record(ctx, { event: "judge_connected", provider: input.provider });
+  return status;
+}
+
 export const createCredentialsRouter = (t: TrpcInstance) =>
   t.router({
     status: t.procedure.query(({ ctx }): Promise<CredentialStatus> =>
@@ -95,48 +107,13 @@ export const createCredentialsRouter = (t: TrpcInstance) =>
         }
       }
     }),
-    create: t.procedure.input(saveCredentialsInputSchema).mutation(async ({ ctx, input }): Promise<CredentialStatus> => {
-      const appUser = requireAppUser(ctx.appUser);
-      const credentialContext = { database: ctx.database, appUserId: appUser.id };
-      await validateCredentials(ctx, input);
-
-      const status = await saveEncryptedCredential(credentialContext, input, encryptCredential(credentialPayloadFor(input)));
-      publishCredentialChange(ctx, status);
-      ctx.analytics?.capture({
-        distinctId: appUser.clerkUserId,
-        event: "judge_credentials_saved",
-        properties: { provider: input.provider, has_provider_user_key: input.providerUserKey !== undefined }
-      });
-      return status;
-    }),
-    save: t.procedure.input(saveCredentialsInputSchema).mutation(async ({ ctx, input }): Promise<CredentialStatus> => {
-      const appUser = requireAppUser(ctx.appUser);
-      const credentialContext = { database: ctx.database, appUserId: appUser.id };
-      await validateCredentials(ctx, input);
-
-      const status = await saveEncryptedCredential(credentialContext, input, encryptCredential(credentialPayloadFor(input)));
-      publishCredentialChange(ctx, status);
-      ctx.analytics?.capture({
-        distinctId: appUser.clerkUserId,
-        event: "judge_credentials_saved",
-        properties: { provider: input.provider, has_provider_user_key: input.providerUserKey !== undefined }
-      });
-      return status;
-    }),
+    create: t.procedure.input(saveCredentialsInputSchema).mutation(save),
+    save: t.procedure.input(saveCredentialsInputSchema).mutation(save),
     clear: t.procedure.input(judgeProviderSchema).mutation(async ({ ctx, input }): Promise<CredentialStatus> => {
       const appUser = requireAppUser(ctx.appUser);
-      const status = await clearCredentials({ database: ctx.database, appUserId: appUser.id }, input);
-      ctx.credentialEvents?.publish({
-        type: "changed",
-        appUserId: appUser.id,
-        status,
-        occurredAt: new Date().toISOString()
-      });
-      ctx.analytics?.capture({
-        distinctId: appUser.clerkUserId,
-        event: "judge_credentials_cleared",
-        properties: { provider: input }
-      });
+      const { status, removed } = await clearCredentials({ database: ctx.database, appUserId: appUser.id }, input);
+      publishCredentialChange(ctx, status);
+      if (removed) record(ctx, { event: "judge_disconnected", provider: input });
       return status;
     })
   });

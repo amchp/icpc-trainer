@@ -357,7 +357,17 @@ export const practiceImports = sqliteTable("practice_imports", {
   cutoff: integer("cutoff").notNull()
 }, table => [primaryKey({ columns: [table.appUserId, table.contestId] })]);
 
+// A missing row or null identifier means analytics is off.
+export const analyticsPreferences = sqliteTable("analytics_preferences", {
+  appUserId: integer("app_user_id").primaryKey().references(() => appUsers.id, { onDelete: "cascade" }),
+  distinctId: text("distinct_id"),
+  version: integer("version").notNull(),
+  changedAt: integer("changed_at", { mode: "timestamp_ms" }).notNull(),
+  entered: integer("entered", { mode: "boolean" }).notNull().default(false)
+});
+
 export const schema = {
+  analyticsPreferences,
   practiceImports,
   leetcodeProblemReviews,
   leetcodeImports,

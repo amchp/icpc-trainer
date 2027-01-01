@@ -38,10 +38,6 @@ export const createAccountRouter = (t: TrpcInstance) =>
           .set({ preferredLocale: input.locale, updatedAt: now })
           .where(eq(appUsers.id, appUser.id))
           .run();
-        ctx.analytics?.identify({
-          distinctId: appUser.clerkUserId,
-          properties: { locale: input.locale }
-        });
         return { locale: input.locale };
       })
   });

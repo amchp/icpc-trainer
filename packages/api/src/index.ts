@@ -1,3 +1,5 @@
+import { createAnalyticsRouter, type Analytics } from "./analytics.js";
+export { createAnalytics, type Analytics } from "./analytics.js";
 export { refreshUpsolvingComparisons } from "./contestDetail.js";
 export type { ContestTimeline, ContestRun, PeerStats, TimelineProblem, TimelineSubmission } from "./contestDetail.js";
 export type { ProblemCatalog, PersonalProblems, ProblemSnapshot, ProblemVersions } from "./problemSnapshot.js";
@@ -62,12 +64,6 @@ export interface CredentialStatusEventService {
   readonly subscribe: () => AsyncIterable<CredentialStatusEvent>;
 }
 
-export interface Analytics {
-  capture(params: { distinctId: string; event: string; properties?: Record<string, unknown> }): void;
-  identify(params: { distinctId: string; properties?: Record<string, unknown> }): void;
-  captureException(error: unknown, distinctId?: string): void;
-}
-
 export interface ApiContext {
   readonly database: DatabaseService;
   readonly fetchClistSolves?: FetchClistSolves;
@@ -83,6 +79,7 @@ const t = initTRPC.context<ApiContext>().create();
 
 export const appRouter = t.router({
   account: createAccountRouter(t),
+  analytics: createAnalyticsRouter(t),
   health: t.router({
     ping: t.procedure.query(async ({ ctx }): Promise<HealthStatus> => {
       const database = await Effect.runPromise(ctx.database.healthCheck);

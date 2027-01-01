@@ -322,7 +322,7 @@ it("updates personal status without changing the verdict for the selected week",
   ] as const) {
     api.activity.mockResolvedValue(rows.map(s => s.problem === "Lake" ? { ...s, manual: status } : s));
     fireEvent.click(within(group).getByRole("button", { name: label }));
-    await waitFor(() => expect(api.save).toHaveBeenLastCalledWith({ judge: "codeforces", problemJudgeId: "100B", status }));
+    await waitFor(() => expect(api.save).toHaveBeenLastCalledWith({ feature: "recap", judge: "codeforces", problemJudgeId: "100B", status }));
     await waitFor(() => {
       const actions = within(group).getAllByRole("button");
       expect(actions[0]).toBeEnabled();

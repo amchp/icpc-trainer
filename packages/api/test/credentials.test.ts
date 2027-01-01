@@ -68,7 +68,9 @@ describe("credentials router", () => {
       const database = yield* DatabaseServiceTag;
       yield* database.migrate;
       const appUser = yield* Effect.promise(() => createTestAppUser(database));
+      const actions: unknown[] = [];
       const caller = appRouter.createCaller({
+        analytics: (_, action) => actions.push(action),
         database,
         appUser,
         judges: {
@@ -96,6 +98,7 @@ describe("credentials router", () => {
         }
       }));
 
+      expect(actions).toEqual([{ event: "judge_connected", provider: "codeforces" }]);
       return {
         before,
         after: yield* Effect.promise(() => getStoredCodeforcesCredentials({ database, appUserId: appUser.id })),

@@ -1,3 +1,4 @@
+import { useFeatureView, useUsage } from "./usage.js";
 import type {
   FindProblemsOverview,
   UpsolvingProblemRow,
@@ -97,6 +98,10 @@ export function ProblemsTable({
     [snapshotRows, catalog, upsolving],
   );
   const { participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags } = filters;
+  const mode = participation === "participated" ? "upsolving" : "practice";
+  useFeatureView(mode);
+  const observe = useUsage();
+  const launch = () => observe({ event: "problem_launched", feature: mode });
   const selectedTopics = useMemo(() => [...new Set(selectedTags.map(tag => problemTopic(tag) ?? tag))], [selectedTags]);
   const catalogTags = useMemo(() => {
     const tags = new Set<string>();
@@ -226,7 +231,9 @@ export function ProblemsTable({
     setFilters(defaultProblemFilters);
   };
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden" onClick={event => {
+      if (!event.defaultPrevented && event.target instanceof Element && event.target.closest("a[data-problem]")) launch();
+    }}>
       {selected && (
         <Suspense fallback={null}>
           <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />
@@ -252,7 +259,10 @@ export function ProblemsTable({
               onClick={() => {
                 const index = Math.floor(Math.random() * count);
                 const row = visibleRows.at(index);
-                if (!partial && row) window.open("link" in row ? row.link : row.problemLink, "_blank", "noreferrer");
+                if (!partial && row) {
+                  launch();
+                  window.open("link" in row ? row.link : row.problemLink, "_blank", "noreferrer");
+                }
               }}
             >
               <Shuffle className="size-3.5" aria-hidden="true" />

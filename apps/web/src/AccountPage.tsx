@@ -1,3 +1,6 @@
+import { useUsage } from "./usage.js";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { usePreference } from "./UsageProvider.js";
 import { useLeetcodeStatus } from "./useLeetcode.js";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, Loader2, Plus, X } from "lucide-react";
@@ -17,6 +20,7 @@ import { useToaster } from "./Toaster.js";
 
 export function AccountPage(): React.JSX.Element {
   const { t } = useTranslation("judges");
+  const observe = useUsage();
   const navigate = useNavigate();
   const { connectedJudges, credentialStatus, refresh } = useConnectedJudges();
   const leetcode = useLeetcodeStatus();
@@ -44,6 +48,7 @@ export function AccountPage(): React.JSX.Element {
   const copyUrl = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
+      observe({ event: "mcp_url_copied" });
       toaster.success({ title: t("reviewCopied") });
     } catch {
       toaster.error({ title: t("reviewCopyError") });
@@ -182,6 +187,33 @@ export function AccountPage(): React.JSX.Element {
           </div>
         )}
       </section>
+      <UsagePreference />
     </main>
   );
+}
+
+function UsagePreference() {
+  const { t } = useTranslation("judges");
+  const { query, queryKey } = usePreference();
+  const client = useQueryClient();
+  const save = useMutation({
+    mutationFn: (value: boolean) => trpc.analytics.setPreference.mutate(value),
+    onSuccess: async value => {
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, value);
+    }
+  });
+  return <section className="mt-8 border-t border-zinc-800 pt-6">
+    <h2 className="font-semibold">{t("usageTitle")}</h2>
+    <p className="mt-2 max-w-2xl text-sm text-zinc-400">{t("usageDescription")}</p>
+    <div className="mt-4 flex gap-2">
+      {[false, true].map(value => <Button type="button" key={String(value)}
+        aria-pressed={query.data === value} variant={query.data === value ? "default" : "secondary"}
+        disabled={!query.isSuccess || save.isPending || query.data === value}
+        onClick={() => save.mutate(value)}>{t(value ? "usageOn" : "usageOff")}</Button>)}
+    </div>
+    {(query.isError || save.isError) && <p role="alert" className="mt-2 text-sm text-amber-200">
+      {t("usageError")} {query.isError && <button className="underline" onClick={() => void query.refetch()}>{t("usageRetry")}</button>}
+    </p>}
+  </section>;
 }

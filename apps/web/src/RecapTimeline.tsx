@@ -1,3 +1,4 @@
+import { useUsage } from "./usage.js";
 import type { RecapSubmission } from "@icpc-trainer/api";
 import { Check, ChevronDown, ChevronUp, Clock3, ExternalLink, Play, X } from "lucide-react";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -32,7 +33,7 @@ function Status({ problem: p }: { problem: RecapSubmission }) {
         aria-label={active ? label + " · " + action : action} title={action}
         className={cn("gap-1.5 border border-zinc-700 px-3 text-xs text-zinc-300", active && (progress ?
           "border-blue-400/50 bg-blue-400/15 text-blue-300 hover:bg-blue-400/20" : "border-violet-400/50 bg-violet-400/15 text-violet-300 hover:bg-violet-400/20"))}
-        onClick={() => save.mutate({ judge: p.judge, problemJudgeId: p.problemId, status: active ? null : value })}>
+        onClick={() => save.mutate({ feature: "recap", judge: p.judge, problemJudgeId: p.problemId, status: active ? null : value })}>
         <Icon size={15} />{label}
       </Button>;
     })}
@@ -46,6 +47,7 @@ function SubmissionDetail({ event }: { event: TimelineEvent }) {
   const { t } = useTranslation("recap");
   const { t: contests } = useTranslation("contests");
   const { locale } = useLocale();
+  const observe = useUsage();
   const { row, handles } = event;
   const href = submissionUrl(row);
   const name = row.problem || row.problemId;
@@ -56,7 +58,7 @@ function SubmissionDetail({ event }: { event: TimelineEvent }) {
           <VerdictIcon verdict={row.status} />{contests(`verdict.${row.status}`)}
         </span>
         <h2 className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">
-          {row.link ? <a href={row.link} target="_blank" rel="noreferrer" className="hover:text-blue-300 hover:underline">
+          {row.link ? <a onClick={() => observe({ event: "problem_launched", feature: "recap" })} href={row.link} target="_blank" rel="noreferrer" className="hover:text-blue-300 hover:underline">
             {name} <ExternalLink className="inline size-3.5 text-zinc-400" />
           </a> : name}
         </h2>

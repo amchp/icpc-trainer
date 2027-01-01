@@ -1,3 +1,4 @@
+import { record } from "./analytics.js";
 import { learningProgress, type DatabaseService } from "@icpc-trainer/db";
 import {
   LEARNING_GUIDE_IDS,
@@ -6,7 +7,7 @@ import {
   type LearningProgressStatus
 } from "@icpc-trainer/shared";
 import type { initTRPC } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import type { ApiContext } from "./index.js";
@@ -49,13 +50,13 @@ export const listLearningProgress = async (
   return rows.map(serializeRow);
 };
 
-export const startLearningGuide = async (
+const startLearningGuide = async (
   database: DatabaseService,
   appUserId: number,
   guideId: LearningGuideId
-): Promise<LearningProgressRow> => {
+) => {
   const now = new Date();
-  await database.db.insert(learningProgress).values({
+  const result = await database.db.insert(learningProgress).values({
     appUserId,
     guideId,
     status: LEARNING_PROGRESS_STATUSES.InProgress,
@@ -69,17 +70,17 @@ export const startLearningGuide = async (
     eq(learningProgress.guideId, guideId)
   )).get();
   if (row === undefined) throw new Error("Learning progress was not found after start.");
-  return serializeRow(row);
+  return { progress: serializeRow(row), changed: result.rowsAffected > 0 };
 };
 
-export const setLearningProgressStatus = async (
+const setLearningProgressStatus = async (
   database: DatabaseService,
   appUserId: number,
   guideId: LearningGuideId,
   status: LEARNING_PROGRESS_STATUSES
-): Promise<LearningProgressRow> => {
+) => {
   const now = new Date();
-  await database.db.insert(learningProgress).values({
+  const result = await database.db.insert(learningProgress).values({
     appUserId,
     guideId,
     status,
@@ -88,6 +89,7 @@ export const setLearningProgressStatus = async (
     updatedAt: now
   }).onConflictDoUpdate({
     target: [learningProgress.appUserId, learningProgress.guideId],
+    setWhere: ne(learningProgress.status, status),
     set: {
       status,
       completedAt: status === LEARNING_PROGRESS_STATUSES.Completed ? now : null,
@@ -100,40 +102,23 @@ export const setLearningProgressStatus = async (
     eq(learningProgress.guideId, guideId)
   )).get();
   if (row === undefined) throw new Error("Learning progress was not found after update.");
-  return serializeRow(row);
+  return { progress: serializeRow(row), changed: result.rowsAffected > 0 };
 };
 
 export const createLearningProgressRouter = (t: TrpcInstance) => t.router({
   list: t.procedure.query(({ ctx }) => {
     const appUser = requireAppUser(ctx.appUser);
-    ctx.analytics?.capture({ distinctId: appUser.clerkUserId, event: "learning_roadmap_viewed" });
     return listLearningProgress(ctx.database, appUser.id);
   }),
   start: t.procedure.input(guideInputSchema).mutation(async ({ ctx, input }) => {
-    const appUser = requireAppUser(ctx.appUser);
-    const existing = await ctx.database.db.select().from(learningProgress).where(and(
-      eq(learningProgress.appUserId, appUser.id),
-      eq(learningProgress.guideId, input.guideId)
-    )).get();
-    const progress = await startLearningGuide(ctx.database, appUser.id, input.guideId);
-    if (existing === undefined) {
-      ctx.analytics?.capture({
-        distinctId: appUser.clerkUserId,
-        event: "learning_guide_started",
-        properties: { guide_id: input.guideId }
-      });
-    }
+    const { progress, changed } = await startLearningGuide(ctx.database, requireAppUser(ctx.appUser).id, input.guideId);
+    if (changed) record(ctx, { event: "guide_started", guide: input.guideId });
     return progress;
   }),
   setStatus: t.procedure.input(setStatusInputSchema).mutation(async ({ ctx, input }) => {
-    const appUser = requireAppUser(ctx.appUser);
-    const progress = await setLearningProgressStatus(ctx.database, appUser.id, input.guideId, input.status);
-    if (input.status === LEARNING_PROGRESS_STATUSES.Completed) {
-      ctx.analytics?.capture({
-        distinctId: appUser.clerkUserId,
-        event: "learning_guide_completed",
-        properties: { guide_id: input.guideId }
-      });
+    const { progress, changed } = await setLearningProgressStatus(ctx.database, requireAppUser(ctx.appUser).id, input.guideId, input.status);
+    if (changed && input.status === LEARNING_PROGRESS_STATUSES.Completed) {
+      record(ctx, { event: "guide_completed", guide: input.guideId });
     }
     return progress;
   })

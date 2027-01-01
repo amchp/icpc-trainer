@@ -1,3 +1,4 @@
+import { record } from "./analytics.js";
 import { schema } from "@icpc-trainer/db";
 import { judgeFromProvider, parseContestLink, parseProblemLink, USER_TYPES } from "@icpc-trainer/shared";
 import { TRPCError, type initTRPC } from "@trpc/server";
@@ -83,10 +84,14 @@ export const createPrivateProblemsRouter = (t: TrpcInstance) => t.router({
     return changed(await ctx.database.db.update(problems).set(metadata(input)).where(target).returning(fields).get());
   }),
 
-  complete: t.procedure.input(z.strictObject({ id, completed: z.boolean() })).mutation(async ({ ctx, input }) =>
-    changed(await ctx.database.db.update(problems).set({
+  complete: t.procedure.input(z.strictObject({ id, completed: z.boolean() })).mutation(async ({ ctx, input }) => {
+    const target = owned(requireAppUser(ctx.appUser).id, input.id);
+    const row = await ctx.database.db.update(problems).set({
       completed: input.completed, difficulty: input.completed ? undefined : null, updatedAt: new Date()
-    }).where(owned(requireAppUser(ctx.appUser).id, input.id)).returning(fields).get())),
+    }).where(and(target, eq(problems.completed, !input.completed))).returning(fields).get();
+    if (row && input.completed) record(ctx, { event: "private_problem_completed" });
+    return changed(row ?? await ctx.database.db.select(fields).from(problems).where(target).get());
+  }),
 
   rate: t.procedure.input(z.strictObject({ id, difficulty: z.enum(["easy", "medium", "hard"]).nullable() }))
     .mutation(async ({ ctx, input }) => changed(await ctx.database.db.update(problems)

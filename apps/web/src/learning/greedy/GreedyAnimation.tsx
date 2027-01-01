@@ -1,3 +1,4 @@
+import { useUsage } from "../../usage.js";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,6 +28,7 @@ export function useStepPlayer(total: number): {
   readonly toggle: () => void;
 } {
   const [index, setIndex] = useState(0);
+  const observe = useUsage();
   const [playing, setPlaying] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   const last = Math.max(0, total - 1);
@@ -46,7 +48,10 @@ export function useStepPlayer(total: number): {
     setPlaying(false);
     setIndex(Math.max(0, Math.min(last, next)));
   };
-  return { index, playing, reducedMotion, last, move, toggle: () => setPlaying((value) => !value) };
+  return { index, playing, reducedMotion, last, move, toggle: () => {
+    if (!playing) observe({ event: "animation_started" });
+    setPlaying(value => !value);
+  } };
 }
 
 export function GreedyLabShell({ label, children }: { readonly label: string; readonly children: React.ReactNode }): React.JSX.Element {

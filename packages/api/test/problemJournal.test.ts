@@ -20,7 +20,10 @@ it("isolates journal entries even on a shared profile and counts only the first 
       const judges = { validateCredentials: async () => undefined };
       const first = await createTestAppUser(database, "first");
       const second = await createTestAppUser(database, "second");
-      const a = appRouter.createCaller({ database, judges, appUser: first }).problemJournal;
+      const actions: unknown[] = [];
+      const a = appRouter.createCaller({
+        database, judges, appUser: first, analytics: (_, action) => actions.push(action)
+      }).problemJournal;
       const b = appRouter.createCaller({ database, judges, appUser: second }).problemJournal;
       const timestamp = new Date("2026-01-01");
       const base = { createdAt: timestamp, updatedAt: timestamp, judge: JUDGES.Codeforces };
@@ -56,6 +59,8 @@ it("isolates journal entries even on a shared profile and counts only the first 
         await expect(a.save({ problemId: id, entry: { ...entry, tags: ["graphs", tag] } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       }
       await a.save({ problemId: id, entry });
+      await a.save({ problemId: id, entry });
+      expect(actions).toEqual([{ event: "journal_saved" }]);
       expect(await b.index()).toEqual([]);
       expect(await b.read(id)).toBeNull();
       await b.save({ problemId: id, entry: null });

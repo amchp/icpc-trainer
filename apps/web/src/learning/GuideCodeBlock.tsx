@@ -1,3 +1,4 @@
+import { useUsage } from "../usage.js";
 import "../i18n/registerProgrammingFundamentalsResources.js";
 
 import { Check, ChevronLeft, ChevronRight, Clipboard, Pause, Play, RotateCcw } from "lucide-react";
@@ -60,6 +61,7 @@ function InteractiveGuideCodeBlock<S extends GuideTraceInputSchema>({
   const { t } = useTranslation("programmingFundamentals");
   const [inputs, setInputs] = useState<GuideTraceInputValues<S>>(() => getGuideTraceDefaultInputs(trace));
   const [frameIndex, setFrameIndex] = useState(0);
+  const observe = useUsage();
   const [playing, setPlaying] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   const reportedError = useRef<string | null>(null);
@@ -103,6 +105,7 @@ function InteractiveGuideCodeBlock<S extends GuideTraceInputSchema>({
   const reset = (): void => moveTo(0);
   const togglePlayback = (): void => {
     if (reducedMotion || finalFrame) return;
+    if (!playing) observe({ event: "animation_started" });
     setPlaying((current) => !current);
   };
   const updateInput = (name: string, value: boolean | string): void => {

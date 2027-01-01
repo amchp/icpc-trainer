@@ -8,7 +8,6 @@ import {
   isJudgeError,
   unwrapEffectFailure
 } from "./judgeErrorFormatting.js";
-import { getPostHog } from "./posthog.js";
 import { CatalogError, syncLeetcodeCatalog } from "./leetcodeCatalog.js";
 import type { ServerConfig } from "./config.js";
 
@@ -87,22 +86,9 @@ export const runContestFinderCatalogSyncJob = async (
   }
 
   const leetcode = await catalog;
-  const jobResult = {
+  return {
     ok: results.every((result) => result.ok) && leetcode?.ok !== false,
     ...(leetcode && { leetcode }),
     providers: results
   };
-
-  const totalContestsUpserted = results.reduce((sum, r) => sum + r.contestsUpserted, 0);
-  getPostHog()?.capture({
-    distinctId: "server",
-    event: "catalog_sync_completed",
-    properties: {
-      ok: jobResult.ok,
-      total_contests_upserted: totalContestsUpserted,
-      provider_results: results.map((r) => ({ provider: r.provider, ok: r.ok, contests_upserted: r.contestsUpserted }))
-    }
-  });
-
-  return jobResult;
 };

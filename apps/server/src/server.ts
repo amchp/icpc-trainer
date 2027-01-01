@@ -25,7 +25,7 @@ import { runContestFinderCatalogSyncJob } from "./contestFinderCatalogSync.js";
 import { createAsyncEventHub } from "./asyncEventHub.js";
 import { createJudgeCredentialValidation } from "./judgeCredentialValidation.js";
 import { createReviewEndpoint, isReviewPath } from "./reviewMcp.js";
-import { getPostHog } from "./posthog.js";
+import { startAnalytics } from "./posthog.js";
 import type { Analytics } from "@icpc-trainer/api";
 
 type JudgeRegistry = Record<JudgeProvider, Judge>;
@@ -37,6 +37,7 @@ export interface StartedServer {
 }
 
 export interface StartServerOptions {
+  readonly analytics?: Analytics;
   readonly judgeRegistry?: JudgeRegistry;
 }
 
@@ -90,6 +91,9 @@ export const startServer = (
         )
       );
     }
+    const tracker = options.analytics ? undefined : startAnalytics(database);
+    if (tracker) yield* Effect.addFinalizer(() => Effect.promise(tracker.close));
+    const analytics = options.analytics ?? tracker?.capture;
     const credentialEvents = createAsyncEventHub<CredentialStatusEvent>();
     const judgeRegistry: JudgeRegistry = options.judgeRegistry ?? {
       codeforces: makeCodeforcesJudge(database),
@@ -120,18 +124,11 @@ export const startServer = (
       contestTimeline: cachedTimeline(interactive.contestTimeline),
       ...createJudgeCredentialValidation(database),
       ...createJudgeSyncService(judgeRegistry, database, options.judgeRegistry ? undefined :
-        ({ appUserId, provider }) => refreshUpsolvingComparisons({ database, judges: timelines(6_000) }, appUserId, provider)),
+        ({ appUserId, provider }) => refreshUpsolvingComparisons({ database, judges: timelines(6_000) }, appUserId, provider), analytics),
       ...createFriendSubmissionSyncService(database, judgeRegistry)
     };
 
-    const ph = getPostHog();
-    const analytics: Analytics | undefined = ph ? {
-      capture: (params) => ph.capture(params),
-      identify: (params) => ph.identify(params),
-      captureException: (error, distinctId) => ph.captureException(error, distinctId)
-    } : undefined;
-
-    const review = createReviewEndpoint(config, database);
+    const review = createReviewEndpoint(config, database, analytics);
     const apiContextForAppUser = (appUser: AppUser | undefined) => ({
       database,
       fetchClistSolves,
@@ -237,6 +234,7 @@ export const startServer = (
       Effect.async<void>((resume) => {
         wsHandler.broadcastReconnectNotification();
         wss.close();
+        for (const socket of wss.clients) socket.close(1001);
         server.close(() => resume(Effect.void));
       }),
     );

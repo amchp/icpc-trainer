@@ -1,7 +1,8 @@
+import { record } from "./analytics.js";
 import { defaultLeetcodeRating, leetcodeDifficulties, UPSOLVING_MANUAL_PROBLEM_STATUSES } from "@icpc-trainer/shared";
 import { schema } from "@icpc-trainer/db";
 import { TRPCError, type initTRPC } from "@trpc/server";
-import { and, eq, isNull, isNotNull } from "drizzle-orm";
+import { and, eq, ne, isNull, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { requireAppUser } from "./appUsers.js";
@@ -92,9 +93,10 @@ export const createLeetcodeRouter = (t: Trpc) => t.router({
     if (imported || detected?.solves.some(p => p.id === clistId || p.slug === problem.slug)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Solved problems cannot have a manual status." });
     }
-    await db.insert(reviews).values({ appUserId, clistId, status }).onConflictDoUpdate({
-      target: [reviews.appUserId, reviews.clistId], set: { status }
-    });
+    const write = await db.insert(reviews).values({ appUserId, clistId, status }).onConflictDoUpdate({
+      target: [reviews.appUserId, reviews.clistId], set: { status }, setWhere: ne(reviews.status, status)
+    }).run();
+    if (write.rowsAffected) record(ctx, { event: "problem_status_changed", feature: "practice", status });
     return { ok: true };
   }),
   imports: t.procedure.query(({ ctx }) => {
@@ -111,6 +113,7 @@ export const createLeetcodeRouter = (t: Trpc) => t.router({
     }));
     const table = schema.leetcodeImports;
     const changed = await db.insert(table).values(rows).onConflictDoNothing().returning({ slug: table.slug });
+    if (changed.length) record(ctx, { event: "leetcode_imported" });
     return { imported: changed.length };
   }),
   connect: t.procedure.input(credentials).mutation(async ({ ctx, input }) => {
@@ -130,11 +133,15 @@ export const createLeetcodeRouter = (t: Trpc) => t.router({
   // Acknowledge this connection once. Normal syncs continue to update its solves.
   confirmSolves: t.procedure.input(z.object({ checkedAt: z.number().int() }).strict()).mutation(async ({ ctx, input }) => {
     const { db, owner } = scope(ctx);
-    const saved = await db.update(progress).set({ reviewed: true }).where(and(
+    const valid = and(
       owner, eq(progress.checkedAt, input.checkedAt), isNull(progress.pending),
       eq(progress.failed, false), isNotNull(progress.encryptedKey)
-    )).returning({ id: progress.appUserId });
-    if (!saved.length) throw new TRPCError({ code: "CONFLICT" });
+    );
+    const saved = await db.update(progress).set({ reviewed: true }).where(and(valid, eq(progress.reviewed, false))).run();
+    if (saved.rowsAffected) record(ctx, { event: "leetcode_confirmed" });
+    else if (!await db.select({ id: progress.appUserId }).from(progress).where(valid).get()) {
+      throw new TRPCError({ code: "CONFLICT" });
+    }
   }),
   disconnect: t.procedure.mutation(async ({ ctx }) => {
     const { db, owner } = scope(ctx);

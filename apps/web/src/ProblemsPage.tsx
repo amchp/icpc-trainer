@@ -85,6 +85,7 @@ export function ProblemsPage({
             saving={mutation.isPending || lc.mutation.isPending}
             onStatusChange={(row, status) =>
               mutation.mutate({
+                feature: filters?.participation === "participated" ? "upsolving" : "practice",
                 judge: judgeFromProvider(row.judge),
                 problemJudgeId: row.problemJudgeId,
                 status,

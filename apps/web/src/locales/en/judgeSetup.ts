@@ -1,4 +1,10 @@
 export const judgeSetup = {
+  usageTitle: "Optional usage analytics",
+  usageDescription: "Share feature actions with PostHog under a random account ID to help improve Trainer. This includes MCP usage and public guide IDs. We exclude searches, profiles, submissions, notes, code and credentials. Turn this off anytime to stop future collection.",
+  usageOff: "Off",
+  usageOn: "On",
+  usageError: "Could not confirm your preference.",
+  usageRetry: "Try again",
   skip: "Skip for now",
   skipDescription: "Return to the dashboard to choose what to do next. You can connect a judge later from Judges.",
   title: "Judges",

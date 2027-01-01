@@ -1,3 +1,4 @@
+import { useFeatureView, useUsage } from "./usage.js";
 import "./i18n/registerContestDetailResources.js";
 import type { ContestRun, TimelineProblem, UpsolvingContestRow } from "@icpc-trainer/api";
 import { isJudgeProvider, summarizeSolveTimes } from "@icpc-trainer/shared";
@@ -87,6 +88,7 @@ function Track({ problem, duration, peers, groups, href }: {
   const { t } = useTranslation("contests");
   const p = compareGroups(problem, groups);
   const track = useRef<HTMLDivElement>(null);
+  const observe = useUsage();
   const [width, setWidth] = useState(600);
   useLayoutEffect(() => {
     const element = track.current;
@@ -126,7 +128,10 @@ function Track({ problem, duration, peers, groups, href }: {
     t("timed", { count: p.timed }), delta
   ].filter(Boolean).join(" · ");
   return (
-    <a className="ct-row group" href={href} target="_blank" rel="noopener noreferrer" title={summary}>
+    <a className="ct-row group" href={href} target="_blank" rel="noopener noreferrer" title={summary}
+      onClick={event => {
+        if (!event.defaultPrevented) observe({ event: "problem_launched", feature: "contest_review" });
+      }}>
       <div className="ct-name">
         <span className="font-mono text-zinc-400">{p.index}</span>
         <div>
@@ -172,6 +177,7 @@ export function ContestTimeline({ run, duration, contestLink }: {
   run: ContestRun; duration: number; contestLink: string;
 }) {
   const { t } = useTranslation("contests");
+  const observe = useUsage();
   const [selected, setSelected] = useState<number[]>([]);
   const groups = run.bySolved.filter(group => selected.includes(group.total));
   const verdicts = new Set(run.problems.flatMap(p => p.attempts?.map(a => a.verdict) ?? []));
@@ -191,7 +197,10 @@ export function ContestTimeline({ run, duration, contestLink }: {
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-400">
             {t("compareWith")}
-            <SolveCountFilter run={run} groups={groups} onChange={setSelected} />
+            <SolveCountFilter run={run} groups={groups} onChange={next => {
+              if (next.join() !== selected.join()) observe({ event: "comparison_changed" });
+              setSelected(next);
+            }} />
           </div>
         </div>
         <div className="ct-key">
@@ -258,6 +267,9 @@ export function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj";
     refetchOnWindowFocus: false,
     retry: false
   });
+  const observe = useUsage();
+  useFeatureView(query.data?.timeline.state === "ready" || query.data?.catalog.length ? "contest_review" : null,
+    judge + "/" + judgeId);
   if (query.isPending) {
     // Navigation from the table can show the contest immediately, even on
     // the first visit while the judge is still preparing the standings.
@@ -308,7 +320,7 @@ export function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj";
                   <span>{t("profiles")}</span>
                   <span className="text-right">{t("reported")}</span>
                 </div>
-                {catalog.map(p => <a key={p.link} href={p.link} target="_blank" rel="noopener noreferrer"
+                {catalog.map(p => <a key={p.link} onClick={() => observe({ event: "problem_launched", feature: "contest_review" })} href={p.link} target="_blank" rel="noopener noreferrer"
                   aria-label={`${p.name} · ${t(p.progress ?? "noRecord")} · ${t("reported")} ${p.solves}`}
                   className="group col-span-full grid grid-cols-subgrid items-center border-t border-zinc-800 px-3 py-3">
                   <span className="break-words pr-2 underline-offset-4 group-hover:underline group-focus-visible:underline">{p.name}</span>

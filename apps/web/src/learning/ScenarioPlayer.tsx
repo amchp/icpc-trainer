@@ -1,3 +1,4 @@
+import { useUsage } from "../usage.js";
 import "../i18n/registerProgrammingFundamentalsResources.js";
 
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
@@ -40,6 +41,7 @@ export function ScenarioPlayer({ label, presets, intervalMs = 1400, accent = "em
   const { t } = useTranslation("programmingFundamentals");
   const [selectedId, setSelectedId] = useState(() => presets[0]?.id ?? "");
   const [frameIndex, setFrameIndex] = useState(0);
+  const observe = useUsage();
   const [playing, setPlaying] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   const rawId = useId().replace(/:/g, "");
@@ -132,7 +134,10 @@ export function ScenarioPlayer({ label, presets, intervalMs = 1400, accent = "em
                   aria-describedby={reducedMotion ? reducedMotionId : undefined}
                   className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-40", colors.play)}
                   onClick={() => {
-                    if (!reducedMotion && !finalFrame) setPlaying((current) => !current);
+                    if (!reducedMotion && !finalFrame) {
+                      if (!playing) observe({ event: "animation_started" });
+                      setPlaying(current => !current);
+                    }
                   }}
                 >
                   {playing ? <Pause className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}

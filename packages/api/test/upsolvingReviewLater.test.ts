@@ -48,11 +48,18 @@ describe("manual Upsolving status", () => {
       const { database, appUser, otherAppUser, user, problems, now, callerFor } = yield* seed();
       yield* Effect.promise(() => database.db.delete(schema.userContestStates).run());
       const problem = problems.find((row) => row.judgeId === "100C")!;
-      const caller = callerFor(appUser);
+      const actions: unknown[] = [];
+      const caller = appRouter.createCaller({
+        database, appUser, judges: { validateCredentials: async () => undefined },
+        analytics: (_, action) => actions.push(action)
+      });
       const otherCaller = callerFor(otherAppUser);
       const input = { judge: JUDGES.Codeforces, problemJudgeId: problem.judgeId };
       const catalogStatus = async (client = caller) => (await client.findProblems.overview()).rows.find((row) => row.problemJudgeId === problem.judgeId)?.status;
-      yield* Effect.promise(() => caller.upsolving.setProblemStatus({ ...input, status: manualStatus }));
+      const change = { ...input, feature: "practice" as const, status: manualStatus };
+      yield* Effect.promise(() => caller.upsolving.setProblemStatus(change));
+      yield* Effect.promise(() => caller.upsolving.setProblemStatus(change));
+      expect(actions).toEqual([{ event: "problem_status_changed", feature: "practice", status: manualStatus }]);
       expect(yield* Effect.promise(() => catalogStatus())).toBe(manualStatus);
       expect(yield* Effect.promise(() => catalogStatus(otherCaller))).toBe("new");
       expect((yield* Effect.promise(() => caller.upsolving.overview())).rows).toHaveLength(0);

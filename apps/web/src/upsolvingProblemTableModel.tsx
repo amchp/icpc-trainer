@@ -113,7 +113,7 @@ export const createUpsolvingProblemColumns = <TRow extends SearchableUpsolvingPr
       <div className="min-w-0 whitespace-normal">
         <a
           className="whitespace-normal break-words font-medium text-zinc-100 underline-offset-2 transition-colors hover:text-blue-300 hover:underline"
-          href={row.original.problemLink}
+          data-problem="" href={row.original.problemLink}
           target="_blank"
           rel="noreferrer"
         >

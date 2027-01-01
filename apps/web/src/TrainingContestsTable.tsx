@@ -1,3 +1,4 @@
+import { useUsage } from "./usage.js";
 import type { ContestFinderRow, UpsolvingContestRow } from "@icpc-trainer/api";
 import {
   flexRender,
@@ -57,6 +58,7 @@ export function TrainingContestsTable({
   readonly onFiltersChange?: OnChangeFn<ContestFilters>;
   readonly partial?: boolean;
 }): React.JSX.Element {
+  const observe = useUsage();
   const { t } = useTranslation("training");
   const { t: contestsT } = useTranslation("contests");
   const { t: finderT } = useTranslation("contestFinder");
@@ -99,6 +101,7 @@ export function TrainingContestsTable({
           compareText(a.original.name, b.original.name, locale),
         cell: ({ row: { original } }) => (
           <a
+            onClick={() => observe({ event: "contest_selected" })}
             href={original.link}
             target="_blank"
             rel="noreferrer"
@@ -208,6 +211,7 @@ export function TrainingContestsTable({
           const label = contestsT("openHistory", { name: original.name });
           return (
             <Link
+              onClick={() => observe({ event: "contest_selected" })}
               to="/contests/$judge/$judgeId"
               params={{ judge: original.judge, judgeId: original.judgeId }}
               aria-label={label}
@@ -220,7 +224,7 @@ export function TrainingContestsTable({
         },
       },
     ],
-    [t, contestsT, finderT, commonT, locale],
+    [t, contestsT, finderT, commonT, locale, observe],
   );
   const table = useReactTable({
     data: filteredRows,

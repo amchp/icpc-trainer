@@ -1,3 +1,4 @@
+import { record } from "./analytics.js";
 import { listInputSchema } from "./listInput.js";
 import { JUDGES, USER_TYPES } from "@icpc-trainer/shared";
 import type { initTRPC } from "@trpc/server";
@@ -43,23 +44,13 @@ export const createProfilesRouter = (t: TrpcInstance) =>
     add: t.procedure.input(addProfileUserInputSchema).mutation(({ ctx, input }) => {
       const appUser = requireAppUser(ctx.appUser);
       return addUserToRoster(ctx.database, appUser.id, USER_TYPES.Profile, input, "profile").then((result) => {
-        ctx.analytics?.capture({
-          distinctId: appUser.clerkUserId,
-          event: "profile_added",
-          properties: { judge: input.judge }
-        });
+        record(ctx, { event: "profiles_changed" });
         return result;
       });
     }),
     replace: t.procedure.input(replaceProfilesInputSchema).mutation(({ ctx, input }) => {
       const appUser = requireAppUser(ctx.appUser);
-      return replaceUserRoster(ctx.database, appUser.id, USER_TYPES.Profile, input.users, "profile").then((result) => {
-        ctx.analytics?.capture({
-          distinctId: appUser.clerkUserId,
-          event: "profiles_replaced",
-          properties: { member_count: input.users.length }
-        });
-        return result;
-      });
+      return replaceUserRoster(ctx.database, appUser.id, USER_TYPES.Profile, input.users, "profile",
+        () => record(ctx, { event: "profiles_changed" }));
     })
   });
