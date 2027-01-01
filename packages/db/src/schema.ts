@@ -188,6 +188,16 @@ export const submissions = sqliteTable("submissions", {
   )
 ]);
 
+// A public refresh can only verify already mapped attempts. It must never
+// establish a pagination boundary for authenticated judge syncs.
+export const contestSubmissionModes = sqliteTable("contest_submission_modes", {
+  submissionId: integer("submission_id").primaryKey().references(() => submissions.id, { onDelete: "cascade" }),
+  mode: text("mode", { enum: ["CONTESTANT", "VIRTUAL", "PRACTICE", "OUT_OF_COMPETITION"] }).notNull(),
+  virtualStartSeconds: integer("virtual_start_seconds"),
+  virtualTeamId: integer("virtual_team_id"),
+  checkedAt: integer("checked_at").notNull()
+});
+
 export const userContestStates = sqliteTable("user_contest_states", {
   userId: integer("user_id").references(() => users.id).notNull(),
   contestId: integer("contest_id").references(() => contests.id).notNull(),
@@ -366,6 +376,7 @@ export const schema = {
   appUserJudgeUsers,
   classMembers,
   judgeSubmissionHistory,
+  contestSubmissionModes,
   learningProgress,
   contests,
   problems,

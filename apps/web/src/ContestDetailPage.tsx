@@ -1,4 +1,5 @@
-import type { ContestRun, TimelineProblem } from "@icpc-trainer/api";
+import "./i18n/registerContestDetailResources.js";
+import type { ContestRun, TimelineProblem, UpsolvingContestRow } from "@icpc-trainer/api";
 import { isJudgeProvider, summarizeSolveTimes } from "@icpc-trainer/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -6,7 +7,7 @@ import { ArrowLeft, ExternalLink, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { queryKeys, trainingStaleTime } from "./queryKeys.js";
+import { queryKeys, tablePreview, trainingStaleTime } from "./queryKeys.js";
 import { VerdictIcon } from "./VerdictIcon.js";
 import { SolveCountFilter } from "./SolveCountFilter.js";
 import { trpc } from "./trpc.js";
@@ -229,13 +230,23 @@ export function ContestTimeline({ run, duration, contestLink }: {
   );
 }
 
+function ContestHeading({ name, link }: { name: string; link: string }) {
+  return (
+    <h1 className="mt-5 text-2xl font-semibold tracking-tight">
+      <a className="hover:underline" href={link} target="_blank" rel="noreferrer">
+        {name} <ExternalLink className="inline size-4 text-zinc-400" aria-hidden="true" />
+      </a>
+    </h1>
+  );
+}
+
 export function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj"; judgeId: string }) {
   const { t } = useTranslation("contests");
   const client = useQueryClient();
   const query = useQuery({
     queryKey: [...queryKeys.contestDetail, judge, judgeId],
     queryFn: async ({ signal }) => {
-      const detail = await trpc.contestFinder.detail.query({ judge, judgeId }, { signal });
+      const detail = await trpc.contestFinder.detail.query({ judge, judgeId }, { signal, context: { skipBatch: true } });
       // Refresh the personal comparison counts on the next Problems visit.
       if (!signal.aborted && (judge === "qoj" || Number(judgeId) >= 100000)) {
         await client.cancelQueries({ queryKey: queryKeys.problemSnapshot });
@@ -247,16 +258,25 @@ export function ContestDetail({ judge, judgeId }: { judge: "codeforces" | "qoj";
     refetchOnWindowFocus: false,
     retry: false
   });
-  if (query.isPending) return <p role="status" className="mt-8 text-zinc-400">{t("loading")}</p>;
+  if (query.isPending) {
+    // Navigation from the table can show the contest immediately, even on
+    // the first visit while the judge is still preparing the standings.
+    type Summary = { contests: readonly UpsolvingContestRow[] };
+    const summary = client.getQueryData<Summary>(queryKeys.upsolvingContests)
+      ?? client.getQueryData<Summary>([...queryKeys.upsolvingContests, tablePreview]);
+    const contest = summary?.contests.find(c => c.judge === judge && c.judgeId === judgeId);
+    return (
+      <>
+        {contest && <ContestHeading name={contest.name} link={contest.link} />}
+        <p role="status" className="mt-8 text-zinc-400">{t("loading")}</p>
+      </>
+    );
+  }
   if (query.isError) return <p role="alert" className="mt-8">{t("detailError")}</p>;
   const { name, link, timeline, catalog } = query.data;
   return (
     <>
-      <h1 className="mt-5 text-2xl font-semibold tracking-tight">
-        <a className="hover:underline" href={link} target="_blank" rel="noreferrer">
-          {name} <ExternalLink className="inline size-4 text-zinc-400" aria-hidden="true" />
-        </a>
-      </h1>
+      <ContestHeading name={name} link={link} />
       {judge === "qoj" && (
         <div className="my-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           {(["submissions", "standings"] as const).map(tab => (

@@ -60,7 +60,7 @@ export interface ContestRun {
 
 export type ContestTimeline =
   | { state: "ready"; duration: number; runs: ContestRun[] }
-  | { state: "unsupported" | "unfinished" | "unmatched" | "practice" | "unavailable" | "totals" };
+  | { state: "unsupported" | "unfinished" | "unmatched" | "practice" | "unofficial" | "unavailable" | "totals" };
 
 export type TimelineLoader = (input: {
   appUserId: number;
@@ -68,6 +68,7 @@ export type TimelineLoader = (input: {
   profiles: string[];
   submissions: TimelineSubmission[];
   friendSubmissions?: TimelineSubmission[];
+  durationSeconds?: number | null;
   qojTasks?: { id: string; name: string; link: string }[];
 }) => Promise<ContestTimeline>;
 
@@ -83,7 +84,8 @@ async function loadContestDetail(ctx: DetailContext, appUserId: number, input: z
   const { contests, users, appUserJudgeUsers: roster, userContestStates: states, problems } = schema;
   // Only synced profiles belonging to this viewer may initiate a standings request.
   const profiles = await ctx.database.db.select({
-    id: contests.id, name: contests.name, link: contests.link, handle: users.username, userId: users.id
+    id: contests.id, name: contests.name, link: contests.link, durationSeconds: contests.durationSeconds,
+    handle: users.username, userId: users.id, submissionCount: states.submissionCount
   }).from(contests)
     .innerJoin(states, and(eq(states.contestId, contests.id), eq(states.simulated, true)))
     .innerJoin(roster, and(eq(roster.userId, states.userId), eq(roster.appUserId, appUserId),
@@ -93,44 +95,79 @@ async function loadContestDetail(ctx: DetailContext, appUserId: number, input: z
   const contest = profiles[0];
   if (!contest) throw new TRPCError({ code: "NOT_FOUND" });
 
-  const { submissions, judgeSubmissionHistory: history } = schema;
+  const { submissions, judgeSubmissionHistory: history, contestSubmissionModes: modes } = schema;
   const profileIds = profiles.map(p => p.userId);
-  const profileHandles = profiles.map(p => p.handle);
   const regular = input.judge === JUDGES.Codeforces && Number(input.judgeId) < 100000;
-  const rowsWithRole = await ctx.database.db.select({
+  const visible = or(inArray(roster.userId, profileIds), regular ? eq(roster.role, USER_TYPES.Friend) : undefined);
+
+  // The roster-first plan reads every submission for each Friend. Start with
+  // the contest's short problem list, even on hosts with stale statistics.
+  const mapped = () => ctx.database.db.select({
     handle: users.username, id: submissions.judgeId, problemId: problems.judgeId, role: roster.role,
-    virtualStartSeconds: history.virtualStartSeconds, virtualTeamId: history.virtualTeamId,
+    virtualStartSeconds: sql<number | null>`case when ${history.isPractice} then null
+      else coalesce(${history.virtualStartSeconds}, ${modes.virtualStartSeconds}) end`,
+    virtualTeamId: sql<number | null>`case when ${history.virtualStartSeconds} is not null
+      then ${history.virtualTeamId} else ${modes.virtualTeamId} end`,
+    excluded: sql<"PRACTICE" | "OUT_OF_COMPETITION" | null>`case
+      when ${history.isPractice} then 'PRACTICE'
+      when ${history.virtualStartSeconds} is null and ${modes.mode} in ('PRACTICE', 'OUT_OF_COMPETITION')
+        then ${modes.mode} end`,
     submittedAt: submissions.submittedAt, verdict: submissions.status
-  }).from(submissions)
-    .innerJoin(users, eq(users.id, submissions.userId))
-    .innerJoin(roster, and(eq(roster.userId, users.id), eq(roster.appUserId, appUserId)))
-    .innerJoin(problems, eq(problems.id, submissions.problemId))
+  }).from(problems)
+    .crossJoin(submissions).crossJoin(users).crossJoin(roster)
     .leftJoin(history, and(eq(history.userId, submissions.userId), eq(history.judgeId, submissions.judgeId)))
-    .where(and(eq(problems.contestId, contest.id), eq(submissions.judge, judgeFromProvider(input.judge)),
-      or(inArray(submissions.userId, profileIds), regular ? eq(roster.role, USER_TYPES.Friend) : undefined),
-      or(isNull(history.isPending), eq(history.isPending, false))));
-  const attempts = rowsWithRole.filter(s => s.role === USER_TYPES.Profile).map(({role, ...s}) => s);
+    .leftJoin(modes, eq(modes.submissionId, submissions.id))
+    .where(and(eq(problems.contestId, contest.id), eq(submissions.problemId, problems.id),
+      eq(users.id, submissions.userId), eq(roster.userId, users.id), eq(roster.appUserId, appUserId),
+      eq(submissions.judge, judgeFromProvider(input.judge)),
+      visible, or(isNull(history.isPending), eq(history.isPending, false))));
+
+  // A feed entry can arrive before its problem is imported. For Codeforces
+  // collect just those gaps, leaving mapped verdicts and timestamps authoritative.
+  const feed = ctx.database.db.select({
+    handle: users.username, id: history.judgeId, problemId: history.judgeProblemId, role: roster.role,
+    virtualStartSeconds: history.virtualStartSeconds, virtualTeamId: history.virtualTeamId,
+    excluded: sql<"PRACTICE" | null>`case when ${history.isPractice} then 'PRACTICE' end`,
+    submittedAt: history.submittedAt, verdict: history.status
+  }).from(roster).innerJoin(users, eq(users.id, roster.userId))
+    .crossJoin(history)
+    .where(and(eq(history.userId, users.id), eq(roster.appUserId, appUserId), visible,
+      eq(users.judge, judgeFromProvider(input.judge)),
+      eq(history.judgeContestId, input.judgeId), eq(history.isPending, false),
+      input.judge === JUDGES.Codeforces ? sql`not exists (select 1 from ${submissions}
+        where ${submissions.judgeId} = ${history.judgeId} and ${submissions.judge} = ${JUDGES.Codeforces}
+        and ${submissions.userId} = ${history.userId})` : undefined));
   const loadCatalog = () => ctx.database.db
     .select({ judgeId: problems.judgeId, name: problems.name, link: problems.link, solves: problems.solves })
     .from(problems).where(eq(problems.contestId, contest.id)).orderBy(problems.name);
-  const context = { appUserId, contestId: input.judgeId, profiles: profileHandles };
-  const qojCatalog = input.judge === JUDGES.Qoj ? await loadCatalog() : undefined;
+  const context = { appUserId, contestId: input.judgeId, profiles: profiles.map(p => p.handle) };
   let timeline: ContestTimeline;
-  if (qojCatalog) {
+  let attempts: TimelineSubmission[];
+  let catalogRows: Awaited<ReturnType<typeof loadCatalog>> | undefined;
+  if (input.judge === JUDGES.Qoj) {
     // Snapshot IDs are synthetic. Only the judge's timestamped feed can supply markers.
-    const logs = await ctx.database.db.select({
-      handle: users.username, id: history.judgeId, problemId: history.judgeProblemId,
-      submittedAt: history.submittedAt, verdict: history.status
-    }).from(history).innerJoin(users, eq(users.id, history.userId))
-      .where(and(inArray(history.userId, profileIds), eq(history.judgeContestId, input.judgeId), eq(history.isPending, false)));
+    const [tasks, logs] = await ctx.database.db.batch([loadCatalog(), feed]);
+    catalogRows = tasks;
     timeline = await ctx.judges.qojTimeline?.({
-      ...context, submissions: logs, qojTasks: qojCatalog.map(p => ({ id: p.judgeId, name: p.name, link: p.link }))
+      ...context, durationSeconds: contest.durationSeconds,
+      submissions: logs.map(({ handle, id, problemId, submittedAt, verdict }) => ({ handle, id, problemId, submittedAt, verdict })),
+      qojTasks: tasks.map(p => ({ id: p.judgeId, name: p.name, link: p.link }))
     }) ?? { state: "totals" };
+    attempts = timeline.state === "ready" ? [] : await mapped();
   } else {
-    timeline = await ctx.judges.contestTimeline?.({
-      ...context, submissions: attempts,
-      friendSubmissions: regular ? rowsWithRole.filter(s => s.role === USER_TYPES.Friend).map(({role, ...s}) => s) : undefined
-    }) ?? { state: "unavailable" };
+    const [saved, gaps] = await ctx.database.db.batch([mapped(), feed]);
+    const rows = [...saved, ...gaps];
+    const own = rows.filter(s => s.role === USER_TYPES.Profile);
+    attempts = own;
+    const timed = (role: USER_TYPES) => rows.filter(s => s.role === role && !s.excluded)
+      .map(({ role, excluded, ...attempt }) => attempt);
+    const allExcluded = regular && own.every(s => s.excluded) && profiles.every(profile =>
+      own.filter(s => s.handle === profile.handle).length >= Math.max(1, profile.submissionCount));
+    timeline = allExcluded ? { state: own.some(s => s.excluded === "OUT_OF_COMPETITION") ? "unofficial" : "practice" }
+      : await ctx.judges.contestTimeline?.({
+        ...context, submissions: timed(USER_TYPES.Profile),
+        friendSubmissions: regular ? timed(USER_TYPES.Friend) : undefined
+      }) ?? { state: "unavailable" };
   }
   if (!regular) {
     await cacheComparisons(ctx.database, appUserId, contest.id, profileIds, timeline, checkedAt);
@@ -143,7 +180,7 @@ async function loadContestDetail(ctx: DetailContext, appUserId: number, input: z
     if (verdict === SUBMISSION_STATUSES.AC) progress.set(problemId, "accepted");
     else if (!progress.has(problemId)) progress.set(problemId, "tried");
   }
-  const rows = qojCatalog ?? await loadCatalog();
+  const rows = catalogRows ?? await loadCatalog();
   const catalog = rows.map(({ judgeId, ...row }) => ({ ...row, progress: progress.get(judgeId) ?? null }));
 
   return { name: contest.name, link: contest.link, timeline, catalog };

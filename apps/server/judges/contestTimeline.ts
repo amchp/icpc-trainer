@@ -84,6 +84,10 @@ export function analyzeStandings(
   if (!duration || !Number.isSafeInteger(duration) || duration < 1) return { state: "unavailable" };
 
   const mine = new Map(profiles.map(handle => [handle.toLowerCase(), handle]));
+  // A regular round can contain tens of thousands of unrelated parties.
+  // Only profiles and friends with local attempts contribute to this view.
+  const all = [...submissions, ...friendSubmissions ?? []];
+  const byHandle = Map.groupBy(all, s => s.handle.toLowerCase());
   type Entry = { row: Row; members: string[]; virtual: boolean; profile?: string; start: number };
   const entries = new Map<string, Entry>();
   let practice = false;
@@ -91,6 +95,7 @@ export function analyzeStandings(
     const party = row.party;
     const members = party.members?.map(m => m.handle.toLowerCase()).sort();
     if (!members?.length || party.ghost || members.some(handle => !handle)) continue;
+    if (friendSubmissions && !members.some(handle => mine.has(handle) || byHandle.has(handle))) continue;
     const profile = members.map(handle => mine.get(handle)).find(Boolean);
     if (profile && party.participantType === "PRACTICE") practice = true;
     const virtual = party.participantType === "VIRTUAL";
@@ -105,8 +110,6 @@ export function analyzeStandings(
 
   const tasks = problems.map(p => ({ ...p, id: `${contest.id}${p.index}` }));
   const field: TimelineEntry[] = [];
-  const all = [...submissions, ...friendSubmissions ?? []];
-  const byHandle = Map.groupBy(all, s => s.handle.toLowerCase());
   for (const entry of entries.values()) {
     const { start, row, ...party } = entry;
     if (!friendSubmissions) {

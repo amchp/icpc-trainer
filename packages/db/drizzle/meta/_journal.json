@@ -141,6 +141,13 @@
       "when": 1798729480558,
       "tag": "0019_history_read_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798816527165,
+      "tag": "0020_contest_submission_modes",
+      "breakpoints": true
     }
   ]
 }

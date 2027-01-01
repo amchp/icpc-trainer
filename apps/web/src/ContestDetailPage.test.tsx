@@ -8,6 +8,16 @@ import { router } from "./router.js";
 
 describe("contest detail", () => {
   afterEach(cleanup);
+  it("shows the matching contest as soon as history opens", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+    client.setQueryData(queryKeys.upsolvingContests, { contests: [
+      { judge: "qoj", judgeId: "42", name: "Other", link: "#" },
+      { judge: "codeforces", judgeId: "42", name: "Round", link: "https://codeforces.com/contest/42" }
+    ] });
+    render(<QueryClientProvider client={client}><ContestDetail judge="codeforces" judgeId="42" /></QueryClientProvider>);
+    expect(screen.getByRole("heading")).toHaveTextContent("Round");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading contest results");
+  });
   it("shows untimed QOJ progress and links to the contest's own submissions and standings", () => {
     const client = new QueryClient();
     const link = "https://qoj.ac/contest/1113";

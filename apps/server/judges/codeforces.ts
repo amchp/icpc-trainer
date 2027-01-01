@@ -135,7 +135,7 @@ interface CodeforcesUser {
   readonly handle: string;
 }
 
-interface CodeforcesSubmission {
+export interface CodeforcesSubmission {
   readonly author?: CodeforcesParty;
   readonly id: number;
   readonly contestId: number;

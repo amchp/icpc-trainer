@@ -158,6 +158,21 @@ Migration `0014_upsolving_comparisons` caches aggregate counts per account and c
 
 Deploy the migration and API before the web client. The previous overview queries remain available for older clients. Roll back the web client first if the API must be reverted. Keep the additive tables and triggers in place.
 
+### Refreshing live contest history
+
+The contest detail API checks the viewer's simulated Profiles on each request. It uses mapped submissions plus missing Codeforces feed entries. Regular standings omit virtual entries, so their clocks come from Codeforces submission authors. Gym uses signed standings. QOJ uses the viewer's session, saved contest duration, virtual start and timestamped submission feed. Profile snapshots supply progress only. The API reuses successful interactive timelines for up to 15 minutes per server, viewer and judge when their inputs still match.
+
+Migration `0020_contest_submission_modes` adds supplemental evidence for older regular Codeforces attempts. After building the workspace, explicitly set `ICPC_TRAINER_DATABASE_URL` and, for a remote database, `ICPC_TRAINER_DATABASE_AUTH_TOKEN`. Start with a read-only preview.
+
+```sh
+pnpm --filter @icpc-trainer/server history:refresh --limit 10
+pnpm --filter @icpc-trainer/server history:refresh --apply --limit 30
+```
+
+Both commands read public Codeforces submission pages, spaced at least 2.1 seconds apart. The default budget is 30 requests. Resume with `--after N` using the last completed handle's numeric `after` value from the **apply** run. A partially fetched handle restarts from page one. Increase the limit if a single handle exceeds it. Stop on a rate limit or outage and resume later. `remaining` counts unprocessed candidates and `unmatched` counts attempts without verified evidence among processed handles.
+
+Only attempts already mapped to simulated Profile contests and relevant Friends are eligible. The job rechecks missing or 30-day-old evidence against the handle, submission, contest, problem and timestamp. Each handle's writes are atomic. Practice and out-of-competition submissions contribute to progress without adding official or virtual attempts. Conflicts, pending verdicts and unverifiable rows keep their previous data. The job does not change authenticated sync cursors, submissions, catalog rows or ratings. Use personal sync for Gym and QOJ. The separate [standings replay](docs/standings-replay.md) command is local only and does not populate live histories.
+
 ### Keeping Turso reads within budget
 
 Check `turso plan show` for the organization's current limits and reset date. Use `turso db inspect icpc-trainer --queries` to identify high-read SQL. Check both before and after a large import. Treat the counters as diagnostics, since different tools can cover different time periods.
