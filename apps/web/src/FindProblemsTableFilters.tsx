@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, DropdownContent, DropdownItem, DropdownTrigger, Input, Label, TableCount } from "./components/ui.js";
+import { searchProblemTopics } from "./problemTopics.js";
 import { compareText } from "./i18n/format.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 
@@ -138,8 +139,7 @@ export function TagFilterDropdown({
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const term = search.trim().toLowerCase();
-  const matches = tags.filter(tag => tag.name.toLowerCase().includes(term));
+  const matches = open ? searchProblemTopics(tags, search) : [];
   const menuRef = useRef<HTMLDivElement | null>(null);
   const selectedTagSet = new Set(selectedTags);
   const selectedLabel = selectedTags.length === 0
@@ -180,6 +180,7 @@ export function TagFilterDropdown({
     <div ref={menuRef} className="relative">
       <DropdownTrigger
         aria-label={t("filterByTag")}
+        title={selectedLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => { setSearch(""); setOpen((current) => !current); }}
@@ -213,12 +214,17 @@ export function TagFilterDropdown({
           {!matches.length && <p role="status" className="px-3 py-2 text-sm text-zinc-400">{training("private.noTags")}</p>}
           {matches.map((tag) => {
             const selected = selectedTagSet.has(tag.name);
+            const hint = tag.alias && t(
+              /^(DP|DSU|CRT|D&C|FFT|MITM|2-SAT|Union-Find)$/.test(tag.alias) ? "tagAlias" : "tagIncludes",
+              { term: tag.alias }
+            );
             return (
               <DropdownItem
                 key={tag.name}
                 role="menuitemcheckbox"
                 aria-checked={selected}
                 aria-label={tag.name}
+                aria-description={hint}
                 onClick={() => {
                   onChange(
                     selected
@@ -230,7 +236,10 @@ export function TagFilterDropdown({
                 <span className="w-4 text-blue-300">
                   {selected && <Check className="size-3.5" aria-hidden="true" />}
                 </span>
-                <span className="flex-1 whitespace-normal">{tag.name}</span>
+                <span className="flex-1 whitespace-normal">
+                  {tag.name}
+                  {hint && <span className="block text-xs text-zinc-400">{hint}</span>}
+                </span>
               </DropdownItem>
             );
           })}

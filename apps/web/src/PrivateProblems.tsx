@@ -9,7 +9,8 @@ import { useLocale } from "./i18n/LocaleProvider.js";
 import { ratingClassName } from "./upsolvingProblemTableModel.js";
 import { PrivateTagField } from "./PrivateTagField.js";
 import { queryKeys, trainingStaleTime } from "./queryKeys.js";
-import { matchesProblemTags, type ProblemFilters } from "./trainingFilters.js";
+import { matchesProblemTags } from "./problemTopics.js";
+import type { ProblemFilters } from "./trainingFilters.js";
 import { trpc } from "./trpc.js";
 
 const queryKey = queryKeys.privateProblems;

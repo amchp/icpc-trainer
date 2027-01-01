@@ -14,6 +14,8 @@ export const findProblems = {
   allTags: "All tags",
   selectedTags: "{{count}} tags",
   filterByTag: "Filter by tag",
+  tagAlias: "Also known as {{term}}",
+  tagIncludes: "Includes {{term}}",
   tagOptions: "Tag filter options",
   allTagsLabel: "All tags, {{count}} options",
   problemCount_one: "problem",
