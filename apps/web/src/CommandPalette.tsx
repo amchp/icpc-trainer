@@ -41,25 +41,6 @@ export const filterPaletteEntries = (entries: readonly PaletteEntry[], query: st
   }).sort((a, b) => rank(a) - rank(b));
 };
 
-export function useCommandPaletteShortcut(onOpen: () => void): void {
-  const onOpenRef = useRef(onOpen);
-  onOpenRef.current = onOpen;
-
-  useEffect(() => {
-    const openOnShortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        onOpenRef.current();
-      }
-    };
-    window.addEventListener("keydown", openOnShortcut);
-    return () => window.removeEventListener("keydown", openOnShortcut);
-  }, []);
-}
-
-export const isMacPlatform = (): boolean =>
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
-
 export function usePaletteEntries(): readonly PaletteEntry[] {
   const { t } = useTranslation("shell");
   const { t: resources } = useTranslation("resources");

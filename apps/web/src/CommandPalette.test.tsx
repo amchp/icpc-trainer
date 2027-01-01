@@ -8,7 +8,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock
 }));
 
-import { CommandPalette, filterPaletteEntries, useCommandPaletteShortcut, type PaletteEntry } from "./CommandPalette.js";
+import { useCommandPaletteShortcut } from "./useCommandPaletteShortcut.js";
+import { CommandPalette, filterPaletteEntries, type PaletteEntry } from "./CommandPalette.js";
 
 const entries: PaletteEntry[] = [
   { id: "a", label: "Leaderboard", group: "Community", to: "/leaderboard", keywords: "Rankings by problems solved" },

@@ -2,18 +2,20 @@ import { APP_LOCALES, APP_NAME } from "@icpc-trainer/shared";
 import { UserButton, useAuth } from "@clerk/clerk-react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Gavel, Search } from "lucide-react";
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PublicHeader } from "./PublicHeader.js";
 
 import { appPaths, protectedNavGroups, type NavGroupId } from "./appNavigation.js";
-import { CommandPalette, isMacPlatform, useCommandPaletteShortcut } from "./CommandPalette.js";
+import { isMacPlatform, useCommandPaletteShortcut } from "./useCommandPaletteShortcut.js";
 import { LocaleFlag } from "./i18n/LocaleFlag.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
 import { MobileTabBar } from "./MobileTabBar.js";
 import { NavGroupMenu } from "./NavGroupMenu.js";
 import { SyncButton } from "./SyncButton.js";
+
+const CommandPalette = lazy(async () => ({ default: (await import("./CommandPalette.js")).CommandPalette }));
 
 export function AppHeader(): React.JSX.Element {
   const { isSignedIn } = useAuth();
@@ -30,7 +32,8 @@ function AuthenticatedHeader(): React.JSX.Element {
       : location.pathname
   });
   const [openGroupId, setOpenGroupId] = useState<NavGroupId | null>(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // Load on first use, then keep the dialog mounted so closing restores focus.
+  const [paletteOpen, setPaletteOpen] = useState<boolean>();
   const openPalette = useCallback(() => {
     setOpenGroupId(null);
     setPaletteOpen(true);
@@ -111,7 +114,11 @@ function AuthenticatedHeader(): React.JSX.Element {
         pathname={pathname}
         onOpenPalette={openPalette}
       />
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {paletteOpen !== undefined && (
+        <Suspense fallback={null}>
+          <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+        </Suspense>
+      )}
     </>
   );
 }
