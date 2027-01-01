@@ -48,8 +48,8 @@ it("scopes weekly activity to selected roster members, prioritizes timed history
         { handle: "friend", latest: end }, { handle: "me", latest: start + 1 }, { handle: "qoj", latest: start + 3 }
       ]);
       expect(await caller.recap.activity(range)).toMatchObject([
-        { id: "2", editable: true, solved: false }, { id: "1", status: "TLE" },
-        { id: "6", handle: "friend", status: "AC" }, { id: "7", editable: false }
+        { id: "2", catalogId: problem.id, editable: true, solved: false }, { id: "1", status: "TLE" },
+        { id: "6", handle: "friend", status: "AC" }, { id: "7", catalogId: null, editable: false }
       ]);
       const input = { judge: JUDGES.Codeforces, problemJudgeId: "5A" };
       for (const status of ["in_progress", "review_later", null] as const) {

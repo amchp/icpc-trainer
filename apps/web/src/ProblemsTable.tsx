@@ -12,9 +12,8 @@ import {
   type OnChangeFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { NotebookPen, Shuffle } from "lucide-react";
-import { lazy, Suspense, useCallback, useContext, useDeferredValue, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { Shuffle } from "lucide-react";
+import { lazy, Suspense, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
 import { matchesPrivate, PrivateDialog, usePrivateProblemCells, type PrivateProblem } from "./PrivateProblems.js";
@@ -33,7 +32,7 @@ import {
   problemJudgeSourceFilters,
 } from "./JudgeSourceFilter.js";
 import { useLocale } from "./i18n/LocaleProvider.js";
-import { compareText, formatDate } from "./i18n/format.js";
+import { compareText } from "./i18n/format.js";
 import { FilterSelectMenu } from "./FilterSelectMenu.js";
 import { TableFilterBar, FilterField } from "./TableFilterBar.js";
 import {
@@ -41,31 +40,15 @@ import {
   defaultProblemSorting,
   type ProblemFilters,
 } from "./trainingFilters.js";
-import type { JournalProblem } from "./ProblemJournalDialog.js";
-import { PrivateTagOptions } from "./PrivateTagField.js";
 import { ProblemTeamFilter, type ProblemTeamState } from "./ProblemTeamFilter.js";
 import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
 const PracticeScoreDialog = lazy(() => import("./PracticeScoreDialog.js"));
-const ProblemJournalDialog = lazy(() => import("./ProblemJournalDialog.js"));
-type JournalFilter = "all" | "missing";
-
-function journalProblem(row: CombinedProblemRow | PrivateProblem): JournalProblem | undefined {
-  if ("link" in row) {
-    if (!row.completed) return;
-    return { id: row.id, displayProblemName: row.title, problemLink: row.link, contestName: row.contestName };
-  }
-  if (row.status !== "solved" || row.id === undefined) return;
-  return { id: row.id, displayProblemName: row.displayProblemName, problemLink: row.problemLink, contestName: row.contestName };
-}
 
 export function ProblemsTable({
   team,
-  headerActions,
-  journal,
-  firstSolves,
   catalog,
   snapshotRows,
   privateRows = [],
@@ -81,9 +64,6 @@ export function ProblemsTable({
   saving = false,
 }: {
   readonly team?: ProblemTeamState;
-  readonly headerActions?: HTMLDivElement | null;
-  readonly journal?: ReadonlySet<number>;
-  readonly firstSolves?: Record<number, number>;
   readonly catalog?: FindProblemsOverview;
   readonly leetcode?: LeetcodeRow[];
   readonly onLeetcodeStatusChange?: (input: { clistId: number; status: UpsolvingManualProblemStatus | null }) => void;
@@ -110,12 +90,8 @@ export function ProblemsTable({
   const setFilters = onFiltersChange ?? setLocalFilters;
   const patch = (next: Partial<ProblemFilters>) =>
     setFilters((current) => ({ ...current, ...next }));
-  const tagOptions = useContext(PrivateTagOptions);
-  const [journalQueue, setJournalQueue] = useState<JournalProblem[]>([]);
-  const [journalFilter, setJournalFilter] = useState<JournalFilter>("all");
   const [localSorting, setLocalSorting] = useState(defaultProblemSorting);
   const sorting = controlledSorting ?? localSorting;
-  const showDates = filters.statusFilters.includes("solved") || sorting[0]?.id === "solvedAt";
   const rows = useMemo(
     () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),
     [snapshotRows, catalog, upsolving],
@@ -154,8 +130,6 @@ export function ProblemsTable({
     () =>
       rows.filter(
         (row) =>
-          (journalFilter === "all" || !journal ||
-            (row.status === "solved" && row.id !== undefined && !journal.has(row.id))) &&
           (participation === "all" ||
             row.inUpsolving === (participation === "participated")) &&
           judgeSourceFilters.includes(
@@ -171,27 +145,12 @@ export function ProblemsTable({
             row.rating <= maxRating) &&
           matchesProblemTags(row.tags, selectedTags),
       ),
-    [rows, journal, journalFilter, participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags, search],
+    [rows, participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags, search],
   );
   const [selected, setSelected] = useState<CombinedProblemRow>();
-  const solvedAt = useCallback((row: CombinedProblemRow) =>
-    row.status === "solved" && row.id !== undefined ? firstSolves?.[row.id] : undefined, [firstSolves]);
-  const journalAction = useCallback((row: CombinedProblemRow | PrivateProblem) => {
-    const problem = journalProblem(row);
-    if (!journal || !problem) return null;
-    const missing = !journal.has(problem.id);
-    const label = t(missing ? "journal.add" : "journal.edit", { problem: problem.displayProblemName });
-    return (
-      <Button variant="ghost" type="button" aria-label={label} title={label} aria-haspopup="dialog"
-        className={`size-8 shrink-0 p-0 ${missing ? "text-blue-400" : "text-zinc-500"}`}
-        onClick={() => setJournalQueue([problem])}>
-        <NotebookPen aria-hidden="true" className="size-4" />
-      </Button>
-    );
-  }, [journal, t]);
   const columns = useMemo(() => {
     const result = createUpsolvingProblemColumns<CombinedProblemRow>(
-      upsolvingT, locale, onStatusChange, saving, journalAction
+      upsolvingT, locale, onStatusChange, saving
     );
     result.splice(4, 0, {
       id: "score",
@@ -215,25 +174,8 @@ export function ProblemsTable({
         </button>
       ) : <span className="text-zinc-500">—</span>,
     });
-    if (showDates) {
-      result.splice(-1, 0, {
-        id: "solvedAt",
-        header: ({ column }) => (
-          <SortableHeader label={t("journal.date")} direction={column.getIsSorted()}
-            onClick={() => column.toggleSorting(column.getIsSorted() !== "desc")} />
-        ),
-        cell: ({ row }) => {
-          const time = solvedAt(row.original);
-          if (time === undefined) return <span className="text-zinc-600">—</span>;
-          const date = new Date(time);
-          return <time dateTime={date.toISOString()} className="whitespace-nowrap text-xs tabular-nums text-zinc-400">
-            {formatDate(date, locale)}
-          </time>;
-        }
-      });
-    }
     return result;
-  }, [upsolvingT, t, locale, onStatusChange, saving, journalAction, showDates, solvedAt]);
+  }, [upsolvingT, t, locale, onStatusChange, saving]);
   const table = useReactTable({
     data: filteredRows,
     columns,
@@ -255,17 +197,9 @@ export function ProblemsTable({
         return (desc ? -1 : 1) * (a.score - b.score || a.fit - b.fit);
       });
     }
-    if (id === "solvedAt") {
-      return filteredRows.toSorted((a, b) => {
-        const left = solvedAt(a);
-        const right = solvedAt(b);
-        if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined);
-        return desc ? right - left : left - right;
-      });
-    }
     if (id !== "rating" && id !== "solvePercentage" && id !== "friendSolvedCount") return filteredRows;
     return filteredRows.toSorted((a, b) => desc ? b[id] - a[id] : a[id] - b[id]);
-  }, [filteredRows, sorting, solvedAt]);
+  }, [filteredRows, sorting]);
   const unmatched = useMemo(() => {
     if (!privateRows.length || !judgeSourceFilters.includes("leetcode")) return privateRows;
     const keys = new Set(leetcode.map(row => "leetcode/" + row.slug));
@@ -274,46 +208,25 @@ export function ProblemsTable({
   const visibleRows = useMemo(() => interleaveProblems(
     sortedCatalog,
     [
-      ...unmatched.filter(row => matchesPrivate(row, filters, search) &&
-        (journalFilter === "all" || !journal || (row.completed && !journal.has(row.id)))),
-      ...(journalFilter === "all" ? filterLeetcode(leetcode, filters, search) : [])
+      ...unmatched.filter(row => matchesPrivate(row, filters, search)),
+      ...filterLeetcode(leetcode, filters, search)
     ],
     sorting[0]
-  ), [sortedCatalog, unmatched, leetcode, filters, search, sorting, journal, journalFilter]);
+  ), [sortedCatalog, unmatched, leetcode, filters, search, sorting]);
   const count = visibleRows.length;
   const [privateId, setPrivateId] = useState<number>();
-  const privateCells = usePrivateProblemCells(setPrivateId, showDates, journalAction);
-  const leetcodeCells = useLeetcodeCells(onLeetcodeStatusChange, saving, showDates);
-  const unlogged = useMemo(() => {
-    const problems: JournalProblem[] = [];
-    if (!journal || partial) return problems;
-    for (let i = 0; i < visibleRows.length; i++) {
-      const row = visibleRows.at(i)!;
-      if ("slug" in row || row.id === undefined || journal.has(row.id)) continue;
-      const problem = journalProblem(row);
-      if (problem) problems.push(problem);
-    }
-    return problems;
-  }, [visibleRows, journal, partial]);
+  const privateCells = usePrivateProblemCells(setPrivateId);
+  const leetcodeCells = useLeetcodeCells(onLeetcodeStatusChange, saving);
   const current = privateId === undefined ? undefined : privateRows.find(row => row.id === privateId);
   // Bumped on reset so rating drafts clear even when the applied bound is unchanged.
   const [resetRevision, setResetRevision] = useState(0);
   const resetFilters = () => {
     setResetRevision((revision) => revision + 1);
-    setJournalFilter("all");
     team?.reset();
     setFilters(defaultProblemFilters);
   };
   return (
     <Card className="overflow-hidden">
-      {headerActions && unlogged.length > 0 && createPortal(
-        <Button type="button" className="max-sm:px-2 max-sm:text-xs" aria-haspopup="dialog"
-          onClick={() => setJournalQueue(unlogged)}>
-          <NotebookPen aria-hidden="true" className="size-4" />
-          {t("journal.review", { count: unlogged.length })}
-        </Button>,
-        headerActions
-      )}
       {selected && (
         <Suspense fallback={null}>
           <PracticeScoreDialog row={selected} onClose={() => setSelected(undefined)} />
@@ -331,15 +244,6 @@ export function ProblemsTable({
         actions={
           <>
             {team && <ProblemTeamFilter team={team} />}
-            {journal && <FilterField label={t("journal.title")} className="w-48">
-              <FilterSelectMenu<JournalFilter> value={journalFilter}
-                triggerLabel={t("journal.filter")} menuLabel={t("journal.filter")}
-                options={[
-                  { value: "all", label: t("journal.all") },
-                  { value: "missing", label: t("journal.missing") }
-                ]}
-                onChange={setJournalFilter} />
-            </FilterField>}
             <Button
               type="button"
               variant="secondary"
@@ -380,10 +284,7 @@ export function ProblemsTable({
         <FilterField label={t("status")} className="w-40">
           <StatusFilterDropdown
             values={filters.statusFilters}
-            onChange={(statusFilters) => {
-              if (!statusFilters.includes("solved")) setJournalFilter("all");
-              patch({ statusFilters });
-            }}
+            onChange={(statusFilters) => patch({ statusFilters })}
           />
         </FilterField>
         <FilterField label={t("tags")} className="w-64">
@@ -407,7 +308,7 @@ export function ProblemsTable({
           rows={visibleRows}
           estimateSize={62}
           getRowKey={row => "slug" in row ? "leetcode:" + row.slug : "link" in row ? "private:" + row.id : problemKey(row)}
-          gridTemplateColumns={`2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 5rem 6.5rem 5.5rem ${showDates ? "7rem " : ""}5.5rem`}
+          gridTemplateColumns={`2.75rem minmax(16rem, 1fr) 4rem 8rem 5rem 5rem 6.5rem 5.5rem 5.5rem`}
           minWidthClassName="min-w-[1120px]"
           headerGroups={table
             .getHeaderGroups()
@@ -431,11 +332,6 @@ export function ProblemsTable({
         >
           {partial ? t("loading") : problemsT("noMatch")}
         </p>
-      )}
-      {journalQueue.length > 0 && (
-        <Suspense fallback={null}>
-          <ProblemJournalDialog problems={journalQueue} tagOptions={tagOptions} onClose={() => setJournalQueue([])} />
-        </Suspense>
       )}
     </Card>
   );

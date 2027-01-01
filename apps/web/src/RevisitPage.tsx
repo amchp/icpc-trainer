@@ -187,7 +187,7 @@ export function RevisitPage() {
       </div> : <div className="border-t border-zinc-800 px-5 py-10 text-center text-sm text-zinc-400">
         {candidates.length ? find("noMatch") : <>
           <p>{t("revisit.empty")}</p>
-          <Link to={appPaths.findProblems} search={{ status: "solved" }} className="mt-2 inline-block text-blue-300 hover:underline">
+          <Link to={appPaths.recap} className="mt-2 inline-block text-blue-300 hover:underline">
             {t("revisit.completed")}
           </Link>
         </>}

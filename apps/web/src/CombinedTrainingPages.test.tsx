@@ -172,15 +172,11 @@ it("restores Problems sorting from shared URLs, history and reloads while preser
   await header("Rating, sorted descending");
 });
 
-it("keeps the active Solved sort visible when reset excludes completed problems", async () => {
-  api.firstSolves.mockResolvedValue({});
-  const history = mountProblemsUrl("/find-problems?status=attempted,solved&sort=solvedAt&direction=desc");
-  fireEvent.click(await screen.findByRole("button", { name: "Solved, sorted descending" }));
-  await screen.findByRole("button", { name: "Solved, sorted ascending" });
-  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
-  await waitFor(() => expect(history.location.search).not.toContain("status="));
-  expect(screen.getByRole("button", { name: "Solved, sorted ascending" })).toBeVisible();
-  expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual({ sort: "solvedAt", direction: "asc" });
+it("falls back to the default sort for old solve-date links without fetching dates", async () => {
+  mountProblemsUrl("/find-problems?status=attempted,solved&sort=solvedAt&direction=desc");
+  expect(await screen.findByRole("button", { name: "Score, sorted descending" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Solved,/ })).toBeNull();
+  expect(api.firstSolves).not.toHaveBeenCalled();
 });
 
 it("uses the stored catalog without previews and revalidates private state after sync", async () => {
@@ -613,33 +609,23 @@ it("requires a title and personal rating before saving and leaves the catalog ca
   expect(api.privateList).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the journal off unfinished rows, including when completed rows are also visible", async () => {
-  api.snapshot.mockResolvedValue(snapshot);
-  api.firstSolves.mockResolvedValue({});
-  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["attempted", "solved"] }} />);
-  await screen.findByRole("link", { name: "A. Shared problem" });
-  await screen.findByRole("button", { name: "Filter by journal" });
-  expect(screen.queryByRole("button", { name: /journal entry/ })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
-  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
-  expect(screen.queryByRole("link")).not.toBeInTheDocument();
-});
-
-it("keeps private management and journal actions aligned for undated personal completions", async () => {
+it("filters completed problems without adding columns, journal controls or extra queries", async () => {
+  api.snapshot.mockResolvedValue({ ...snapshot, personal: { ...snapshot.personal, solved: "AQ==" } });
   api.privateList.mockResolvedValue([
     { id: 52, title: "Personal task", link: "#", rating: 950, tags: [], completed: true },
     { id: 53, title: "Unfinished", link: "#", rating: 1000, tags: [], completed: false }
   ]);
-  api.firstSolves.mockResolvedValue({});
-  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["upsolved", "solved"] }} />);
+  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved"] }} />);
+  await screen.findByRole("link", { name: "A. Shared problem" });
   const manage = await screen.findByRole("button", { name: "Manage Personal task" });
-  const row = manage.closest('[role="row"]')!;
-  expect(row).toContainElement(await screen.findByRole("button", { name: "Add journal entry for Personal task" }));
-  expect(row.querySelectorAll('[role="cell"]')).toHaveLength(screen.getAllByRole("columnheader").length);
-  expect(screen.queryByRole("button", { name: "Add journal entry for Unfinished" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
-  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
-  expect(screen.getByRole("link")).toHaveTextContent("Personal task");
+  expect(screen.queryByText("Unfinished")).not.toBeInTheDocument();
+  const headers = screen.getAllByRole("columnheader");
+  expect(headers).toHaveLength(9);
+  expect(headers.at(-1)).toHaveTextContent("Actions");
+  expect(manage.closest('[role="row"]')!.querySelectorAll('[role="cell"]')).toHaveLength(headers.length);
+  expect(screen.queryByRole("button", { name: /journal|Review solves|^Solved,/i })).not.toBeInTheDocument();
+  expect(api.journal).not.toHaveBeenCalled();
+  expect(api.firstSolves).not.toHaveBeenCalled();
 });
 
 function mockJournalDialog() {
@@ -650,118 +636,6 @@ function mockJournalDialog() {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 }
-
-it("logs a solve in place and returns to the same sorted, filtered problems", async () => {
-  mockJournalDialog();
-  api.snapshot.mockResolvedValue({
-    ...snapshot,
-    catalog: { ...snapshot.catalog, problems: [
-      ...snapshot.catalog.problems, [8, 1, "100B", "Second problem", "#", []]
-    ] },
-    statistics: [[1200, 50], [1400, 30]],
-    personal: { ...snapshot.personal, simulated: [], attempted: "Aw==", solved: "Aw==", friendCounts: [0, 0] }
-  });
-  const noon = new Date(2026, 11, 15, 12).getTime();
-  api.firstSolves.mockResolvedValue({ 7: noon, 8: noon + 60_000 });
-  api.readEntry.mockResolvedValue(null);
-  api.journal.mockResolvedValueOnce([8]).mockResolvedValue([7, 8]);
-  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved"] }} />);
-  await screen.findByRole("button", { name: "Add journal entry for A. Shared problem" });
-  const headers = screen.getAllByRole("columnheader");
-  expect(headers.at(-2)).toHaveTextContent("Solved");
-  expect(headers.at(-1)).toHaveTextContent("Actions");
-  expect(screen.getAllByText("Dec 15, 2026")).toHaveLength(2);
-  expect(screen.getByRole("button", { name: "Score, sorted descending" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /Solved,/ }));
-  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Second problem");
-  fireEvent.click(screen.getByRole("button", { name: /Solved, sorted descending/ }));
-  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
-  fireEvent.click(screen.getByRole("button", { name: /Add journal entry/ }));
-  expect(await screen.findByRole("dialog")).toBeInTheDocument();
-  fireEvent.click(await screen.findByRole("button", { name: "Team" }));
-  expect(screen.queryByText("Not sure yet")).not.toBeInTheDocument();
-  const tags = await screen.findByRole("combobox", { name: "My tags" });
-  fireEvent.change(tags, { target: { value: "DP" } });
-  fireEvent.click(screen.getByRole("option", { name: "dp" }));
-  fireEvent.change(tags, { target: { value: "intervals" } });
-  expect(screen.queryByRole("option")).not.toBeInTheDocument();
-  fireEvent.keyDown(tags, { key: "Enter" });
-  fireEvent.blur(tags);
-  fireEvent.click(screen.getByRole("checkbox", { name: "Coding bug" }));
-  fireEvent.click(screen.getByRole("button", { name: "Solo" }));
-  expect(screen.getByRole("checkbox", { name: "Coding bug" })).toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "Team" }));
-  expect(screen.queryByRole("checkbox", { name: "Handoff" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Smooth solve" }));
-  expect(screen.getByRole("checkbox", { name: "Coding bug" })).not.toBeChecked();
-  fireEvent.click(screen.getByText("Add a note (optional)"));
-  const note = screen.getByRole("textbox", { name: "Add a note (optional)" });
-  expect(note).toHaveValue("");
-  fireEvent.change(note, { target: { value: "Read the sample twice." } });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Read the editorial" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Misread" }));
-  api.saveEntry.mockRejectedValueOnce(new Error("temporary")).mockResolvedValueOnce(undefined);
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText(/Couldn’t save changes/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await screen.findByRole("button", { name: "Edit journal entry for A. Shared problem" });
-  expect(api.saveEntry).toHaveBeenCalledWith({
-    problemId: 7,
-    entry: { context: "team", reasons: ["editorial", "misread"], tags: ["dp"], note: "Read the sample twice." }
-  });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getAllByRole("link")[0]).toHaveTextContent("Shared problem");
-  fireEvent.click(screen.getByRole("button", { name: "Filter by journal" }));
-  fireEvent.click(screen.getByRole("menuitemradio", { name: "To classify" }));
-  expect(screen.queryByRole("link")).not.toBeInTheDocument();
-  expect(api.save).not.toHaveBeenCalled();
-  expect(api.snapshot).toHaveBeenCalledTimes(1);
-});
-
-it("reviews missing entries in filtered table order, keeping skipped solves for later", async () => {
-  mockJournalDialog();
-  api.snapshot.mockResolvedValue({ ...snapshot, personal: { ...snapshot.personal, solved: "AQ==" } });
-  api.firstSolves.mockResolvedValue({ 7: 2000 });
-  api.privateList.mockResolvedValue([
-    { id: 50, title: "Last", rating: 1400, completed: true },
-    { id: 51, title: "First", rating: 950, completed: true },
-    { id: 52, title: "Logged", rating: 1000, completed: true },
-    { id: 53, title: "Outside filter", rating: 1700, completed: true },
-    { id: 54, title: "Unfinished", rating: 1050, completed: false }
-  ].map(row => ({ ...row, link: `https://example.com/problems/${row.id}`, tags: [] })));
-  const logged = [52];
-  api.journal.mockImplementation(async () => [...logged]);
-  api.readEntry.mockResolvedValue(null);
-  api.saveEntry.mockRejectedValueOnce(new Error("temporary"))
-    .mockImplementation(async ({ problemId }) => { logged.push(problemId); });
-  mount(<ProblemsPage filters={{ ...defaultProblemFilters, statusFilters: ["solved", "upsolved"], maxRating: 1500 }} />);
-  const button = (name: string) => screen.getByRole("button", { name });
-  const review = await screen.findByRole("button", { name: "Review solves (3)" });
-  fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
-  expect(button("Add problem").nextElementSibling).toBe(review);
-  fireEvent.click(review);
-  const dialog = await screen.findByRole("dialog", { name: "First" });
-  const title = within(dialog).getByRole("link", { name: "First" });
-  expect(title).toHaveAttribute("href", "https://example.com/problems/51");
-  expect(title).toHaveAttribute("target", "_blank");
-  fireEvent.click(await screen.findByRole("checkbox", { name: "Misread" }));
-  fireEvent.click(button("Save & next"));
-  await screen.findByText(/Couldn’t save changes/);
-  expect(screen.getByText("1 of 3")).toBeInTheDocument();
-  fireEvent.click(button("Save & next"));
-  await screen.findByRole("dialog", { name: "A. Shared problem" });
-  expect(within(dialog).getByRole("link", { name: "A. Shared problem" })).toHaveAttribute("href", problem.problemLink);
-  expect(await screen.findByRole("checkbox", { name: "Misread" })).not.toBeChecked();
-  expect(button("Save & next")).toBeDisabled();
-  fireEvent.click(button("Skip"));
-  await screen.findByRole("dialog", { name: "Last" });
-  fireEvent.click(await screen.findByRole("button", { name: "Smooth solve" }));
-  fireEvent.click(button("Save & finish"));
-  await screen.findByRole("button", { name: "Review solves (1)" });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(logged).toEqual([52, 51, 50]);
-  expect(button("Add journal entry for A. Shared problem")).toBeInTheDocument();
-});
 
 it("ranks hard solves and records reviews without loading private notes", async () => {
   mockJournalDialog();

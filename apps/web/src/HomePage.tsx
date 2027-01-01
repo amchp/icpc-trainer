@@ -15,7 +15,7 @@ const connectJudge = { id: "connectJudge", to: appPaths.connectJudges, search: {
 const activities = [
   { id: "findProblems", to: appPaths.findProblems, search: {}, icon: Search },
   { id: "upsolving", to: appPaths.findProblems, search: { participation: "participated" }, icon: ListRestart },
-  { id: "recentlySolved", to: appPaths.findProblems, search: { status: "solved", sort: "solvedAt", direction: "desc" }, icon: History },
+  { id: "recentlySolved", to: appPaths.recap, search: {}, icon: History },
   { id: "findContest", to: appPaths.contests, search: { participation: "not-participated" }, icon: Trophy },
   learn,
   { id: "addProfiles", to: appPaths.profiles, search: {}, icon: UserPlus },
@@ -33,7 +33,7 @@ export function HomePage(): React.JSX.Element {
   const hasLeetcode = !!leetcode.data && !leetcode.data.expired;
   const visibleActivities = hasConnectedJudge
     ? activities
-    : hasLeetcode ? [activities[0], activities[2], learn, connectJudge] : [connectJudge, learn];
+    : hasLeetcode ? [activities[0], { ...activities[2], to: appPaths.findProblems, search: { status: "solved" } }, learn, connectJudge] : [connectJudge, learn];
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-14">

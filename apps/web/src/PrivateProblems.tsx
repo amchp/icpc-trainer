@@ -248,11 +248,7 @@ export function UserProblemJudge() {
   );
 }
 
-export function usePrivateProblemCells(
-  onManage: (id: number) => void,
-  showDates: boolean,
-  journalAction: (row: PrivateProblem) => React.ReactNode
-) {
+export function usePrivateProblemCells(onManage: (id: number) => void) {
   const { t } = useTranslation("training");
   const { locale } = useLocale();
   return (p: PrivateProblem) => {
@@ -271,10 +267,7 @@ export function usePrivateProblemCells(
       <span key="score" className="text-zinc-600">—</span>,
       <span key="solves" className="text-zinc-600">—</span>,
       <span key="friends" className="text-zinc-600">—</span>,
-      // Manual completion has no judge submission timestamp.
-      ...(showDates ? [<span key="solvedAt" className="text-zinc-600">—</span>] : []),
       <div key="actions" className="flex items-center">
-        {p.completed && journalAction(p)}
         <Button type="button" variant="ghost" className="size-8 p-0" aria-label={manage}
           title={manage} onClick={() => onManage(p.id)}><Ellipsis className="size-4" /></Button>
       </div>

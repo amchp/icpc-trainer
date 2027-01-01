@@ -641,7 +641,7 @@ describe("combined Contests", () => {
 });
 describe("combined filter URLs", () => {
   it("round trips each sortable Problems column in both directions", () => {
-    for (const id of ["rating", "score", "solvePercentage", "friendSolvedCount", "solvedAt"]) {
+    for (const id of ["rating", "score", "solvePercentage", "friendSolvedCount"]) {
       for (const desc of [true, false]) {
         const sorting = [{ id, desc }];
         const search = validateProblemSearch(problemSortingUrlConfig.toSearch(sorting));
