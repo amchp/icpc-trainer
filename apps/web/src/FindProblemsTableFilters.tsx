@@ -8,7 +8,6 @@ import { useLocale } from "./i18n/LocaleProvider.js";
 
 export interface FindProblemTagOption {
   readonly name: string;
-  readonly count: number;
 }
 
 export function FindProblemsTableFilters({
@@ -135,8 +134,12 @@ export function TagFilterDropdown({
   readonly onChange: (value: readonly string[]) => void;
 }): React.JSX.Element {
   const { t } = useTranslation("findProblems");
+  const { t: training } = useTranslation("training");
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const matches = tags.filter(tag => tag.name.toLowerCase().includes(term));
   const menuRef = useRef<HTMLDivElement | null>(null);
   const selectedTagSet = new Set(selectedTags);
   const selectedLabel = selectedTags.length === 0
@@ -179,7 +182,7 @@ export function TagFilterDropdown({
         aria-label={t("filterByTag")}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => { setSearch(""); setOpen((current) => !current); }}
       >
         <span className="min-w-0 flex-1 truncate text-left">{selectedLabel}</span>
         <ChevronDown className="size-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
@@ -189,8 +192,12 @@ export function TagFilterDropdown({
         <DropdownContent
           role="menu"
           aria-label={t("tagOptions")}
-          className="max-h-80 overflow-y-auto"
+          className="max-h-80 w-72 overflow-y-auto"
         >
+          <div className="sticky top-0 bg-zinc-950 p-1">
+            <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
+              aria-label={training("private.searchTags")} placeholder={training("private.searchTags")} />
+          </div>
           <DropdownItem
             role="menuitemcheckbox"
             aria-checked={selectedTags.length === 0}
@@ -203,7 +210,8 @@ export function TagFilterDropdown({
             <span className="flex-1">{t("allTags")}</span>
           </DropdownItem>
 
-          {tags.map((tag) => {
+          {!matches.length && <p role="status" className="px-3 py-2 text-sm text-zinc-400">{training("private.noTags")}</p>}
+          {matches.map((tag) => {
             const selected = selectedTagSet.has(tag.name);
             return (
               <DropdownItem
@@ -222,7 +230,7 @@ export function TagFilterDropdown({
                 <span className="w-4 text-blue-300">
                   {selected && <Check className="size-3.5" aria-hidden="true" />}
                 </span>
-                <span className="flex-1">{tag.name}</span>
+                <span className="flex-1 whitespace-normal">{tag.name}</span>
               </DropdownItem>
             );
           })}

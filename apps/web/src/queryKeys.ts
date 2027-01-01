@@ -19,6 +19,7 @@ export const queryKeys = {
   leetcodeImports: ["findProblems", "leetcodeImports"] as const,
   leetcodeProgress: ["findProblems", "leetcodeProgress"] as const,
   leetcodeCatalog: ["findProblems", "leetcode"] as const,
+  leetcodeTopics: ["leetcodeTopics"] as const,
   problemTeam: ["findProblems", "team"] as const,
   problemSnapshot: ["findProblems", "snapshot"] as const,
   findProblemsOverview: ["findProblems", "overview"] as const,

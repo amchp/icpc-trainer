@@ -8,7 +8,7 @@ import { useLocale } from "./i18n/LocaleProvider.js";
 import { JudgeDisplay } from "./JudgeDisplay.js";
 import { UpsolvingProblemActions } from "./UpsolvingProblemActions.js";
 import { queryKeys, trainingStaleTime } from "./queryKeys.js";
-import type { ProblemFilters } from "./trainingFilters.js";
+import { matchesProblemTags, type ProblemFilters } from "./trainingFilters.js";
 import { trpc } from "./trpc.js";
 import { ProblemStatus, ratingClassName, SolvePercentage } from "./upsolvingProblemTableModel.js";
 import { useLeetcodeStatus } from "./useLeetcode.js";
@@ -16,6 +16,7 @@ import { useLeetcodeStatus } from "./useLeetcode.js";
 type Catalog = NonNullable<Awaited<ReturnType<typeof trpc.findProblems.leetcode.query>>>;
 type Entry = Omit<Catalog["entries"][number], "id"> & { id: number | null };
 export type LeetcodeRow = Entry & {
+  tags: readonly string[];
   link: string;
   status: UpsolvingManualProblemStatus | "new" | "solved";
   detected: boolean;
@@ -42,11 +43,21 @@ export function useLeetcodeProblems() {
     onSuccess: () => client.invalidateQueries({ queryKey }),
     onError: () => toaster.error({ title: t("saveStatusError") })
   });
-  const source = useLeetcodeRows(reviews.data);
-  return { ...source, reviews, mutation };
+  // Keep the public topic index out of setup and the initial app bundle.
+  const topics = useQuery({
+    queryKey: queryKeys.leetcodeTopics,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { default: json } = await import("./leetcodeTopics.json?raw");
+      const index: Record<string, string[]> = JSON.parse(json);
+      return new Map(Object.entries(index));
+    }
+  });
+  const source = useLeetcodeRows(reviews.data, topics.data);
+  return { ...source, topics, reviews, mutation };
 }
 
-export function useLeetcodeRows(reviews?: Reviews) {
+export function useLeetcodeRows(reviews?: Reviews, topics?: ReadonlyMap<string, readonly string[]>) {
   const progress = useLeetcodeStatus();
   const imports = useQuery({
     queryKey: queryKeys.leetcodeImports,
@@ -84,6 +95,7 @@ export function useLeetcodeRows(reviews?: Reviews) {
       const completed = detected || importedRatings.has(entry.slug);
       return {
         ...entry, link, detected, completed, sourceRating: entry.rating,
+        tags: topics?.get(entry.slug) ?? [],
         status: completed ? "solved" : entry.id === null ? "new" : manual.get(entry.id) ?? "new",
         solvePercentage: entry.contestStats
           ? 100 * entry.contestStats.accepted / entry.contestStats.total : null,
@@ -91,16 +103,16 @@ export function useLeetcodeRows(reviews?: Reviews) {
         search: [entry.name, link].join(" ").toLowerCase()
       };
     });
-  }, [catalog.data, progress.data, imports.data, reviews]);
+  }, [catalog.data, progress.data, imports.data, reviews, topics]);
   return { catalog, progress, imports, rows };
 }
 
 export function filterLeetcode(rows: LeetcodeRow[], filters: ProblemFilters, search: string) {
-  if (filters.participation === "participated" || filters.selectedTags.length ||
-      !filters.judgeSourceFilters.includes("leetcode")) return [];
+  if (filters.participation === "participated" || !filters.judgeSourceFilters.includes("leetcode")) return [];
   const key = parseProblemLink(search)?.key;
   return rows.filter(row =>
     filters.statusFilters.includes(row.status === "new" ? "upsolved" : row.status) &&
+    matchesProblemTags(row.tags, filters.selectedTags) &&
     (!search || row.search.includes(search) || key === "leetcode/" + row.slug) &&
     (filters.minRating === undefined || (row.rating !== null && row.rating >= filters.minRating)) &&
     (filters.maxRating === undefined || (row.rating !== null && row.rating <= filters.maxRating))

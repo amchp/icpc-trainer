@@ -38,6 +38,7 @@ import { TableFilterBar, FilterField } from "./TableFilterBar.js";
 import {
   defaultProblemFilters,
   defaultProblemSorting,
+  matchesProblemTags,
   type ProblemFilters,
 } from "./trainingFilters.js";
 import type { JournalProblem } from "./ProblemJournalDialog.js";
@@ -119,25 +120,30 @@ export function ProblemsTable({
     () => snapshotRows ?? combineProblems(catalog?.rows ?? [], upsolving),
     [snapshotRows, catalog, upsolving],
   );
-  const catalogTags = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of rows)
-      for (const tag of row.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    return counts;
-  }, [rows]);
-  const tags = useMemo(() => {
-    const counts = new Map(catalogTags);
-    for (const row of privateRows)
-      for (const tag of row.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    // Preserve saved tags while either dataset is still loading.
-    for (const tag of filters.selectedTags)
-      if (!counts.has(tag)) counts.set(tag, 0);
-    return [...counts]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => compareText(a.name, b.name, locale));
-  }, [catalogTags, privateRows, filters.selectedTags, locale]);
-  const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
   const { participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags } = filters;
+  const catalogTags = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const row of rows) {
+      if (!judgeSourceFilters.includes(judgeSourceForLink(row.judge, row.problemLink))) continue;
+      for (const tag of row.tags) names.set(tag.toLowerCase(), tag);
+    }
+    return names;
+  }, [rows, judgeSourceFilters]);
+  const leetcodeTags = useMemo(() => new Set(leetcode.flatMap(row => row.tags)), [leetcode]);
+  const tags = useMemo(() => {
+    const names = new Map(catalogTags);
+    if (judgeSourceFilters.includes("private")) {
+      for (const row of privateRows)
+        for (const tag of row.tags ?? []) names.set(tag.toLowerCase(), tag);
+    }
+    if (judgeSourceFilters.includes("leetcode")) {
+      for (const tag of leetcodeTags) names.set(tag.toLowerCase(), tag);
+    }
+    // Keep URL selections removable while loading or switching judges.
+    for (const tag of selectedTags) names.set(tag.toLowerCase(), tag);
+    return [...names.values()].sort((a, b) => compareText(a, b, locale)).map(name => ({ name }));
+  }, [catalogTags, judgeSourceFilters, privateRows, leetcodeTags, selectedTags, locale]);
+  const search = useDeferredValue(filters.searchQuery).trim().toLowerCase();
   const filteredRows = useMemo(
     () =>
       rows.filter(
@@ -157,8 +163,7 @@ export function ProblemsTable({
             row.rating >= minRating) &&
           (maxRating === undefined ||
             row.rating <= maxRating) &&
-          (selectedTags.length === 0 ||
-            row.tags.some((tag) => selectedTags.includes(tag))),
+          matchesProblemTags(row.tags, selectedTags),
       ),
     [rows, journal, journalFilter, participation, judgeSourceFilters, statusFilters, minRating, maxRating, selectedTags, search],
   );
