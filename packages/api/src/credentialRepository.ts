@@ -164,54 +164,42 @@ export const saveEncryptedCredential = async (
   ctx: CredentialDatabaseContext,
   input: SaveCredentialsInput,
   encryptedPayload: string,
-): Promise<CredentialStatus> => {
+) => {
   const now = new Date();
   const profileUsername = trackedProfileUsername(input);
   const allowQojCatalogSync = input.provider === JUDGES.Qoj && input.allowQojCatalogSync === true;
   const judge = judgeFromProvider(input.provider);
 
-  await ctx.database.db
-    .insert(providerCredentials)
-    .values({
-      provider: input.provider,
-      appUserId: ctx.appUserId,
-      providerUserKey: DEFAULT_PROVIDER_USER_KEY,
-      credentialType: credentialTypeFor(input.provider),
-      encryptedPayload,
-      allowQojCatalogSync,
-      lastValidatedAt: now,
-      createdAt: now,
-      updatedAt: now
+  const key = {
+    appUserId: ctx.appUserId, provider: input.provider, providerUserKey: DEFAULT_PROVIDER_USER_KEY,
+    credentialType: credentialTypeFor(input.provider)
+  };
+  const values = { encryptedPayload, allowQojCatalogSync, expiredAt: null, lastValidatedAt: now, updatedAt: now };
+  // Batch atomically so only one concurrent save can claim the initial connection.
+  const [existing] = await ctx.database.db.batch([
+    ctx.database.db.select({ id: providerCredentials.id }).from(providerCredentials).where(and(
+      eq(providerCredentials.appUserId, key.appUserId), eq(providerCredentials.provider, key.provider),
+      eq(providerCredentials.providerUserKey, key.providerUserKey), eq(providerCredentials.credentialType, key.credentialType)
+    )),
+    ctx.database.db.insert(providerCredentials).values({ ...key, ...values, createdAt: now }).onConflictDoUpdate({
+      target: [providerCredentials.appUserId, providerCredentials.provider,
+        providerCredentials.providerUserKey, providerCredentials.credentialType],
+      set: values
     })
-    .onConflictDoUpdate({
-      target: [
-        providerCredentials.appUserId,
-        providerCredentials.provider,
-        providerCredentials.providerUserKey,
-        providerCredentials.credentialType
-      ],
-      set: {
-        encryptedPayload,
-        allowQojCatalogSync,
-        expiredAt: null,
-        lastValidatedAt: now,
-        updatedAt: now
-      }
-    })
-    .run();
+  ]);
 
   if (profileUsername !== null) {
     await attachProfileUser(ctx, profileUsername, judge, now);
   }
 
-  return getCredentialStatus(ctx);
+  return { status: await getCredentialStatus(ctx), inserted: existing.length === 0 };
 };
 
 export const clearCredentials = async (
   ctx: CredentialDatabaseContext,
   provider: JudgeProvider,
-): Promise<CredentialStatus> => {
-  await ctx.database.db
+) => {
+  const removal = await ctx.database.db
     .delete(providerCredentials)
     .where(
       and(
@@ -222,5 +210,5 @@ export const clearCredentials = async (
     )
     .run();
 
-  return getCredentialStatus(ctx);
+  return { status: await getCredentialStatus(ctx), removed: removal.rowsAffected > 0 };
 };

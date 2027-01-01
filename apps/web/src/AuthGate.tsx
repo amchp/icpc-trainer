@@ -1,3 +1,4 @@
+import { UsageProvider } from "./UsageProvider.js";
 import { SignIn, useAuth } from "@clerk/clerk-react";
 import { APP_NAME } from "@icpc-trainer/shared";
 import { useQueryClient } from "@tanstack/react-query";
@@ -72,7 +73,7 @@ function AuthenticatedProviders({ children }: { readonly children: ReactNode }):
       <AuthenticatedLocaleSync>
         <ConnectedJudgesProvider>
           <SyncProvider>
-            <FriendSubmissionSyncProvider>{children}</FriendSubmissionSyncProvider>
+            <FriendSubmissionSyncProvider><UsageProvider>{children}</UsageProvider></FriendSubmissionSyncProvider>
           </SyncProvider>
         </ConnectedJudgesProvider>
       </AuthenticatedLocaleSync>

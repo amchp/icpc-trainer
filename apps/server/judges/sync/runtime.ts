@@ -1,6 +1,7 @@
 import {
   AppUserIdTag,
   type RefetchContestInput,
+  type Analytics,
   type AppScopedJudgeSyncInput,
   type JudgeSyncEvent,
   type JudgeSyncInput,
@@ -156,7 +157,8 @@ const judgeFor = (provider: JudgeSyncInput["provider"], registry: JudgeSyncRegis
 export const createJudgeSyncService = (
   registry: JudgeSyncRegistry,
   database: DatabaseService,
-  refreshComparisons?: (input: AppScopedJudgeSyncInput) => Promise<void>
+  refreshComparisons?: (input: AppScopedJudgeSyncInput) => Promise<void>,
+  analytics?: Analytics
 ): JudgeSyncService & {
   readonly sync: (input: AppScopedJudgeSyncInput) => AsyncIterable<JudgeSyncEvent>;
 } => {
@@ -179,6 +181,16 @@ export const createJudgeSyncService = (
       const judge = judgeFor(input.provider, registry);
       const iterable = judge?.sync(input) ?? notImplementedJudgeSync(input);
       const job = jobFor(input);
+      let reported = false;
+      const report = (event: "judge_sync_succeeded" | "judge_sync_failed" | "judge_sync_empty") => {
+        if (reported) return;
+        reported = true;
+        try {
+          analytics?.(input.appUserId, { event, provider: input.provider });
+        } catch {
+          // A reporting failure must not mark a completed sync as failed.
+        }
+      };
       startObservableProviderJob(
         job,
         {
@@ -191,10 +203,15 @@ export const createJudgeSyncService = (
               // Comparison data is optional. Keep completed submission syncs successful on judge errors.
               await refreshComparisons(input).catch(() => undefined);
             }
+            if (event.type === JudgeSyncEventType.Completed) {
+              report(event.summary.errors ? "judge_sync_failed" :
+                event.summary.usersProcessed ? "judge_sync_succeeded" : "judge_sync_empty");
+            }
             publish(applyJudgeSyncEventToState(job.latest, event));
           }
         },
         (error, publish) => {
+          report("judge_sync_failed");
           publish(applyJudgeSyncEventToState(job.latest, syncFailureEvent(input.provider, error)));
           publish(applyJudgeSyncEventToState(job.latest, failedSyncCompletedEvent(input.provider)));
         }

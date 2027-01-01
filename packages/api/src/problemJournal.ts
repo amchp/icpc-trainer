@@ -1,9 +1,10 @@
+import { record } from "./analytics.js";
 import { type DatabaseService, schema } from "@icpc-trainer/db";
 import {
   JOURNAL_MISTAKES, JOURNAL_REASONS, REVISIT_OUTCOMES, SUBMISSION_STATUSES, USER_TYPES, revisitDue
 } from "@icpc-trainer/shared";
 import { TRPCError, type initTRPC } from "@trpc/server";
-import { and, desc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, ne, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { requireAppUser } from "./appUsers.js";
@@ -161,8 +162,14 @@ export const createProblemJournalRouter = (t: TrpcInstance) => t.router({
       const added = await insert.onConflictDoNothing().returning({ id: journal.problemId }).get();
       if (!added) throw new TRPCError({ code: "CONFLICT", message: "Journal entry already exists." });
     } else {
-      await insert.onConflictDoUpdate({ target: [journal.appUserId, journal.problemId], set: values }).run();
+      const write = await insert.onConflictDoUpdate({
+        target: [journal.appUserId, journal.problemId], set: values,
+        setWhere: or(ne(journal.reasons, values.reasons), ne(journal.context, values.context),
+          ne(journal.tags, values.tags), ne(journal.note, values.note))
+      }).run();
+      if (!write.rowsAffected) return;
     }
+    record(ctx, { event: "journal_saved" });
   }),
   revisits: t.procedure.query(({ ctx }) => revisitCandidates(ctx.database, requireAppUser(ctx.appUser).id)),
   recordRevisit: t.procedure.input(z.object({
@@ -194,6 +201,7 @@ export const createProblemJournalRouter = (t: TrpcInstance) => t.router({
       .where(and(ownerKey(owner, input.problemId), state ? eq(journal.revisit, state) : isNull(journal.revisit)))
       .returning({ id: journal.problemId }).get();
     if (!changed) throw conflict;
+    if (input.action !== "undo" && input.action !== "defer") record(ctx, { event: "revisit_recorded" });
     return next;
   }),
   firstSolves: t.procedure.query(async ({ ctx }) => {

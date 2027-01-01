@@ -12,7 +12,7 @@ vi.mock("@clerk/backend", () => ({
 }));
 
 const resource = "https://trainer.example/mcp";
-const withServer = (run: (url: string, database: DatabaseService) => Promise<void>) =>
+const withServer = (run: (url: string, database: DatabaseService, capture: ReturnType<typeof vi.fn>) => Promise<void>) =>
   Effect.runPromise(Effect.gen(function* () {
     authenticateRequest.mockImplementation(async (request: Request) => {
       const token = request.headers.get("authorization")?.slice(7);
@@ -27,14 +27,15 @@ const withServer = (run: (url: string, database: DatabaseService) => Promise<voi
       };
     });
     const database = yield* DatabaseServiceTag;
+    const capture = vi.fn();
     const { url } = yield* startServer({
       ...testServerConfig(), mcpUrl: resource,
       clerk: {
         secretKey: "sk_test_fixture", authorizedParties: [],
         publishableKey: "pk_test_" + Buffer.from("test.clerk.accounts.dev$").toString("base64")
       }
-    });
-    yield* Effect.promise(() => run(url + "/mcp", database));
+    }, { analytics: capture });
+    yield* Effect.promise(() => run(url + "/mcp", database, capture));
   }).pipe(Effect.provide(DatabaseLive({ url: ":memory:" })), Effect.scoped));
 
 const post = (url: string, token?: string, body = '{"jsonrpc":"2.0","id":1,"method":"ping"}', headers = {}) =>
@@ -66,7 +67,7 @@ it("advertises the canonical Clerk resource and requires an audience-bound pract
   }));
 
 it("queries current profile history on every modern MCP call and excludes friends and pending results", () =>
-  withServer(async (url, { db }) => {
+  withServer(async (url, { db }, capture) => {
     const now = new Date("2026-01-01");
     const times = { createdAt: now, updatedAt: now };
     const owner = await db.insert(schema.appUsers).values({ ...times, clerkUserId: "owner" }).returning().get();
@@ -119,6 +120,10 @@ it("queries current profile history on every modern MCP call and excludes friend
       expect((await read("qoj", page.nextOffset)).items).toHaveLength(2);
       const misaligned = await client.callTool({ name: "judge_attempts", arguments: { offset: 9901 } });
       expect(misaligned.isError).toBe(true);
+      await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(5));
+      for (const call of capture.mock.calls) {
+        expect(call).toEqual([owner.id, { event: "mcp_tool_used" }, expect.stringMatching(/^mcp:[a-f0-9]{64}$/)]);
+      }
       await db.delete(schema.appUserJudgeUsers);
       expect((await read("qoj")).items).toEqual([]);
     } finally {

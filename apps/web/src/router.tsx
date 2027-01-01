@@ -1,4 +1,5 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from "@tanstack/react-router";
+import { useFeatureView, type Feature } from "./usage.js";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { appPaths } from "./appNavigation.js";
@@ -14,8 +15,23 @@ import {
 
 import { validateProblemSearch, validateContestSearch } from "./trainingFilters.js";
 
+const surfaces = new Map<string, Feature>([
+  [appPaths.contests, "contests"], [appPaths.recap, "recap"], [appPaths.resources, "roadmap"],
+  [appPaths.leaderboard, "leaderboard"], [appPaths.revisits, "revisit"], [appPaths.weakTopics, "weak_topics"],
+  [appPaths.friends, "friends"], [appPaths.profiles, "profiles"], [appPaths.connectJudges, "judges"],
+  [appPaths.judges, "judges"], [appPaths.account, "account"], [appPaths.animations, "animations"]
+] as const);
+
+function Root() {
+  const path = useLocation({ select: location => location.pathname });
+  const surface = path.startsWith("/resources/") ? "guides" : path.startsWith("/animations/") ? "animations" :
+    surfaces.get(path) ?? null;
+  useFeatureView(surface, path);
+  return <Outlet />;
+}
+
 const rootRoute = createRootRoute({
-  component: Outlet
+  component: Root
 });
 
 const appRoute = createRoute({

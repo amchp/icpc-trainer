@@ -1,3 +1,4 @@
+import { useUsage } from "./usage.js";
 import "./i18n/registerWeakTopicsResources.js";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUp, BookOpen, ChevronDown, ChevronRight, CircleHelp, X } from "lucide-react";
@@ -27,9 +28,10 @@ const columns = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 sm:
 const link = "inline-flex items-center gap-1.5 rounded text-blue-300 hover:underline focus-visible:ring-2 focus-visible:ring-blue-400";
 
 function PracticeLink({ topic, name }: { topic: TopicResult; name: string }) {
+  const observe = useUsage();
   const { t } = useTranslation("training");
   return (
-    <Link to={appPaths.findProblems} search={topic.search}
+    <Link onClick={() => observe({ event: "weak_topic_practice_opened" })} to={appPaths.findProblems} search={topic.search}
       className="inline-flex min-h-9 items-center justify-center gap-1.5 justify-self-end rounded-md border border-blue-500/35 bg-blue-500/10 px-2.5 text-xs font-medium whitespace-nowrap text-blue-300 hover:border-blue-400 hover:bg-blue-500/20 focus-visible:ring-2 focus-visible:ring-blue-400 sm:text-[13px]">
       <span className="flex flex-col items-center sm:flex-row sm:gap-1">
         {t("weak.practice")}

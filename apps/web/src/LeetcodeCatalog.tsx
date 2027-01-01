@@ -128,7 +128,7 @@ export function useLeetcodeCells(onChange: ((input: Edit) => void) | undefined, 
     const { id, name, rating, status } = row;
     const ratingLabel = row.sourceRating ? t("leetcode.rating") : t("leetcode.defaultRating");
     return [
-      <a key="problem" href={row.link} target="_blank" rel="noreferrer"
+      <a key="problem" data-problem="" href={row.link} target="_blank" rel="noreferrer"
         className="whitespace-normal break-words font-medium text-zinc-100 underline-offset-2 transition-colors hover:text-blue-300 hover:underline">{name}</a>,
       <JudgeDisplay key="judge" judge="leetcode" />,
       <ProblemStatus key="status" status={status} t={upsolving} />,

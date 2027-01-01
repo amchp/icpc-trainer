@@ -1,3 +1,4 @@
+import { useUsage } from "./usage.js";
 import type { LeaderboardRow, LeaderboardScope } from "@icpc-trainer/api";
 import { JUDGES } from "@icpc-trainer/shared";
 import { useProgressiveQuery } from "./useProgressiveQuery.js";
@@ -36,6 +37,7 @@ export function LeaderboardPage({
     startDate: "",
     endDate: ""
   });
+  const observe = useUsage();
   const activeFilters = filters ?? localFilters;
   const setFilters = onFiltersChange ?? setLocalFilters;
   const { scope, judge, startDate, endDate } = activeFilters;
@@ -116,10 +118,10 @@ export function LeaderboardPage({
                   type="button"
                   variant={scope === value ? "default" : "secondary"}
                   aria-pressed={scope === value}
-                  onClick={() => setFilters((current) => ({
-                    ...current,
-                    scope: value
-                  }))}
+                  onClick={() => {
+                    if (scope !== value) observe({ event: "leaderboard_scope_changed" });
+                    setFilters(current => ({ ...current, scope: value }));
+                  }}
                 >
                   {t(`scopes.${value}`)}
                 </Button>

@@ -213,6 +213,7 @@ it("saves, switches and reverts manual status without refetching the catalog", a
   fireEvent.click(review);
   await waitFor(() =>
     expect(api.save).toHaveBeenLastCalledWith({
+      feature: "practice",
       judge: "codeforces",
       problemJudgeId: "100A",
       status: "review_later",
@@ -232,6 +233,7 @@ it("saves, switches and reverts manual status without refetching the catalog", a
   fireEvent.click(revert);
   await waitFor(() =>
     expect(api.save).toHaveBeenLastCalledWith({
+      feature: "practice",
       judge: "codeforces",
       problemJudgeId: "100A",
       status: null,

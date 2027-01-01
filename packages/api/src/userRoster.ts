@@ -201,7 +201,8 @@ export const replaceUserRoster = async <Type extends USER_TYPES>(
   appUserId: number,
   type: Type,
   rows: readonly RosterInputUser[],
-  _label: string
+  _label: string,
+  onChange?: () => void
 ): Promise<UserRoster<Type>> => {
   const rosterUsers = normalizedUsers(rows, type);
   const timestamp = new Date();
@@ -300,5 +301,6 @@ export const replaceUserRoster = async <Type extends USER_TYPES>(
       .run();
   }
 
+  if (staleIds.length || newRosterUsers.length) onChange?.();
   return getUserRoster(database, appUserId, type);
 };

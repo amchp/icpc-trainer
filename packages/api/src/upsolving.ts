@@ -1,8 +1,9 @@
+import { record } from "./analytics.js";
 import { accessibleProblem } from "./problemMetadata.js";
 import { listInputSchema } from "./listInput.js";
 import { schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, UPSOLVING_MANUAL_PROBLEM_STATUSES, UPSOLVING_PROBLEM_STATUSES, type JudgeProvider, type UpsolvingManualProblemStatus } from "@icpc-trainer/shared";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import type { initTRPC } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -39,6 +40,7 @@ type TrpcInstance = ReturnType<typeof initTRPC.context<ApiContext>>["create"] ex
 const setProblemStatus = async (ctx: ApiContext, input: {
   readonly judge: JUDGES;
   readonly problemJudgeId: string;
+  readonly feature?: "practice" | "upsolving" | "recap";
   readonly status: UpsolvingManualProblemStatus | null;
 }): Promise<{ readonly ok: true }> => {
   const appUser = requireAppUser(ctx.appUser);
@@ -72,7 +74,7 @@ const setProblemStatus = async (ctx: ApiContext, input: {
     }
 
     const now = new Date();
-    await ctx.database.db.insert(appUserProblemReviews).values({
+    const result = await ctx.database.db.insert(appUserProblemReviews).values({
       appUserId: appUser.id,
       problemId: problem.id,
       status: input.status,
@@ -80,8 +82,12 @@ const setProblemStatus = async (ctx: ApiContext, input: {
       updatedAt: now
     }).onConflictDoUpdate({
       target: [appUserProblemReviews.appUserId, appUserProblemReviews.problemId],
+      setWhere: ne(appUserProblemReviews.status, input.status),
       set: { status: input.status, updatedAt: now }
     }).run();
+    if (result.rowsAffected) record(ctx, {
+      event: "problem_status_changed", feature: input.feature ?? "upsolving", status: input.status
+    });
   } else {
     await ctx.database.db.delete(appUserProblemReviews).where(and(
       eq(appUserProblemReviews.appUserId, appUser.id),
@@ -100,6 +106,7 @@ export const createUpsolvingRouter = (t: TrpcInstance) =>
     setProblemStatus: t.procedure.input(z.object({
       judge: z.nativeEnum(JUDGES),
       problemJudgeId: z.string().min(1),
+      feature: z.enum(["practice", "upsolving", "recap"]).optional(),
       status: z.enum(UPSOLVING_MANUAL_PROBLEM_STATUSES).nullable()
     })).mutation(({ ctx, input }) => setProblemStatus(ctx, input)),
     setReviewLater: t.procedure.input(z.object({
@@ -159,11 +166,7 @@ export const createUpsolvingRouter = (t: TrpcInstance) =>
         });
       }
 
-      ctx.analytics?.capture({
-        distinctId: appUser.clerkUserId,
-        event: "contest_refetched",
-        properties: { contest_id: input.contestId, provider: contest.judge }
-      });
+      record(ctx, { event: "contest_refetched" });
       return { ok: true };
     })
   });

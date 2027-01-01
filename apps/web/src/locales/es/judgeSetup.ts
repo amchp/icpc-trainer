@@ -1,4 +1,10 @@
 export const judgeSetup = {
+  usageTitle: "Análisis de uso opcional",
+  usageDescription: "Comparte acciones con PostHog mediante un identificador aleatorio de cuenta para mejorar Trainer. Incluye el uso de MCP y los identificadores de guías públicas. Excluimos búsquedas, perfiles, envíos, notas, código y credenciales. Desactívalo cuando quieras para detener la recopilación.",
+  usageOff: "Desactivado",
+  usageOn: "Activado",
+  usageError: "No se pudo confirmar tu preferencia.",
+  usageRetry: "Reintentar",
   skip: "Omitir por ahora",
   skipDescription: "Vuelve al panel de inicio para elegir qué hacer. Puedes conectar un juez más tarde desde Jueces.",
   title: "Jueces",

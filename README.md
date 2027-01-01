@@ -214,6 +214,10 @@ Run the compiled services directly from the repository root on Railway to avoid 
 | Server | `pnpm --filter @icpc-trainer/server build` | `node --max-semi-space-size=4 apps/server/dist/src/main.js` |
 | Web | `pnpm --filter @icpc-trainer/web build` | `sh -c 'cd apps/web && exec node node_modules/vite/bin/vite.js preview --host 0.0.0.0 --port "$PORT" --strictPort'` |
 
+### Optional product analytics
+
+Signed-in users can opt in or out under **Judges → Optional usage analytics**. See the [PostHog setup and dashboard guide](posthog-setup-report.md) for deployment, privacy controls and feature adoption metrics.
+
 ### Railway database migrations
 
 Remote Turso migrations run as an API-service pre-deploy command before Railway activates a new release. Set the API service's custom config path to `/apps/server/railway.json`. Do not use that config for the web or scheduled-task services.

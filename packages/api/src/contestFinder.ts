@@ -1,3 +1,4 @@
+import { record } from "./analytics.js";
 import { contestDetailInput, getContestDetail } from "./contestDetail.js";
 import { listInputSchema } from "./listInput.js";
 import type { initTRPC } from "@trpc/server";
@@ -115,10 +116,7 @@ export const createContestFinderRouter = (t: TrpcInstance) =>
 
       const appUser = requireAppUser(ctx.appUser);
       await ctx.judges.startFriendSubmissionSync({ appUserId: appUser.id });
-      ctx.analytics?.capture({
-        distinctId: appUser.clerkUserId,
-        event: "friend_submissions_sync_started"
-      });
+      record(ctx, { event: "friend_sync_requested" });
       return { ok: true };
     }),
     observeFriendSubmissionSync: t.procedure.input(friendSubmissionSyncInputSchema).subscription(async function* ({ ctx, input }) {

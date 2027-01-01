@@ -1,3 +1,4 @@
+import { useUsage } from "../usage.js";
 import { Check, ChevronRight, CornerUpLeft, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -63,6 +64,7 @@ const SEARCH_EVENTS = buildSudokuSearchEvents();
 
 export function SudokuStrategySimulator({ copy }: { readonly copy: SimulatorCopy }): React.JSX.Element {
   const [step, setStep] = useState(0);
+  const observe = useUsage();
   const [playing, setPlaying] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   const event = SEARCH_EVENTS[step]!;
@@ -92,7 +94,10 @@ export function SudokuStrategySimulator({ copy }: { readonly copy: SimulatorCopy
             disabled={complete || reducedMotion}
             aria-pressed={playing}
             className="inline-flex min-h-10 items-center gap-2 rounded-md bg-emerald-500 px-3 py-2 text-xs font-semibold text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 disabled:opacity-40"
-            onClick={() => setPlaying((current) => !current)}
+            onClick={() => {
+              if (!playing) observe({ event: "animation_started" });
+              setPlaying(current => !current);
+            }}
           >
             {playing ? <Pause className="size-4" aria-hidden="true" /> : complete ? <Check className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
             {playing ? copy.pause : complete ? copy.complete : copy.play}

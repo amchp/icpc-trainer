@@ -1,3 +1,5 @@
+import type { Analytics } from "@icpc-trainer/api";
+import { createHash } from "node:crypto";
 import { createClerkClient } from "@clerk/backend";
 import { clerkInstrumentHandler, isClerkAuthInfo } from "@clerk/mcp-tools/fetch";
 import { schema, type DatabaseService } from "@icpc-trainer/db";
@@ -20,13 +22,13 @@ const filters = z.strictObject({
   offset: z.int().min(0).max(resultLimit - pageSize).multipleOf(pageSize).default(0)
 });
 
-function reviewTools(database: DatabaseService, clerkUserId: string) {
+function reviewTools(database: DatabaseService, clerkUserId: string, analytics?: Analytics) {
   const server = new McpServer({ name: "icpc-trainer", version: "1.0.0" });
   server.registerTool("judge_attempts", {
     description: "Recent finalized submissions synced to your Trainer profiles, newest first. Filter by exact judge, problem ID and handle. Missing records do not prove a problem was never submitted.",
     inputSchema: filters,
     annotations: { readOnlyHint: true, openWorldHint: false }
-  }, async ({ judge, problem, profile, offset }) => {
+  }, async ({ judge, problem, profile, offset }, extra) => {
     try {
       const rows = await database.db.select({
         judge: users.judge, problem: history.judgeProblemId, name: history.problemName,
@@ -50,6 +52,14 @@ function reviewTools(database: DatabaseService, clerkUserId: string) {
         items: rows.slice(0, pageSize), truncated,
         nextOffset: more && !truncated ? offset + pageSize : null
       };
+      if (analytics && offset === 0) {
+        // The JSON-RPC id is client controlled. Keep only a short-lived local replay key.
+        const operation = "mcp:" + createHash("sha256").update(String(extra.mcpReq.id)).digest("hex");
+        void database.db.select({ id: appUsers.id }).from(appUsers).where(eq(appUsers.clerkUserId, clerkUserId))
+          .get().then(owner => {
+            if (owner) analytics(owner.id, { event: "mcp_tool_used" }, operation);
+          }).catch(() => undefined);
+      }
       return { content: [{ type: "text", text: JSON.stringify(data) }] };
     } catch {
       return { isError: true, content: [{ type: "text", text: "Trainer could not load submissions." }] };
@@ -81,7 +91,7 @@ function rateLimit(limit: number) {
 const metadataPath = "/.well-known/oauth-protected-resource/mcp";
 export const isReviewPath = (path: string | undefined) => path === "/mcp" || path === metadataPath;
 
-export function createReviewEndpoint(config: ServerConfig, database: DatabaseService) {
+export function createReviewEndpoint(config: ServerConfig, database: DatabaseService, analytics?: Analytics) {
   const { mcpUrl: resourceUrl, clerk } = config;
   if (!resourceUrl || !clerk.secretKey || !clerk.publishableKey) return undefined;
   const resource = new URL(resourceUrl);
@@ -90,7 +100,7 @@ export function createReviewEndpoint(config: ServerConfig, database: DatabaseSer
   const byUser = rateLimit(30);
   const mcp = createMcpHandler(({ authInfo }) => {
     if (!isClerkAuthInfo(authInfo)) throw new Error("Missing verified identity.");
-    return reviewTools(database, authInfo.extra.userId);
+    return reviewTools(database, authInfo.extra.userId, analytics);
   }, { maxSubscriptions: 0 });
   const serve = clerkInstrumentHandler<{ CLERK_PUBLISHABLE_KEY?: string }, undefined>(async (request, { authInfo }) => {
     if (!isClerkAuthInfo(authInfo)) return new Response(null, { status: 401 });

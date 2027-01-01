@@ -224,7 +224,7 @@ export function UserProblemTitle({ problem: p }: { problem: PrivateProblem }) {
   return (
     <div className="min-w-0 whitespace-normal">
       <a className="break-words font-medium text-zinc-100 underline-offset-2 hover:text-blue-300 hover:underline"
-        href={p.link} target="_blank" rel="noreferrer">{p.title}</a>
+        data-problem="" href={p.link} target="_blank" rel="noreferrer">{p.title}</a>
       {(hasContest || !!p.tags?.length) && (
         <p className="mt-0.5 truncate text-xs text-zinc-500">
           {contest ? <a href={contest.href} target="_blank" rel="noreferrer" title={p.contest ?? undefined}

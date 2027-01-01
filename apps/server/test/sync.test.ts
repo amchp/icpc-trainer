@@ -732,12 +732,18 @@ describe("createJudgeSyncService", () => {
           yield finalEvent("codeforces", 1, { ...emptySummary(), usersProcessed: 1 });
         }
       };
-      const service = createJudgeSyncService({ codeforces: judge }, database, refresh);
+      const analytics = vi.fn();
+      const service = createJudgeSyncService({ codeforces: judge }, database, refresh, analytics);
       await service.start(input);
       for await (const state of service.observe(input)) {
         if (state.status === "running") continue;
         expect(state.status).toBe("completed");
         expect(refresh).toHaveBeenCalledWith(input);
+        for await (const replay of service.observe(input)) {
+          expect(replay.status).toBe("completed");
+          break;
+        }
+        expect(analytics.mock.calls).toEqual([[appUserId, { event: "judge_sync_succeeded", provider: "codeforces" }]]);
         break;
       }
     }, { saveCredentials: false });

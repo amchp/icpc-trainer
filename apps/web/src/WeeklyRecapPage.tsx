@@ -1,3 +1,4 @@
+import { useUsage } from "./usage.js";
 import "./i18n/registerRecapResources.js";
 import type { RecapMember } from "@icpc-trainer/api";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -68,6 +69,7 @@ function WeekFeed({ start, latest, members, now, onWeek }: {
 
 function TeamWeek({ owner, members }: { owner: number; members: RecapMember[] }) {
   const { t } = useTranslation("recap");
+  const observe = useUsage();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
@@ -77,7 +79,8 @@ function TeamWeek({ owner, members }: { owner: number; members: RecapMember[] })
   const [chosen, setChosen] = useState<number | null>(null);
   const [visibleWeek, setVisibleWeek] = useState<number>();
   const [jump, setJump] = useState(0);
-  const goTo = (target: number | null) => {
+  const goTo = (target: number | null, manual = true) => {
+    if (manual && (target ?? latest) !== week) observe({ event: "week_changed" });
     setChosen(target);
     setVisibleWeek(undefined);
     setJump(id => id + 1);
@@ -108,7 +111,11 @@ function TeamWeek({ owner, members }: { owner: number; members: RecapMember[] })
         {week !== thisWeek && <Button variant="secondary" className="h-8 px-2 text-xs sm:px-3" onClick={() => goTo(thisWeek)}>{t("thisWeek")}</Button>}
         {latest !== week && latest !== thisWeek && <Button variant="ghost" className="h-8 text-xs text-blue-300" onClick={() => goTo(null)}>{t("latest")}</Button>}
       </div>
-      <RecapTeam owner={owner} members={members} selected={ids} onSave={next => { setSaved(next); goTo(chosen); }} />
+      <RecapTeam owner={owner} members={members} selected={ids} onSave={next => {
+        if (next.length !== ids.length || next.some(id => !ids.includes(id))) observe({ event: "team_changed" });
+        setSaved(next);
+        goTo(chosen, false);
+      }} />
     </div>
     <WeekFeed key={jump + "/" + start + "/" + ids.join(",")} start={start} latest={latest}
       members={ids} now={now} onWeek={setVisibleWeek} />

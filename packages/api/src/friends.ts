@@ -1,3 +1,4 @@
+import { record } from "./analytics.js";
 import { listInputSchema } from "./listInput.js";
 import { JUDGES, USER_TYPES } from "@icpc-trainer/shared";
 import type { initTRPC } from "@trpc/server";
@@ -44,23 +45,13 @@ export const createFriendsRouter = (t: TrpcInstance) =>
       const appUser = requireAppUser(ctx.appUser);
       return addUserToRoster(ctx.database, appUser.id, USER_TYPES.Friend, input, "friend").then(async (result) => {
         await ctx.judges.startFriendSubmissionSync?.({ appUserId: appUser.id });
-        ctx.analytics?.capture({
-          distinctId: appUser.clerkUserId,
-          event: "friend_added",
-          properties: { judge: input.judge }
-        });
+        record(ctx, { event: "friends_changed" });
         return result;
       });
     }),
     replace: t.procedure.input(replaceFriendsInputSchema).mutation(({ ctx, input }) => {
       const appUser = requireAppUser(ctx.appUser);
-      return replaceUserRoster(ctx.database, appUser.id, USER_TYPES.Friend, input.users, "friend").then((result) => {
-        ctx.analytics?.capture({
-          distinctId: appUser.clerkUserId,
-          event: "friends_roster_replaced",
-          properties: { friend_count: input.users.length }
-        });
-        return result;
-      });
+      return replaceUserRoster(ctx.database, appUser.id, USER_TYPES.Friend, input.users, "friend",
+        () => record(ctx, { event: "friends_changed" }));
     })
   });
