@@ -12,13 +12,13 @@ export const syncCodeforcesFriendSubmissions = (
   friend: SyncUser,
   getSubmissions: Parameters<typeof fetchCodeforcesSubmissionHistory>[2]
 ) => Effect.gen(function* () {
-  const history = yield* fetchCodeforcesSubmissionHistory(database, friend, getSubmissions);
+  const history = yield* fetchCodeforcesSubmissionHistory(database, friend, getSubmissions, "friend");
   const result = yield* syncUserSubmissions(database, "codeforces", JUDGES.Codeforces, friend, {
     queueMissingSubmissions: false,
     userSubmissions: history.submissions
   });
   // Rebuild from local history so incremental pages never replace earlier participation.
   yield* upsertExistingContestParticipations(database, "codeforces", JUDGES.Codeforces,
-    codeforcesContestParticipations(friend, history.submissions));
+    codeforcesContestParticipations(friend, history.participation));
   return { ...result, fetched: history.fetched, skipped: result.skipped + history.skipped };
 });

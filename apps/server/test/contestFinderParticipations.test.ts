@@ -3,7 +3,7 @@ import { JUDGES } from "@icpc-trainer/shared";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { upsertContestFinderParticipations } from "../judges/contestFinder/index.js";
+import { upsertExistingContestParticipations } from "../judges/contestParticipation.js";
 
 const { contests, userContestStates, users } = schema;
 
@@ -17,7 +17,7 @@ const withDatabase = async <A>(run: (database: DatabaseService) => Promise<A>): 
   return await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive({ url: ":memory:" }))));
 };
 
-describe("upsertContestFinderParticipations", () => {
+describe("upsertExistingContestParticipations", () => {
   it("records friend participation only for contests already loaded by the catalog task", async () => {
     const result = await withDatabase(async (database) => {
       const timestamp = new Date("2026-01-01T00:00:00.000Z");
@@ -42,19 +42,15 @@ describe("upsertContestFinderParticipations", () => {
         throw new Error("Expected seeded friend.");
       }
 
-      await Effect.runPromise(upsertContestFinderParticipations(database, "qoj", JUDGES.Qoj, [
+      await Effect.runPromise(upsertExistingContestParticipations(database, "qoj", JUDGES.Qoj, [
         {
           user: friend,
           contestJudgeId: "known",
-          contestName: "Known Catalog Contest",
-          contestLink: "https://qoj.ac/contest/known",
           submissions: []
         },
         {
           user: friend,
           contestJudgeId: "missing",
-          contestName: "Missing Page Contest",
-          contestLink: "https://qoj.ac/contest/missing",
           submissions: []
         }
       ]));

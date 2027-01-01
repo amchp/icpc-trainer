@@ -158,6 +158,16 @@ Migration `0014_upsolving_comparisons` caches aggregate counts per account and c
 
 Deploy the migration and API before the web client. The previous overview queries remain available for older clients. Roll back the web client first if the API must be reverted. Keep the additive tables and triggers in place.
 
+### Keeping Turso reads within budget
+
+Check `turso plan show` for the organization's current limits and reset date. Use `turso db inspect icpc-trainer --queries` to identify high-read SQL. Check both before and after a large import. Treat the counters as diagnostics, since different tools can cover different time periods.
+
+Migration `0019_history_read_budget` adds cache invalidation triggers. Use `INSERT ... ON CONFLICT DO UPDATE` for imports so both the old and new handle are invalidated when a row changes ownership. After significant data growth, recheck query plans on representative data. Hosted libSQL may reject `ANALYZE`, so do not rely on fresh planner statistics.
+
+For a custom backfill, check `EXPLAIN QUERY PLAN` first. Start with the small input batch, for example `FROM json_each(?) j CROSS JOIN judge_submission_history h ON h.user_id = json_extract(j.value, '$.u') AND h.judge_id = json_extract(j.value, '$.id')`. Keep the judge, contest, timestamp and pending-verdict checks. A plan that loops over stored submissions before scanning the input can multiply reads by the batch size. Run the first batch on a local copy and verify the row count before increasing the batch size.
+
+Each API process caches Codeforces pagination IDs and mapping status for up to 100,000 submission rows across handles. A repeated sync checks the handle's database token. Changes to history, submissions and contest state invalidate it even when written by another process. A cold or invalidated handle reloads its history. Pending verdicts and incomplete mappings still require work. This reduces repeat reads but cannot cap usage from other queries or external scripts.
+
 ### Before pushing training query changes
 
 Run `pnpm check:training` to build the API, check the generated SQL and verify preview and full responses through the local HTTP server. These tests also run in CI via `pnpm test`. Hosted Turso rejects `ORDER BY` inside `json_group_array()` even when local libSQL accepts it. Sort the decoded arrays in the API.

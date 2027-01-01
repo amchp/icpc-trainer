@@ -9,6 +9,7 @@ import {
 import { type DatabaseService, DatabaseLive, DatabaseServiceTag, schema } from "@icpc-trainer/db";
 import { JUDGES, SUBMISSION_STATUSES, USER_TYPES, type JudgeProvider } from "@icpc-trainer/shared";
 import { and, eq, sql } from "drizzle-orm";
+import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
 import { Effect } from "effect";
 import { Buffer } from "node:buffer";
 import process from "node:process";
@@ -22,7 +23,8 @@ import {
   type SyncFriendSubmissionsResult
 } from "../judges/judges.js";
 import type { QojPlaygroundClient } from "../judges/qoj.js";
-import { syncUserSubmissions, upsertFetchedContest } from "../judges/sync/persistence.js";
+import { upsertFetchedContest } from "../judges/sync/catalogImport.js";
+import { syncUserSubmissions } from "../judges/sync/persistence.js";
 import { syncCodeforcesFriendSubmissions } from "../judges/sync/codeforcesFriendSubmissions.js";
 import { createCodeforcesJudgeSync, type CodeforcesSyncOperations } from "../judges/sync/sync_codeforces.js";
 import { createQojJudgeSync } from "../judges/sync/sync_qoj.js";
@@ -126,6 +128,11 @@ const withDatabase = async <A>(
   }))));
 };
 
+async function totalChanges(database: DatabaseService) {
+  const row = await database.db.get<{ count: number }>(sql`select total_changes() as count`);
+  return row.count;
+}
+
 const attachProfileUser = async (
   database: DatabaseService,
   appUserId: number,
@@ -215,16 +222,20 @@ describe("createJudgeSyncService", () => {
   it("recomputes training ratings without compounding them or replacing regular CF ratings", async () => {
     await withDatabase(async (database) => {
       const refresh = (judge: JUDGES, judgeId: string, link: string, rating?: number) =>
-        Effect.runPromise(upsertFetchedContest(database, judge, judge, {
+        Effect.runPromise(upsertFetchedContest(database, judge, {
           judgeId, link, name: "Round", participants: 242, stars: 4,
           problems: [{ judgeId: judgeId + "A", link: link + "/problem/A", name: "A", solves: 161, rating }]
         }));
       await refresh(JUDGES.Codeforces, "566", "https://codeforces.com/contest/566", 1350);
-      for (let pass = 0; pass < 2; pass++) {
+      const refreshAll = async () => {
         await refresh(JUDGES.Codeforces, "566", "https://codeforces.com/contest/566");
         await refresh(JUDGES.Qoj, "3347", "https://qoj.ac/contest/3347");
         await refresh(JUDGES.Codeforces, "100566", "https://codeforces.com/gym/100566");
-      }
+      };
+      await refreshAll();
+      const before = await totalChanges(database);
+      await refreshAll();
+      expect(await totalChanges(database)).toBe(before);
       const result = await database.db.select({
         id: problems.judgeId, rating: problems.rating, percent: problems.solvePercentage
       }).from(problems).orderBy(problems.id);
@@ -244,7 +255,7 @@ describe("createJudgeSyncService", () => {
         revision: "first", capturedAt: Date.now()
       });
       for (const solves of [20, 161]) {
-        await Effect.runPromise(upsertFetchedContest(database, JUDGES.Qoj, JUDGES.Qoj, {
+        await Effect.runPromise(upsertFetchedContest(database, JUDGES.Qoj, {
           judgeId: "3347", link: "https://qoj.ac/contest/3347", name: "Stage", participants: 242, stars: 4,
           problems: ["17159", "17160"].map(judgeId => ({
             judgeId, name: judgeId, link: `https://qoj.ac/contest/3347/problem/${judgeId}`, solves
@@ -272,14 +283,13 @@ describe("createJudgeSyncService", () => {
       }).returning().get();
       const save = (entries: Parameters<typeof upsertUserContestState>[3]) =>
         upsertUserContestState(database, user.id, contest.id, entries);
-      const changes = () => database.db.get<{ n: number }>(sql`select total_changes() as n`);
       const attempt = { judgeProblemId: "A", verdict: SUBMISSION_STATUSES.WA, submittedAt: now };
       expect(await save([])).toBe(true);
       expect(await save([attempt])).toBe(true);
-      const before = await changes();
+      const before = await totalChanges(database);
       expect(await save([attempt])).toBe(true);
       expect(await save([])).toBe(false);
-      expect(await changes()).toEqual(before);
+      expect(await totalChanges(database)).toEqual(before);
       await save([{ ...attempt, verdict: SUBMISSION_STATUSES.AC }]);
       expect(await database.db.select().from(userContestStates).get()).toMatchObject({
         submissionCount: 1, acceptedCount: 1, lastSubmissionAt: now
@@ -476,8 +486,69 @@ describe("createJudgeSyncService", () => {
       trips = 0;
       expect(await sync()).toMatchObject({ fetched: 0, inserted: 0, updated: 0, skipped: 1 });
       expect(trips).toBe(1);
+      // A single trip could still scan the entire submission history. After
+      // warmup the only SQL needed is a point lookup for the handle marker.
+      const compile = vi.spyOn(SQLiteAsyncDialect.prototype, "sqlToQuery");
+      try {
+        expect(await sync()).toMatchObject({ fetched: 0, skipped: 1 });
+        const statements = compile.mock.results.map(({ value }) => value.sql);
+        expect(statements).toHaveLength(1);
+        expect(statements[0]).toMatch(/select .* from "training_versions".*"scope" = .*"owner" = /i);
+      } finally {
+        compile.mockRestore();
+      }
       expect(await db.select().from(schema.problemProgress)).toEqual(progress);
+
+      // Simulate a different process interrupting sync after mapping a row.
+      await db.delete(userContestStates).where(eq(userContestStates.userId, friend!.id));
+      await sync();
+      expect(await db.select().from(userContestStates)).toMatchObject([{ submissionCount: 1 }]);
+      await sync();
+      await db.delete(submissions).where(eq(submissions.userId, friend!.id));
+      expect(await sync()).toMatchObject({ fetched: 0, inserted: 1 });
+      await sync();
+      await db.delete(schema.judgeSubmissionHistory).where(eq(schema.judgeSubmissionHistory.userId, friend!.id));
+      expect(await sync()).toMatchObject({ fetched: 0, skipped: 0 });
     }, { saveCredentials: false, onQuery: () => { trips++; } });
+  });
+
+  it("keeps partial friend participation stable until the missing problem arrives", async () => {
+    await withDatabase(async (database, appUserId) => {
+      const { db } = database;
+      const date = new Date();
+      const base = { judge: JUDGES.Codeforces, createdAt: date, updatedAt: date };
+      const [friend] = await db.insert(users).values({ ...base, username: "partial" }).returning();
+      const [contest] = await db.insert(contests).values({ ...base, judgeId: "1", name: "Round", link: "/1" }).returning();
+      const add = (id: string) => db.insert(problems).values({ ...base, contestId: contest!.id, judgeId: id,
+        name: id, link: "/" + id, solves: 0, rating: 900 });
+      const sync = (first = false) => Effect.runPromise(syncCodeforcesFriendSubmissions(database, friend!, () =>
+        Effect.succeed(first ? ["1A", "1B"].map((id, i) => ({
+          judgeId: String(100 + i), judgeProblemId: id, judgeContestId: "1", problemName: id,
+          verdict: SUBMISSION_STATUSES.AC, submittedAt: date
+        })) : [])
+      ).pipe(Effect.provideService(AppUserIdTag, appUserId)));
+      await add("1A");
+      expect(await sync(true)).toMatchObject({ inserted: 1 });
+      await sync();
+      const before = await totalChanges(database);
+      expect(await sync()).toMatchObject({ fetched: 0, skipped: 2 });
+      expect(await totalChanges(database)).toBe(before);
+      expect(await db.select().from(userContestStates)).toMatchObject([{ submissionCount: 2, simulated: true }]);
+      // A teammate may sync the same handle as a profile. Retrying 1B must
+      // not overwrite the full participation with just the mapped problem.
+      await db.insert(appUserJudgeUsers).values({
+        appUserId, userId: friend!.id, role: USER_TYPES.Profile, createdAt: date, updatedAt: date
+      });
+      const events = await collect(createCodeforcesJudgeSync(database, { provider: "codeforces", appUserId }, {
+        getSubmissions: () => Effect.succeed([]),
+        getContest: () => Effect.fail(new Error("Unexpected contest lookup"))
+      }));
+      expect(events.at(-1)).toMatchObject({ summary: { errors: 0, submissionsSkipped: 2 } });
+      expect(await db.select().from(userContestStates)).toMatchObject([{ submissionCount: 2, simulated: true }]);
+      await add("1B");
+      expect(await sync()).toMatchObject({ fetched: 0, inserted: 1 });
+      expect(await db.select().from(submissions)).toHaveLength(2);
+    }, { saveCredentials: false });
   });
 
   it.each([USER_TYPES.Profile, USER_TYPES.Friend])("syncs %s submissions incrementally without losing earlier Gym participation", async (role) => {
@@ -1570,6 +1641,9 @@ describe("createJudgeSyncService", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await withDatabase(async (database) => {
+      // A fresh regular round should be inserted once with its stars already known.
+      await database.db.run(sql`create trigger reject_second_write before update on contests
+        begin select raise(abort, 'contest written twice'); end`);
       const syncResult = await Effect.runPromise(
         makeCodeforcesJudge(database).syncContestFinderCatalog().pipe(
           Effect.provideService(DatabaseServiceTag, database)
@@ -1593,7 +1667,8 @@ describe("createJudgeSyncService", () => {
       expect.objectContaining({
         judgeId: "566",
         name: "Codeforces Round 566 (Div. 2)",
-        link: "https://codeforces.com/contest/566"
+        link: "https://codeforces.com/contest/566",
+        stars: 4
       }),
       expect.objectContaining({
         judgeId: "100566",
@@ -1630,6 +1705,31 @@ describe("createJudgeSyncService", () => {
       .toHaveLength(1);
   });
 
+  it.each([
+    { status: "FAILED", comment: "Problem set unavailable" },
+    { status: "OK", result: { problems: [] } } // Missing problemStatistics.
+  ])("keeps contest previews when the problem set is unusable (status $status)", async response => {
+    vi.stubGlobal("fetch", async (value: unknown) => {
+      const url = new URL(String(value));
+      if (url.pathname === "/api/problemset.problems") {
+        return jsonResponse(response);
+      }
+      return codeforcesResponse(url.searchParams.has("gym") ? [] : [
+        { id: 566, name: "Round 566 (Div. 2)", durationSeconds: 8100 }
+      ]);
+    });
+    await withDatabase(async database => {
+      const result = await Effect.runPromise(makeCodeforcesJudge(database).syncContestFinderCatalog().pipe(
+        Effect.provideService(DatabaseServiceTag, database), Effect.either
+      ));
+      expect(result._tag).toBe("Left");
+      expect(await database.db.select().from(contests)).toMatchObject([
+        { judgeId: "566", durationSeconds: 8100, stars: null }
+      ]);
+      expect(await database.db.select().from(problems)).toEqual([]);
+    });
+  });
+
   it("writes only changed catalog data and preserves standings across Codeforces refreshes", async () => {
     const contest = { durationSeconds: undefined as number | undefined, id: 566, name: "Codeforces Round 566 (Div. 2)", phase: "FINISHED", type: "CF" };
     const problem = { contestId: 566, index: "A", name: "First", rating: 1200, tags: ["dp", "math"] };
@@ -1645,7 +1745,6 @@ describe("createJudgeSyncService", () => {
       const sync = () => Effect.runPromise(makeCodeforcesJudge(database).syncContestFinderCatalog().pipe(
         Effect.provideService(DatabaseServiceTag, database)
       ));
-      const changes = async () => (await database.db.get<{ count: number }>(sql`select total_changes() as count`)).count;
       const first = await sync();
       // A later catalog can add a duration without changing the name or link.
       contest.durationSeconds = 8100;
@@ -1654,23 +1753,23 @@ describe("createJudgeSyncService", () => {
       contest.durationSeconds = undefined;
       await database.db.update(contests).set({ participants: 500, stars: 5 }).run();
       await database.db.update(problems).set({ solvePercentage: 20 }).run();
-      const baseline = await changes();
+      const baseline = await totalChanges(database);
 
       problem.tags = ["math", "dp", "dp"];
       expect(await sync()).toEqual(first);
-      expect(await changes()).toBe(baseline);
+      expect(await totalChanges(database)).toBe(baseline);
 
       problem.tags = ["math", "greedy"];
       await sync();
       // Two tag changes and their atomic catalog revision updates.
-      expect(await changes()).toBe(baseline + 4);
+      expect(await totalChanges(database)).toBe(baseline + 4);
       expect((await database.db.select().from(problemTags)).map((row) => row.tag).sort()).toEqual(["greedy", "math"]);
 
       contest.name = "Renamed Round (Div. 3)";
       problem.rating = 1350;
       stats.solvedCount = 150;
       await sync();
-      expect(await changes()).toBe(baseline + 8);
+      expect(await totalChanges(database)).toBe(baseline + 8);
       expect(await database.db.select().from(contests).get()).toMatchObject({
         name: contest.name, durationSeconds: 8100, participants: 500, stars: 5
       });
