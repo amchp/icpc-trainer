@@ -13,7 +13,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { NotebookPen, Shuffle } from "lucide-react";
-import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useDeferredValue, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "./components/ui.js";
@@ -40,13 +40,15 @@ import {
   defaultProblemSorting,
   type ProblemFilters,
 } from "./trainingFilters.js";
-import ProblemJournalDialog, { type JournalProblem } from "./ProblemJournalDialog.js";
+import type { JournalProblem } from "./ProblemJournalDialog.js";
+import { PrivateTagOptions } from "./PrivateTagField.js";
 import { ProblemTeamFilter, type ProblemTeamState } from "./ProblemTeamFilter.js";
 import { createUpsolvingProblemColumns, SortableHeader } from "./upsolvingProblemTableModel.js";
 import { StatusFilterDropdown } from "./UpsolvingProblemTableFilters.js";
 import { VirtualGridTable } from "./VirtualGridTable.js";
 
 const PracticeScoreDialog = lazy(() => import("./PracticeScoreDialog.js"));
+const ProblemJournalDialog = lazy(() => import("./ProblemJournalDialog.js"));
 type JournalFilter = "all" | "missing";
 
 function journalProblem(row: CombinedProblemRow | PrivateProblem): JournalProblem | undefined {
@@ -107,6 +109,7 @@ export function ProblemsTable({
   const setFilters = onFiltersChange ?? setLocalFilters;
   const patch = (next: Partial<ProblemFilters>) =>
     setFilters((current) => ({ ...current, ...next }));
+  const tagOptions = useContext(PrivateTagOptions);
   const [journalQueue, setJournalQueue] = useState<JournalProblem[]>([]);
   const [journalFilter, setJournalFilter] = useState<JournalFilter>("all");
   const [localSorting, setLocalSorting] = useState(defaultProblemSorting);
@@ -418,7 +421,11 @@ export function ProblemsTable({
           {partial ? t("loading") : problemsT("noMatch")}
         </p>
       )}
-      {journalQueue.length > 0 && <ProblemJournalDialog problems={journalQueue} onClose={() => setJournalQueue([])} />}
+      {journalQueue.length > 0 && (
+        <Suspense fallback={null}>
+          <ProblemJournalDialog problems={journalQueue} tagOptions={tagOptions} onClose={() => setJournalQueue([])} />
+        </Suspense>
+      )}
     </Card>
   );
 }

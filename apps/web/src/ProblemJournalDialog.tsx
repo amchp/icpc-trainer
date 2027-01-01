@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Textarea } from "./components/ui.js";
 import { cn } from "./lib.js";
-import { PrivateTagField } from "./PrivateTagField.js";
+import PrivateTagPicker from "./PrivateTagPicker.js";
 import { queryKeys } from "./queryKeys.js";
 import { trpc } from "./trpc.js";
 
@@ -19,10 +19,11 @@ export interface JournalProblem {
 
 interface Props {
   problems: readonly JournalProblem[];
+  tagOptions: readonly string[];
   onClose: () => void;
 }
 
-export default function ProblemJournalDialog({ problems, onClose }: Props) {
+export default function ProblemJournalDialog({ problems, tagOptions, onClose }: Props) {
   // Keep the original table order even as saved entries leave the filtered results.
   const [index, setIndex] = useState(0);
   const problem = problems[index]!;
@@ -91,7 +92,7 @@ export default function ProblemJournalDialog({ problems, onClose }: Props) {
             <Button variant="secondary" onClick={() => void entry.refetch()}>{common("retry")}</Button>
           </div>
         ) : (
-          <JournalForm key={problem.id} initial={entry.data ?? null}
+          <JournalForm key={problem.id} initial={entry.data ?? null} tagOptions={tagOptions}
             dismiss={reviewing ? () => { save.reset(); advance(); } : onClose}
             dismissLabel={reviewing ? t("journal.skip") : common("cancel")}
             saveLabel={!last ? t("journal.saveNext") : reviewing ? t("journal.finish") : common("save")}
@@ -101,7 +102,8 @@ export default function ProblemJournalDialog({ problems, onClose }: Props) {
   );
 }
 
-function JournalForm({ dismiss, dismissLabel, saveLabel, initial, pending, failed, onSave }: {
+function JournalForm({ dismiss, dismissLabel, saveLabel, initial, tagOptions, pending, failed, onSave }: {
+  tagOptions: readonly string[];
   dismiss: () => void;
   dismissLabel: string;
   saveLabel: string;
@@ -162,7 +164,7 @@ function JournalForm({ dismiss, dismissLabel, saveLabel, initial, pending, faile
             className={cn(choice(reasons.includes("smooth")), "mt-3 min-h-11 w-full touch-manipulation")}
             onClick={() => toggleReason("smooth")}>{t("journal.reasons.smooth")}</button>
         </fieldset>
-        <PrivateTagField selected={tags} onChange={setTags} />
+        <PrivateTagPicker tags={tagOptions} selected={tags} onChange={setTags} />
         <details open={!!initial?.note}>
           <summary className="cursor-pointer text-zinc-300">{t("journal.note")}</summary>
           <Textarea className="mt-2" aria-label={t("journal.note")} maxLength={280} value={note} onChange={event => setNote(event.target.value)} />
