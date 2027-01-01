@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 import type { JudgeProvider } from "@icpc-trainer/shared";
 
+import { cachedTimeline } from "../judges/timelineCache.js";
 import { analyzeStandings } from "../judges/contestTimeline.js";
 import { getRegularStandings, getCodeforcesStandings, makeCodeforcesJudge } from "../judges/codeforces.js";
 import type { Judge } from "../judges/judges.js";
@@ -96,7 +97,7 @@ export const startServer = (
     };
     const qojClient = makeQojPlaygroundClient({ credentialEvents });
     // Bound optional sync work independently of a user opening a full contest review.
-    const timelines = (timeoutMs: number): Pick<ApiContext["judges"], "qojTimeline" | "contestTimeline"> => ({
+    const timelines = (timeoutMs: number): Required<Pick<ApiContext["judges"], "qojTimeline" | "contestTimeline">> => ({
       qojTimeline: input => Effect.runPromise(qojClient.timeline(input).pipe(
         Effect.provideService(DatabaseServiceTag, database),
         Effect.provideService(AppUserIdTag, input.appUserId),
@@ -113,8 +114,10 @@ export const startServer = (
         )
       )
     });
+    const interactive = timelines(30_000);
     const judges: ApiContext["judges"] = {
-      ...timelines(Infinity),
+      qojTimeline: cachedTimeline(interactive.qojTimeline),
+      contestTimeline: cachedTimeline(interactive.contestTimeline),
       ...createJudgeCredentialValidation(database),
       ...createJudgeSyncService(judgeRegistry, database, options.judgeRegistry ? undefined :
         ({ appUserId, provider }) => refreshUpsolvingComparisons({ database, judges: timelines(6_000) }, appUserId, provider)),

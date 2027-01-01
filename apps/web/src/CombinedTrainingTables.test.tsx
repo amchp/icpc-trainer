@@ -551,9 +551,16 @@ describe("combined Problems", () => {
     );
   });
 });
+async function renderContestTable(table: React.JSX.Element) {
+  const root = createRootRoute({ component: () => table });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
+  await router.load();
+  render(<RouterProvider router={router} />);
+}
+
 describe("combined Contests", () => {
-  it("combines discovery and history and filters by contest participation", () => {
-    render(<TrainingContestsTable finder={finder} simulated={simulated} />);
+  it("combines discovery and history and filters by contest participation", async () => {
+    await renderContestTable(<TrainingContestsTable finder={finder} simulated={simulated} />);
     expect(screen.getByLabelText("2 contests")).toBeInTheDocument();
     expect(screen.getByText("4 / 10")).toBeInTheDocument();
     expect(screen.getByText("alice")).toBeInTheDocument();
@@ -576,16 +583,20 @@ describe("combined Contests", () => {
     const title = screen.getByRole("link", { name: "Profiles contest" });
     expect(title).toHaveAttribute("href", "https://qoj.ac/contest/200");
     expect(title).toHaveAttribute("target", "_blank");
-    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open history for Profiles contest" }))
-      .toHaveAttribute("href", "/contests/qoj/200");
+    expect(screen.getAllByRole("columnheader").at(-1)).toHaveTextContent("Actions");
+    const history = screen.getByRole("link", { name: "Open history for Profiles contest" });
+    expect(history).toHaveAttribute("href", "/contests/qoj/200");
+    expect(history).toHaveAttribute("title", "Open history for Profiles contest");
+    expect(history).toHaveTextContent(/^$/);
+    expect(history.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(history.closest('[role="cell"]')?.nextElementSibling).toBeNull();
     expect(
       screen.queryByRole("link", { name: "Discover contest" }),
     ).not.toBeInTheDocument();
   });
-  it("applies inclusive duration limits to discovery and history, hiding unknown lengths only with a limit", () => {
+  it("applies inclusive duration limits to discovery and history, hiding unknown lengths only with a limit", async () => {
     const unknown = { ...finder[0]!, id: 3, judgeId: "300", name: "Unknown length", durationSeconds: null };
-    render(<TrainingContestsTable finder={[...finder, unknown]} simulated={simulated} />);
+    await renderContestTable(<TrainingContestsTable finder={[...finder, unknown]} simulated={simulated} />);
     const limit = (name: string) => {
       fireEvent.click(screen.getByRole("button", { name: "Filter by duration" }));
       fireEvent.click(screen.getByRole("menuitemradio", { name }));
@@ -602,8 +613,8 @@ describe("combined Contests", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(screen.getByLabelText("3 contests")).toBeInTheDocument();
   });
-  it("deduplicates overlap and gives simulation progress precedence", () => {
-    render(
+  it("deduplicates overlap and gives simulation progress precedence", async () => {
+    await renderContestTable(
       <TrainingContestsTable
         finder={finder}
         simulated={[

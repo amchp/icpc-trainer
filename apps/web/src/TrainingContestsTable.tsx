@@ -9,7 +9,8 @@ import {
   type OnChangeFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, ArrowUpDown, History } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterSelectMenu } from "./FilterSelectMenu.js";
@@ -115,20 +116,6 @@ export function TrainingContestsTable({
         ),
       },
       {
-        id: "history",
-        header: contestsT("columns.actions"),
-        cell: ({ row: { original } }) => original.simulated ? (
-          <a
-            href={`/contests/${original.judge}/${encodeURIComponent(original.judgeId)}`}
-            aria-label={contestsT("openHistory", { name: original.name })}
-            className="-my-1 inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm font-medium text-blue-300 hover:text-blue-200 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
-          >
-            {contestsT("history")}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </a>
-        ) : null,
-      },
-      {
         accessorKey: "judge",
         header: contestsT("columns.judge"),
         cell: ({ row }) => <JudgeDisplay judge={row.original.judge} />,
@@ -213,6 +200,25 @@ export function TrainingContestsTable({
           </div>
         ),
       },
+      {
+        id: "history",
+        header: contestsT("columns.actions"),
+        cell: ({ row: { original } }) => {
+          if (!original.simulated) return null;
+          const label = contestsT("openHistory", { name: original.name });
+          return (
+            <Link
+              to="/contests/$judge/$judgeId"
+              params={{ judge: original.judge, judgeId: original.judgeId }}
+              aria-label={label}
+              title={label}
+              className="-my-1 ml-auto flex size-10 items-center justify-center rounded-md text-blue-300 hover:bg-zinc-800 hover:text-blue-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+            >
+              <History className="size-4" aria-hidden="true" />
+            </Link>
+          );
+        },
+      },
     ],
     [t, contestsT, finderT, commonT, locale],
   );
@@ -279,7 +285,7 @@ export function TrainingContestsTable({
           rows={visibleRows}
           estimateSize={58}
           getRowKey={(row) => row.id}
-          gridTemplateColumns={`2.75rem minmax(0, 1fr) 6.5rem ${showHistory ? "7rem " : ""}5rem 8rem 6rem minmax(9rem, 18%)`}
+          gridTemplateColumns={`2.75rem minmax(0, 1fr) 6.5rem 5rem 8rem 6rem minmax(9rem, 18%)${showHistory ? " 5.5rem" : ""}`}
           minWidthClassName={showHistory ? "min-w-[54rem] sm:min-w-[60rem]" : "min-w-[52rem]"}
           headerGroups={table
             .getHeaderGroups()

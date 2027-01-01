@@ -188,6 +188,15 @@ describe("QOJ judge HTML fixtures", () => {
     return { id: appUser.id, credentials: caller.credentials };
   };
 
+  it("uses the saved contest duration without downloading the QOJ catalog for history", async () => {
+    routes.set("/contest/1113/standings", "Contest Ended");
+    const judge = makeQojPlaygroundClient(baseUrl);
+    await runWithQojAuth(judge.timeline({
+      contestId: "1113", profiles: ["juancs"], submissions: [], durationSeconds: 18000
+    }));
+    expect(requestedPaths).toEqual(["/contest/1113/standings", "/user/profile/juancs"]);
+  });
+
   it("parses contest metadata and problems from copied QOJ contest HTML", async () => {
     const judge = makeQojPlaygroundClient(baseUrl);
 

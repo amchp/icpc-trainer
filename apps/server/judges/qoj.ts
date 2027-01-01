@@ -632,13 +632,15 @@ export const makeQojPlaygroundClient = (
   return {
     getContestCatalog,
 
-    timeline: ({ contestId, profiles, submissions, qojTasks = [] }: {
+    timeline: ({ contestId, profiles, submissions, qojTasks = [], durationSeconds }: {
+      durationSeconds?: number | null;
       contestId: string; profiles: string[]; submissions: TimelineSubmission[];
       qojTasks?: { id: string; name: string; link: string }[];
     }) => Effect.gen(function* () {
       const board = yield* requestQoj(`/contest/${contestId}/standings`, { locale: "en" });
-      const catalog = yield* requestQoj("/contests", { locale: "en" });
-      const duration = contestDurations(catalog).get(contestId);
+      const duration = durationSeconds && Number.isSafeInteger(durationSeconds) && durationSeconds > 0
+        ? durationSeconds
+        : contestDurations(yield* requestQoj("/contests", { locale: "en" })).get(contestId);
       if (!duration) return { state: "totals" } as const;
       const starts = [];
       for (const handle of profiles) {
