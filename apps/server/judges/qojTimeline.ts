@@ -48,27 +48,35 @@ export function analyzeQoj(
   let pending = false;
   for (const value of standings) {
     const parsed = row.safeParse(value).data;
-    // Profile start times are available for virtual (2) entries only.
-    if (!parsed || parsed[2][2] !== 2) continue;
-    const [points,,[handle]] = parsed;
+    // QOJ lists official entrants (0) and imported original teams (3)
+    // alongside virtual accounts (2). Only a virtual run has a profile clock.
+    if (!parsed) continue;
+    const [points,,[handle,,mode]] = parsed;
+    if (mode !== 0 && mode !== 2 && mode !== 3) continue;
     const member = handle.toLowerCase();
     if (!member || excluded.has(member) || !Object.hasOwn(score, handle)) continue;
-    excluded.add(member);
     const cells = (score as Record<string, unknown>)[handle];
     if (!cells || typeof cells !== "object") continue;
     const profile = profiles.find(p => p.handle.toLowerCase() === member);
-    if (profile && !profile.start) continue;
+    if (profile && (mode !== 2 || !profile.start)) continue;
     if (profile?.start && profile.start + duration > now) { pending = true; continue; }
-    const results = problems.map((_, i) => {
-      if (!Object.hasOwn(cells, i)) return { solved: false, elapsed: null };
+    const results: TimelineEntry["results"] = [];
+    for (let i = 0; i < problems.length; i++) {
+      if (!Object.hasOwn(cells, i)) {
+        results.push({ solved: false, elapsed: null });
+        continue;
+      }
       const item = cell.safeParse((cells as Record<number, unknown>)[i]).data;
-      if (!item || item[4] !== 100 || ![0, 100].includes(item[0])) return { solved: null, elapsed: null };
-      if (item[0] === 0) return { solved: false, elapsed: null };
-      const seconds = item[1];
-      return { solved: true, elapsed: Number.isSafeInteger(seconds) && seconds >= 0 && seconds < duration ? seconds : null };
-    });
-    if (results.some(r => r.solved === null) || points !== 100 * results.filter(r => r.solved).length) continue;
-    entries.push({ members: [member], profile: profile?.handle, virtual: true, start: profile?.start, results });
+      if (!item || item[4] !== 100 || item[0] < 0 || item[0] > 100) break;
+      const [raw, seconds] = item;
+      const timed = Number.isSafeInteger(seconds) && seconds >= 0 && seconds < duration;
+      results.push({ solved: raw > 0, elapsed: raw > 0 && timed ? seconds : null });
+    }
+    // A starred ICPC acceptance may have a raw score below 100. Only
+    // include it if the final binary total confirms every positive cell.
+    if (results.length !== problems.length || points !== 100 * results.filter(r => r.solved).length) continue;
+    excluded.add(member);
+    entries.push({ members: [member], profile: profile?.handle, virtual: mode === 2, start: profile?.start, results });
   }
   if (pending && !entries.some(r => r.profile)) return { state: "unfinished" };
   return buildTimeline(entries, problems, duration, submissions, "qoj");

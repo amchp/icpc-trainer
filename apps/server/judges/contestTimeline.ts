@@ -150,31 +150,38 @@ export function analyzeStandings(
   return buildTimeline(field, tasks, duration, submissions, friendSubmissions ? "friends" : undefined);
 }
 
+function groupBySolves(peers: TimelineEntry[], problems: Task[]) {
+  // A missing result prevents an exact total, but known cells still count in All teams.
+  const groups = Map.groupBy(peers, countSolved);
+  const bySolved: ContestRun["bySolved"] = [];
+  for (const [total, group] of groups) {
+    if (total === null) continue;
+    bySolved.push({
+      total, peers: group.length,
+      stats: Object.fromEntries(problems.map(({ index }, i) => {
+        const { solves, times } = collect(group, i);
+        // Sort each problem independently so entries cannot be linked by row order.
+        return [index, { solves, times: times.sort((a, b) => a - b) }];
+      }))
+    });
+  }
+  bySolved.sort((a, b) => a.total - b.total);
+  return bySolved;
+}
+
 export function buildTimeline(
   field: TimelineEntry[], problems: Task[], duration: number, submissions: readonly TimelineSubmission[],
   comparison?: ContestRun["comparison"]
 ): ContestTimeline {
   const runs: ContestRun[] = [];
+  const qojOriginal = comparison === "qoj"
+    ? groupBySolves(field.filter(p => !p.virtual && !p.profile), problems) : undefined;
   for (const own of field) {
     if (!own.profile) continue;
     const size = own.members.length;
     const peers = field.filter(p => !p.profile && (comparison === "friends" || p.virtual === own.virtual)
       && !p.members.some(handle => own.members.includes(handle)));
-    // A missing result prevents an exact total, but known cells still count in All teams.
-    const groups = Map.groupBy(peers, countSolved);
-    const bySolved: ContestRun["bySolved"] = [];
-    for (const [total, group] of groups) {
-      if (total === null) continue;
-      bySolved.push({
-        total, peers: group.length,
-        stats: Object.fromEntries(problems.map(({ index }, i) => {
-          const { solves, times } = collect(group, i);
-          // Sort each problem independently so entries cannot be linked by row order.
-          return [index, { solves, times: times.sort((a, b) => a - b) }];
-        }))
-      });
-    }
-    bySolved.sort((a, b) => a.total - b.total);
+    const bySolved = groupBySolves(peers, problems);
     // A team submission can be synced through more than one linked profile.
     const attemptsByProblem = new Map<string, NonNullable<TimelineProblem["attempts"]>>();
     const seen = new Set<string>();
@@ -201,7 +208,7 @@ export function buildTimeline(
       return { judgeId: id, index, name, link, solved: ownResult.solved, elapsed, attempts, known, solves, ...summarizeSolveTimes(times) };
     });
     timeline.sort((a, b) => (a.elapsed ?? Infinity) - (b.elapsed ?? Infinity));
-    runs.push({ comparison, profile: own.profile, size, virtual: own.virtual, peers: peers.length, problems: timeline, bySolved });
+    runs.push({ comparison, profile: own.profile, size, virtual: own.virtual, peers: peers.length, problems: timeline, bySolved, qojOriginal });
   }
   if (!runs.length) return { state: "unmatched" };
   return { state: "ready", duration, runs: runs.sort((a,b) => b.size - a.size) };

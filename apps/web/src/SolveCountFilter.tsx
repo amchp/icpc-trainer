@@ -4,19 +4,26 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { useTranslation } from "react-i18next";
 import { DropdownContent, DropdownItem, DropdownTrigger } from "./components/ui.js";
 
-export function SolveCountFilter({ run, groups, onChange }: {
+export function SolveCountFilter({ run, bySolved, selected, onChange }: {
   run: ContestRun;
-  groups: ContestRun["bySolved"];
+  bySolved: ContestRun["bySolved"];
+  selected: number[];
   onChange: (totals: number[]) => void;
 }) {
   const { t } = useTranslation("contests");
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // A solve total can occur in both original and virtual standings.
+  const options = Array.from(Map.groupBy(bySolved, group => group.total), ([total, rows]) => ({
+    total, peers: rows.reduce((sum, group) => sum + group.peers, 0)
+  })).sort((a, b) => a.total - b.total);
+  const groups = options.filter(group => selected.includes(group.total));
   const totals = groups.map(group => group.total);
   const count = groups.reduce((sum, group) => sum + group.peers, 0);
   const all = !groups.length;
   const consecutive = totals.length > 2 && totals.at(-1)! - totals[0]! === totals.length - 1;
-  const allLabel = run.comparison === "friends" ? "allFriends" : run.comparison === "qoj" ? "allEntries" : "allTeams";
+  const trigger = t(run.qojOriginal ? "filterBySolves" : "compareWith");
+  const allLabel = run.qojOriginal ? "allSolveCounts" : run.comparison === "friends" ? "allFriends" : run.comparison === "qoj" ? "allEntries" : "allTeams";
   const label = all ? t(allLabel, { count: run.peers })
     : totals.length === 1 ? t("exactSolves", { count: totals[0] })
     : t("multipleSolves", { totals: consecutive ? `${totals[0]}–${totals.at(-1)}` : totals.join(", ") });
@@ -63,12 +70,12 @@ export function SolveCountFilter({ run, groups, onChange }: {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}>
       <DropdownTrigger
-        aria-label={t("compareWith")}
+        aria-label={trigger}
         aria-description={all ? label : `${label} · ${t(run.comparison ? "entryCount" : "teamCount", { count })}`}
         aria-haspopup="menu"
         aria-expanded={open}
         className="w-full min-w-0"
-        disabled={!run.bySolved.length}
+        disabled={!options.length}
         onClick={() => setOpen(value => !value)}
       >
         <span className="min-w-0 flex-1 truncate text-left" title={label}>{compact}</span>{" "}
@@ -76,8 +83,8 @@ export function SolveCountFilter({ run, groups, onChange }: {
         <ChevronDown className="size-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
       </DropdownTrigger>
       {open && (
-        <DropdownContent align="start" role="menu" aria-label={t("compareWith")} className="w-60">
-          {[{ total: null, peers: run.peers }, ...run.bySolved].map(({ total, peers }) => {
+        <DropdownContent align="start" role="menu" aria-label={trigger} className="w-60">
+          {[{ total: null, peers: run.peers }, ...options].map(({ total, peers }) => {
             const checked = total === null ? all : totals.includes(total);
             return (
               <DropdownItem key={total ?? "all"} role="menuitemcheckbox" aria-checked={checked}

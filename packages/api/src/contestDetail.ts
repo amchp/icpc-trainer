@@ -50,6 +50,8 @@ export interface ContestRun {
   virtual: boolean;
   peers: number;
   problems: TimelineProblem[];
+  // Keep the virtual field in bySolved for Upsolving and older clients.
+  qojOriginal?: ContestRun["bySolved"];
   bySolved: Array<{
     total: number;
     peers: number;

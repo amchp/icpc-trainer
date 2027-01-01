@@ -52,3 +52,17 @@ it("aligns a completed virtual run with real virtual peers and excludes later pr
   expect(analyzeQoj(board.replace("scores=false", "scores=true"), "7", duration, [], [], []).state).toBe("unsupported");
   expect(analyzeQoj(board, "8", duration, [], [], []).state).toBe("unavailable");
 });
+
+it("separates original teams and accepts starred solves only when confirmed by the ICPC total", () => {
+  const page = board.replace('[100,30,1,0,100]', '[97,30,1,0,100]')
+    .replace('[0,0,["ghost",0,3]]', '[100,0,["ghost",0,3]],[100,0,["GHOST",0,3]]')
+    .replace('"ghost":[]', '"ghost":{"1":[100,120,1,0,100]},"GHOST":{"1":[100,120,1,0,100]}');
+  const read = (html: string) => analyzeQoj(html, "7", 9000, [{ handle: "solo", start: 1 }], [], []);
+  const timeline = read(page);
+  expect(timeline).toMatchObject({ state: "ready", runs: [{
+    peers: 2, bySolved: [{ total: 0, peers: 1 }, { total: 1, peers: 1, stats: { A: { times: [30] } } }],
+    qojOriginal: [{ total: 0, peers: 1 }, { total: 1, peers: 1, stats: { B: { times: [120] } } }]
+  }] });
+  expect(JSON.stringify(timeline)).not.toMatch(/ghost|official|removed/i);
+  expect(read(page.replace('[100,0,["peer"', '[0,0,["peer"'))).toMatchObject({ runs: [{ peers: 1 }] });
+});
