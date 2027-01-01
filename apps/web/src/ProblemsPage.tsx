@@ -36,7 +36,8 @@ export function ProblemsPage({
   const personal = usePrivateProblems();
   const lc = useLeetcodeProblems();
   const showLeetcode = !filters || filters.judgeSourceFilters.includes("leetcode");
-  const judgeError = [lc.catalog, lc.progress, lc.imports, lc.reviews].find(source => source.isError);
+  const leetcodeQueries = [lc.catalog, lc.progress, lc.imports, lc.reviews, lc.topics];
+  const judgeError = leetcodeQueries.find(source => source.isError);
   const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const { query, rows, catalog, upsolving, mutation } = useProblemSnapshot();
   const team = useProblemTeam();
@@ -108,7 +109,7 @@ export function ProblemsPage({
             onFiltersChange={onFiltersChange}
             sorting={sorting}
             onSortingChange={onSortingChange}
-            partial={!rows || (showLeetcode && (lc.catalog.isLoading || lc.progress.isLoading || lc.imports.isLoading || lc.reviews.isLoading))}
+            partial={!rows || (showLeetcode && leetcodeQueries.some(source => source.isLoading))}
             saving={mutation.isPending || lc.mutation.isPending}
             onStatusChange={(row, status) =>
               mutation.mutate({

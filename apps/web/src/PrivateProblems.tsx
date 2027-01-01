@@ -9,7 +9,7 @@ import { useLocale } from "./i18n/LocaleProvider.js";
 import { ratingClassName } from "./upsolvingProblemTableModel.js";
 import { PrivateTagField } from "./PrivateTagField.js";
 import { queryKeys, trainingStaleTime } from "./queryKeys.js";
-import type { ProblemFilters } from "./trainingFilters.js";
+import { matchesProblemTags, type ProblemFilters } from "./trainingFilters.js";
 import { trpc } from "./trpc.js";
 
 const queryKey = queryKeys.privateProblems;
@@ -213,7 +213,7 @@ export function matchesPrivate(p: PrivateProblem, f: ProblemFilters, search: str
   if (f.maxRating !== undefined && p.rating > f.maxRating) return false;
   if (!f.statusFilters.includes(p.completed ? "solved" : "upsolved")) return false;
   if (!f.judgeSourceFilters.includes("private")) return false;
-  if (f.selectedTags.length && !p.tags?.some(tag => f.selectedTags.includes(tag))) return false;
+  if (!matchesProblemTags(p.tags, f.selectedTags)) return false;
   return !search || [p.title, p.contestName, p.contest, p.link, ...(p.tags ?? [])].join(" ").toLowerCase().includes(search);
 }
 

@@ -28,7 +28,7 @@ vi.mock("./ConnectedJudgesContext.js", () => ({ useConnectedJudges: () => ({ sta
 vi.mock("./Toaster.js", () => ({ useToaster: () => ({ error: vi.fn() }) }));
 vi.mock("./useProblemSnapshot.js", () => ({ useProblemSnapshot: () => ({
   query: {}, mutation: {}, catalog: { tags: [], rows: [{
-    problemJudgeId: "10A", problemName: "Other", contestName: "Codeforces", rating: 1000, tags: [],
+    problemJudgeId: "10A", problemName: "Other", contestName: "Codeforces", rating: 1000, tags: ["math"],
     problemLink: "https://codeforces.com/contest/10/problem/A", friendSolvedCount: 0, solvePercentage: 30
   }] }
 }) }));
@@ -134,6 +134,42 @@ it("explains the contest denominator on the Spanish LeetCode page", async () => 
   } finally {
     await i18n.changeLanguage("en");
   }
+});
+
+it("searches and combines LeetCode topics and restores untagged problems on clear", async () => {
+  api.catalog.mockResolvedValue({ ...catalog, entries: [
+    { id: 4, name: "Two Sum", slug: "two-sum", rating: 900 },
+    { id: 5, name: "Climbing Stairs", slug: "climbing-stairs", rating: 1100 },
+    { id: 6, name: "New Problem", slug: "not-in-snapshot", rating: 1300 }
+  ] });
+  mount({ judges: "leetcode" });
+  await screen.findByText("New Problem");
+  fireEvent.click(screen.getByRole("button", { name: "Filter by tag" }));
+  const input = screen.getByRole("searchbox", { name: "Search tags" });
+  fireEvent.change(input, { target: { value: "DYNAMIC" } });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Dynamic Programming" }));
+  expect(screen.getByText("Climbing Stairs")).toBeVisible();
+  expect(screen.queryByText("New Problem")).toBeNull();
+  expect(screen.queryByText("Two Sum")).toBeNull();
+  fireEvent.change(input, { target: { value: "hash" } });
+  fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Hash Table" }));
+  expect(screen.getByText("Two Sum")).toBeVisible();
+  expect(screen.getByText("Climbing Stairs")).toBeVisible();
+  expect(screen.queryByText("New Problem")).toBeNull();
+  fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "All tags" }));
+  expect(screen.getByText("New Problem")).toBeVisible();
+  expect(api.catalog).toHaveBeenCalledTimes(1);
+});
+
+it("uses a shared math filter across judges and matches imported solves by slug", async () => {
+  api.imports.mockResolvedValue([{ slug: "climbing-stairs", fallbackRating: 1200 }]);
+  mount({ tags: "math" });
+  expect(await screen.findByText("Climbing Stairs")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Other/ })).toBeVisible();
+  expect(screen.queryByText("Pairs")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Filter by tag" }));
+  expect(screen.getAllByRole("menuitemcheckbox", { name: /^math$/i })).toHaveLength(1);
+  expect(screen.getByRole("menuitemcheckbox", { name: "math" })).toBeChecked();
 });
 
 it("filters by rating and link and sorts without a second catalog query", async () => {
