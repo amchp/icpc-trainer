@@ -120,9 +120,6 @@ _Avoid_: Scoreboard, App User ranking
 The single application-wide set of **Judge Users** curated for **Leaderboard** filtering. Class membership is independent of an **App User**'s Profiles and Friends.
 _Avoid_: Current Class, personal class, custom list, team
 
-**Recently solved**:
-A Home shortcut to **Weekly recap**, which opens on the latest activity for the selected team. For users who have only connected LeetCode, the shortcut opens **Problems** filtered to **Completed**. The **Completed** filter preserves the table columns, actions and sort order.
-
 **Weekly recap**:
 A timeline of team **Submissions** grouped by local calendar day. Weeks run from Monday through Sunday. The user can choose a week directly or scroll through adjacent weeks. The visible date controls the weekly totals. The selected submission stays in the detail pane while scrolling.
 
@@ -139,7 +136,7 @@ The **Problems** table counts submissions from all **Profiles** by default. Unch
 The preset in the combined **Problems** view where a user browses saved Codeforces **Problems** by difficulty and tags, then selects a random visible **Problem** for practice. It restores the 800–2400 rating range, all tags, and unsolved problems. The **Upsolving** preset restores unsolved **Problems** from **Simulated Contests** across all judges and ratings.
 _Avoid_: Problem finder, Codeforces catalog, practice picker
 
-The **Problems** view combines **Find Problems** and **Upsolving** rows with shared search, Judge, status, tag, and rating filters. A **Problem** appears once per Judge and judge problem ID; its **Upsolving** status takes precedence when both sets contain it. Manual status actions are available for both **Find Problems** and **Upsolving** rows. These statuses remain private to the **App User**, and marking a catalog problem does not make its contest simulated. The table defaults to highest Score first. The URL records an explicit order in `sort` and `direction`. Changing or resetting filters preserves that order. **Recently solved** links specify newest first and **Weak topics** practice links specify lowest rating first. Rating bounds allow blank values for no limit; edits apply on Enter or when leaving the field.
+The **Problems** view combines **Find Problems** and **Upsolving** rows with shared search, Judge, status, tag, and rating filters. A **Problem** appears once per Judge and judge problem ID; its **Upsolving** status takes precedence when both sets contain it. Manual status actions are available for both **Find Problems** and **Upsolving** rows. These statuses remain private to the **App User**, and marking a catalog problem does not make its contest simulated. The table defaults to highest Score first. The URL records an explicit order in `sort` and `direction`. Changing or resetting filters preserves that order. **Weak topics** practice links specify lowest rating first. Rating bounds allow blank values for no limit; edits apply on Enter or when leaving the field.
 
 The **Contests** view combines **Contest Finder** results and **Simulated Contests** with shared search, Judge, and participation filters. It preserves friend participation for discovery and solved-problem progress for simulated contests. `/find-problems` and `/contests` are the combined entry points. Both use ordinary URL filters such as `participation=participated` or `participation=not-participated`; Upsolving links directly to `/find-problems?participation=participated`, and Find contest links directly to `/contests?participation=not-participated`. Legacy `/upsolving`, `/contest-finder`, and `view` query parameters remain compatible with the participation filter.
 
@@ -185,7 +182,7 @@ _Avoid_: Class, problem
 An **App User**'s saved status for a **Learning Guide**.
 _Avoid_: Quiz score, reading position
 
-The authenticated home page (`/`) is an activity menu. Without a connected **Judge**, it offers **Connect a judge** and **Learn**. With at least one connected **Judge**, it offers **Find problems**, **Upsolving**, **Recently solved**, **Find contest**, **Learn**, **Add profiles**, **Add friends**, and **Connect a judge**. The shared judge-connection state controls the menu, independently of registered **Profiles** or synchronized **Submissions**. The question-mark link at the far right of the authenticated header opens this home menu directly. Skipping judge setup or successfully connecting Codeforces or QOJ returns to this dashboard.
+The authenticated home page (`/`) is a searchable menu for Practice, Contest tools, Learn, Community and Account. It shows these options while judge connections load. **Upsolving** opens **Problems** with the Participated filter. Journal and recently solved searches lead to **Weekly recap**. Community includes Profiles, Friends and Leaderboard. Account offers **Connect a judge** when no judge is connected, otherwise **Judges**. The MCP connection opens its own section in **Judges**. The question-mark link at the far right of the authenticated header opens this home menu directly. Skipping judge setup or successfully connecting Codeforces or QOJ returns to this dashboard.
 
 ## Example Dialogue
 

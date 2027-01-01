@@ -7,7 +7,7 @@ import {
   ChevronDown,
   Compass,
   Crosshair,
-  History,
+  ListRestart,
   Repeat2,
   Sparkles,
   Trophy,
@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { appPaths, isGroupActive, isPathActive, type NavGroup, type NavItem } from "./appNavigation.js";
+import { appPaths, isGroupActive, isPathActive, navDestination, type NavGroup, type NavItem } from "./appNavigation.js";
 import { DropdownContent } from "./components/ui.js";
 import { useProblemIntent } from "./useProblemIntent.js";
 import { cn } from "./lib.js";
@@ -25,7 +25,7 @@ import { cn } from "./lib.js";
 export const navIcons: Record<string, LucideIcon> = {
   [appPaths.findProblems]: Crosshair,
   [appPaths.revisits]: Repeat2,
-  [appPaths.upsolving]: History,
+  [appPaths.upsolving]: ListRestart,
   [appPaths.contestFinder]: Compass,
   [appPaths.contests]: CalendarClock,
   [appPaths.weakTopics]: ChartNoAxesColumn,
@@ -56,11 +56,13 @@ export function NavItemLink({
   const problemIntent = useProblemIntent();
   const active = isPathActive(pathname, item.activePaths);
   const Icon = navIcons[item.to];
+  const destination = navDestination(item.to);
 
   return (
     <Link
-      to={item.to}
-      {...(item.to === appPaths.findProblems && !active ? problemIntent : {})}
+      {...destination}
+      activeOptions={{ exact: true }}
+      {...(destination.to === appPaths.findProblems && !active ? problemIntent : {})}
       role={role}
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
@@ -226,7 +228,7 @@ export function NavGroupMenu({
       </button>
 
       {open ? (
-        <DropdownContent align="start" role="menu" aria-label={group.label} className="w-80 p-1.5" onKeyDown={moveFocus}>
+        <DropdownContent align="start" heightLimit="viewport" role="menu" aria-label={group.label} className="w-80 p-1.5" onKeyDown={moveFocus}>
           {group.items.map((item) => (
             <NavItemLink
               key={item.to}

@@ -361,9 +361,7 @@ const connectCodeforces = async (page: Page, config: CodeforcesE2EConfig): Promi
   await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "What would you like to do?" })).toBeVisible();
   const activities = page.getByRole("navigation", { name: "Choose your next activity" });
-  await expect(activities.getByRole("link")).toHaveCount(8);
-  await expect(activities.getByRole("link", { name: "Connect a judge", exact: true })).toHaveAttribute("href", "/connect-judges");
-  await page.goto("/judges");
+  await activities.getByRole("link", { name: "Judges", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Judges", exact: true })).toBeVisible();
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
 };

@@ -8,7 +8,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigateMock
 }));
 
-import { CommandPalette, filterPaletteEntries, useCommandPaletteShortcut, type PaletteEntry } from "./CommandPalette.js";
+import { useCommandPaletteShortcut } from "./useCommandPaletteShortcut.js";
+import { CommandPalette, filterPaletteEntries, type PaletteEntry } from "./CommandPalette.js";
 
 const entries: PaletteEntry[] = [
   { id: "a", label: "Leaderboard", group: "Community", to: "/leaderboard", keywords: "Rankings by problems solved" },
@@ -67,6 +68,16 @@ describe("CommandPalette", () => {
 
     expect(navigateMock).toHaveBeenCalledWith({ to: "/leaderboard" });
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("links MCP searches directly to setup in Judges", () => {
+    render(<Harness />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "MCP" } });
+    expect(screen.getByRole("option")).toHaveAccessibleName("MCP connection");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/judges", hash: "mcp" });
   });
 
   it("moves the active option with arrow keys and shows an empty state", () => {

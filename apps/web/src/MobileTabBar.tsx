@@ -66,7 +66,7 @@ export function MobileTabBar({
           <div
             role="dialog"
             aria-label={openGroup?.label ?? t("shell:groups.me")}
-            className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 mx-2 rounded-t-2xl border border-b-0 border-zinc-800 bg-zinc-950 p-2 shadow-[0_-16px_48px_rgba(0,0,0,0.45)]"
+            className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 mx-2 max-h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain rounded-t-2xl border border-b-0 border-zinc-800 bg-zinc-950 p-2 shadow-[0_-16px_48px_rgba(0,0,0,0.45)]"
           >
             <div aria-hidden="true" className="mx-auto mb-1.5 mt-0.5 h-1 w-9 rounded-full bg-zinc-800" />
             <p className="px-3 pb-1 pt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">

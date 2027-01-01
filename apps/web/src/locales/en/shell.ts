@@ -6,20 +6,16 @@ export const shell = {
   },
   home: {
     title: "What would you like to do?",
-    noJudgeSubtitle: "Connect a judge to sync your training, or start learning right away.",
+    placeholder: "Search tools and guides…",
+    clear: "Clear search",
     activitiesLabel: "Choose your next activity",
-    loading: "Loading your options…",
-    connectionError: "We couldn’t check your judge connections. Try again to see all your options. You can still connect a judge or learn.",
-    activities: {
-      findProblems: { title: "Find problems", description: "Find your next problem by difficulty, judge, or topic." },
-      upsolving: { title: "Upsolving", description: "Finish unsolved problems from contests your profiles have simulated." },
-      recentlySolved: { title: "Recently solved", description: "Review your latest solves and record what you learned." },
-      findContest: { title: "Find contest", description: "Discover contests you haven’t done, using your friends’ participation." },
-      learn: { title: "Learn", description: "Follow a learning guide or explore an algorithm visualization." },
-      addProfiles: { title: "Add profiles", description: "Add your own judge handles to track solved problems and upsolving progress." },
-      addFriends: { title: "Add friends", description: "Add friends’ judge handles to help you discover contests to practice." },
-      connectJudge: { title: "Connect a judge", description: "Connect Codeforces or QOJ to sync your profiles and contest history." }
-    }
+    noJudgeSubtitle: "Sync your contest history and submissions.",
+    connectJudge: "Connect a judge",
+    connectionError: "We couldn’t check your judge connections.",
+    mcp: "MCP connection",
+    mcpDescription: "Review submissions with an AI agent",
+    journalKeywords: "recently solved editorial mistakes notes completed review solves",
+    history: "Compare verdicts and solve times"
   },
   nav: {
     revisits: "Problems to revisit",
@@ -37,17 +33,17 @@ export const shell = {
     leaderboard: "Leaderboard"
   },
   navDescriptions: {
-    revisits: "Recall hard solves from your journal",
-    weakTopics: "See where you struggle and practice at your level",
-    recap: "Review team submissions and compare weekly progress",
-    findProblems: "Discover problems and continue upsolving",
-    upsolving: "Finish problems from contests you've done",
+    revisits: "Recall difficult solutions from memory",
+    weakTopics: "Practice topics you often miss",
+    recap: "Review submissions and update your journal",
+    findProblems: "Find problems by rating or topic",
+    upsolving: "Finish problems from past contests",
     contestFinder: "Find contests you haven't done",
-    contests: "Find contests and review your progress",
-    resources: "Step-by-step roadmap of core topics",
+    contests: "Browse all rounds by judge and duration",
+    resources: "Learn algorithms step by step",
     animations: "Interactive algorithm walkthroughs",
     profiles: "Manage your judge accounts",
-    friends: "People whose contests guide your picks",
+    friends: "Follow other contestants",
     leaderboard: "Rankings by problems solved"
   },
   groups: {
@@ -84,7 +80,10 @@ export const shell = {
     selectHint: "to open",
     closeHint: "to close",
     guideStep: "Guide {{step}} of {{total}}",
-    judgesDescription: "Connect Codeforces and QOJ accounts"
+    add: "add",
+    problemKeywords: "add private tags filter team score rating topic difficulty",
+    contestKeywords: "duration filter results standings",
+    judgesDescription: "Manage judge connections and imports"
   },
   preparingSession: "Preparing your session...",
   loadingAccount: "Loading your account...",

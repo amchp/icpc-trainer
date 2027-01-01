@@ -2,9 +2,9 @@ import { useUsage } from "./usage.js";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePreference } from "./UsageProvider.js";
 import { useLeetcodeStatus } from "./useLeetcode.js";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Copy, Loader2, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -15,6 +15,7 @@ import { useConnectedJudges } from "./ConnectedJudgesContext.js";
 import { localizedErrorMessage } from "./i18n/localizedMessage.js";
 import { JudgeDisplay, judgeDisplayLabels, type JudgeDisplayId } from "./JudgeDisplay.js";
 import { connectJudgeProviders } from "./connectJudgeProviders.js";
+import { cn } from "./lib.js";
 import { trpc } from "./trpc.js";
 import { useToaster } from "./Toaster.js";
 
@@ -22,6 +23,11 @@ export function AccountPage(): React.JSX.Element {
   const { t } = useTranslation("judges");
   const observe = useUsage();
   const navigate = useNavigate();
+  const highlightMcp = useRouterState({ select: state => state.location.hash === "mcp" });
+  const mcpSection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (highlightMcp) mcpSection.current?.focus({ preventScroll: true });
+  }, [highlightMcp]);
   const { connectedJudges, credentialStatus, refresh } = useConnectedJudges();
   const leetcode = useLeetcodeStatus();
   const toaster = useToaster();
@@ -162,9 +168,18 @@ export function AccountPage(): React.JSX.Element {
           </div>
         </div>
       </section>
-      <section className="flex flex-col items-start gap-4 border-t border-zinc-800 py-6 sm:flex-row sm:items-center sm:justify-between">
+      <section
+        id="mcp"
+        ref={mcpSection}
+        aria-labelledby="mcp-heading"
+        tabIndex={-1}
+        className={cn(
+          "flex scroll-mt-4 flex-col items-start gap-4 border-t border-zinc-800 py-6 sm:flex-row sm:items-center sm:justify-between",
+          highlightMcp && "rounded-xl border-transparent bg-blue-500/5 px-4 ring-1 ring-blue-400/40"
+        )}
+      >
         <div className="max-w-xl">
-          <h2 className="text-sm font-semibold text-zinc-100">{t("reviewTitle")}</h2>
+          <h2 id="mcp-heading" className="text-sm font-semibold text-zinc-100">{t("reviewTitle")}</h2>
           <p className="mt-1 text-sm text-zinc-400">{t("reviewDescription")}</p>
         </div>
         {reviewUrl === undefined ? (

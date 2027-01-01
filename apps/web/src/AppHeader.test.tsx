@@ -37,8 +37,10 @@ vi.mock("./useLeetcode.js", () => ({ useLeetcodeSync: () => ({ connected: false,
 vi.mock("./useProblemIntent.js", () => ({ useProblemIntent: () => ({}) }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ activeProps: _activeProps, children, to, ...props }: { activeProps?: unknown; children: ReactNode; to: string }) => (
-    <a href={to} {...props}>{children}</a>
+  Link: ({ activeProps: _activeProps, children, to, search, activeOptions: _activeOptions, ...props }: {
+    activeProps?: unknown; activeOptions?: unknown; children: ReactNode; to: string; search?: Record<string, string>
+  }) => (
+    <a href={search ? `${to}?${new URLSearchParams(search)}` : to} {...props}>{children}</a>
   ),
   useNavigate: () => navigateMock,
   useRouterState: ({ select }: { readonly select: (state: { readonly location: { readonly pathname: string } }) => unknown }) =>
@@ -124,6 +126,7 @@ describe("AppHeader", () => {
     const practice = screen.getByRole("menu", { name: "Practice" });
     expect(within(practice).getAllByRole("menuitem").map((item) => item.getAttribute("href"))).toEqual([
       "/find-problems",
+      "/find-problems?participation=participated",
       "/contests",
       "/revisit",
       "/weak-topics",

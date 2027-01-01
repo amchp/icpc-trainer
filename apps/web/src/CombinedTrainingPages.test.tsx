@@ -396,7 +396,7 @@ it("starts no speculative requests on a flyby and reuses previews after sustaine
   vi.useFakeTimers();
   try {
     const { rerender } = render(page(<HomePage />));
-    const problems = screen.getByRole("link", { name: "Find problems" });
+    const problems = screen.getByRole("link", { name: "Problems" });
     fireEvent.mouseEnter(problems);
     fireEvent.mouseLeave(problems);
     await act(() => vi.advanceTimersByTimeAsync(500));
@@ -425,7 +425,7 @@ it("starts only previews on press and reuses them during immediate navigation", 
   api.catalog.mockResolvedValue(catalog);
   api.preview.mockResolvedValue({ rows: overview.rows });
   const { rerender } = render(page(<HomePage />));
-  const link = screen.getByRole("link", { name: "Find problems" });
+  const link = screen.getByRole("link", { name: "Problems" });
   fireEvent.pointerDown(link, { button: 0 });
   expect(api.preview).toHaveBeenCalledWith({ limit: 50 });
   expect(api.catalog).toHaveBeenCalledWith({ limit: 50 });
@@ -446,7 +446,7 @@ it.each([false, true])("discards in-flight speculative data after sync (stale ca
     const client = mount(<HomePage />);
     const previous = stale ? { ...catalog, rows: [] } : undefined;
     if (previous) client.setQueryData(queryKeys.findProblemsOverview, previous, { updatedAt: 1 });
-    fireEvent.mouseEnter(screen.getByRole("link", { name: "Find problems" }));
+    fireEvent.mouseEnter(screen.getByRole("link", { name: "Problems" }));
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(api.catalog).toHaveBeenCalledTimes(1);
     invalidateAfterJudgeSync(client);
@@ -463,7 +463,7 @@ it("does not warm large lists when data saving is enabled or the link unmounts",
   vi.useFakeTimers();
   try {
     mount(<HomePage />);
-    const link = screen.getByRole("link", { name: "Find problems" });
+    const link = screen.getByRole("link", { name: "Problems" });
     vi.stubGlobal("navigator", { ...navigator, connection: { saveData: true } });
     fireEvent.mouseEnter(link);
     await act(() => vi.advanceTimersByTimeAsync(500));

@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, CornerDownLeft, Gavel, Search, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, Gavel, History, Plug, Search, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { appPaths, learningGuides, protectedNavGroups } from "./appNavigation.js";
+import { appPaths, learningGuides, navDestination, protectedNavGroups, type NavGroupId } from "./appNavigation.js";
+import type { ContestSearch, ProblemSearch } from "./trainingFilters.js";
 import { cn } from "./lib.js";
 import { navIcons } from "./NavGroupMenu.js";
 
@@ -13,75 +14,110 @@ export interface PaletteEntry {
   readonly group: string;
   readonly to: string;
   readonly keywords: string;
+  readonly hash?: string;
+  readonly section?: NavGroupId | "contests" | "account";
+  readonly search?: ProblemSearch | ContestSearch;
   readonly description?: string;
   readonly icon?: LucideIcon;
   /** Roadmap position, shown instead of an icon for guides. */
   readonly step?: number;
 }
 
+const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
 export const filterPaletteEntries = (entries: readonly PaletteEntry[], query: string): PaletteEntry[] => {
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) {
-    return [...entries];
-  }
+  const term = normalize(query.trim());
+  if (!term) return [...entries];
+  const tokens = term.split(/\s+/);
+  const rank = (entry: PaletteEntry) => {
+    const label = normalize(entry.label);
+    if (label === term) return 0;
+    if (label.startsWith(term)) return 1;
+    return normalize(entry.keywords).includes(term) ? 2 : 3;
+  };
   return entries.filter((entry) => {
-    const haystack = `${entry.label} ${entry.group} ${entry.keywords}`.toLowerCase();
+    const haystack = normalize(`${entry.label} ${entry.group} ${entry.keywords} ${entry.description ?? ""}`);
     return tokens.every((token) => haystack.includes(token));
-  });
+  }).sort((a, b) => rank(a) - rank(b));
 };
 
-export function useCommandPaletteShortcut(onOpen: () => void): void {
-  const onOpenRef = useRef(onOpen);
-  onOpenRef.current = onOpen;
-
-  useEffect(() => {
-    const openOnShortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        onOpenRef.current();
-      }
-    };
-    window.addEventListener("keydown", openOnShortcut);
-    return () => window.removeEventListener("keydown", openOnShortcut);
-  }, []);
-}
-
-export const isMacPlatform = (): boolean =>
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
-
-function usePaletteEntries(): readonly PaletteEntry[] {
+export function usePaletteEntries(): readonly PaletteEntry[] {
   const { t } = useTranslation("shell");
   const { t: resources } = useTranslation("resources");
 
-  return useMemo(() => [
-    ...protectedNavGroups(t).flatMap((group) => group.items.map((item) => ({
-      id: item.to,
-      label: item.label,
-      group: group.label,
-      to: item.to,
-      keywords: item.description,
-      description: item.description,
-      icon: navIcons[item.to]
-    }))),
-    ...learningGuides.map((guide, index) => ({
-      id: guide.to,
-      label: resources(guide.labelKey),
-      group: t("palette.guidesGroup"),
-      to: guide.to,
-      keywords: guide.id.replaceAll("-", " "),
-      description: t("palette.guideStep", { step: index + 1, total: learningGuides.length }),
-      step: index + 1
-    })),
-    {
-      id: appPaths.judges,
-      label: t("userMenu.judges"),
-      group: t("palette.accountGroup"),
-      to: appPaths.judges,
-      keywords: "codeforces qoj",
-      description: t("palette.judgesDescription"),
-      icon: Gavel
-    }
-  ], [resources, t]);
+  return useMemo<readonly PaletteEntry[]>(() => {
+    const aliases: Record<string, string> = {
+      [appPaths.findProblems]: t("palette.problemKeywords"),
+      [appPaths.contests]: `${t("sections.contestsLabel")} ${t("palette.contestKeywords")}`,
+      [appPaths.profiles]: t("palette.add"),
+      [appPaths.friends]: t("palette.add"),
+      [appPaths.recap]: t("home.journalKeywords")
+    };
+    return [
+      ...protectedNavGroups(t).flatMap((group) => group.items.map((item) => ({
+        id: item.to,
+        label: item.label,
+        group: group.label,
+        section: item.to === appPaths.contests ? "contests" as const : group.id,
+        ...navDestination(item.to),
+        keywords: aliases[item.to] ?? "",
+        description: item.description,
+        icon: navIcons[item.to]
+      }))),
+      {
+        id: "contest-finder",
+        label: t("nav.contestFinder"),
+        group: t("sections.contestsLabel"),
+        section: "contests",
+        to: appPaths.contests,
+        search: { participation: "not-participated" },
+        keywords: "",
+        description: t("navDescriptions.contestFinder"),
+        icon: navIcons[appPaths.contestFinder]
+      },
+      {
+        id: "contest-history",
+        label: t("sections.contests"),
+        group: t("sections.contestsLabel"),
+        section: "contests",
+        to: appPaths.contests,
+        search: { participation: "participated" },
+        keywords: "",
+        description: t("home.history"),
+        icon: History
+      },
+      ...learningGuides.map((guide, index) => ({
+        id: guide.to,
+        label: resources(guide.labelKey),
+        group: t("palette.guidesGroup"),
+        to: guide.to,
+        keywords: guide.id.replaceAll("-", " "),
+        description: t("palette.guideStep", { step: index + 1, total: learningGuides.length }),
+        step: index + 1
+      })),
+      {
+        id: appPaths.judges,
+        label: t("userMenu.judges"),
+        group: t("palette.accountGroup"),
+        section: "account",
+        to: appPaths.judges,
+        keywords: `${t("home.connectJudge")} codeforces qoj leetcode clist`,
+        description: t("palette.judgesDescription"),
+        icon: Gavel
+      },
+      {
+        id: "mcp",
+        label: t("home.mcp"),
+        group: t("palette.accountGroup"),
+        section: "account",
+        to: appPaths.judges,
+        hash: "mcp",
+        keywords: "model context protocol code review revisión de código",
+        description: t("home.mcpDescription"),
+        icon: Plug
+      }
+    ];
+  }, [resources, t]);
 }
 
 export function CommandPalette({
@@ -123,7 +159,7 @@ export function CommandPalette({
   const select = (entry: PaletteEntry | undefined) => {
     if (entry === undefined) return;
     onOpenChange(false);
-    void navigate({ to: entry.to });
+    void navigate({ to: entry.to, search: entry.search, hash: entry.hash });
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -138,7 +174,7 @@ export function CommandPalette({
     }
   };
 
-  let previousGroup: string | null = null;
+  const showGroups = query.trim() === "";
 
   return (
     <dialog
@@ -188,8 +224,7 @@ export function CommandPalette({
               </li>
             ) : null}
             {results.map((entry, index) => {
-              const showHeading = entry.group !== previousGroup;
-              previousGroup = entry.group;
+              const showHeading = showGroups && entry.group !== results[index - 1]?.group;
               const active = index === activeIndex;
               return (
                 <li key={entry.id} role="presentation">
