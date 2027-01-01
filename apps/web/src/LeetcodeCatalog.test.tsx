@@ -130,9 +130,11 @@ it("filters by rating and link and sorts without a second catalog query", async 
   expect(screen.getByText("Ordering")).toBeVisible();
   expect(screen.getByTitle("Default rating · 1200")).toBeVisible();
   expect(screen.getByRole("link", { name: /Other/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Rating,/ }));
   expect(screen.getAllByRole("link", { name: /Pairs|Trees/ })[0]).toHaveTextContent("Trees");
   fireEvent.change(screen.getByLabelText("Search problems"), { target: { value: "https://leetcode.com/problems/pairs/description/" } });
   await waitFor(() => expect(screen.queryByText("Trees")).toBeNull());
+  expect(screen.getByRole("button", { name: "Rating, sorted ascending" })).toBeVisible();
   expect(screen.getByText("Pairs")).toBeVisible();
   expect(api.catalog).toHaveBeenCalledTimes(1);
 });

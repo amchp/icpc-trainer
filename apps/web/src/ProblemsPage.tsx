@@ -1,6 +1,6 @@
 import { useLeetcodeProblems } from "./LeetcodeCatalog.js";
 import { judgeFromProvider } from "@icpc-trainer/shared";
-import type { OnChangeFn } from "@tanstack/react-table";
+import type { OnChangeFn, SortingState } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -23,9 +23,13 @@ const journalIds = (ids: number[]) => new Set(ids);
 export function ProblemsPage({
   filters,
   onFiltersChange,
+  sorting,
+  onSortingChange,
 }: {
   readonly filters?: ProblemFilters;
   readonly onFiltersChange?: OnChangeFn<ProblemFilters>;
+  readonly sorting?: SortingState;
+  readonly onSortingChange?: OnChangeFn<SortingState>;
 } = {}): React.JSX.Element {
   const { t } = useTranslation("training");
   const { hasConnectedJudge, status } = useConnectedJudges();
@@ -102,6 +106,8 @@ export function ProblemsPage({
             upsolving={upsolving?.rows ?? []}
             filters={filters}
             onFiltersChange={onFiltersChange}
+            sorting={sorting}
+            onSortingChange={onSortingChange}
             partial={!rows || (showLeetcode && (lc.catalog.isLoading || lc.progress.isLoading || lc.imports.isLoading || lc.reviews.isLoading))}
             saving={mutation.isPending || lc.mutation.isPending}
             onStatusChange={(row, status) =>

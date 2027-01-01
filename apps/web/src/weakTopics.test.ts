@@ -62,7 +62,7 @@ it("excludes untouched easy practice problems but retains attempts and timed con
   expect(report).toMatchObject({ total: 6, missed: 3, contests: 2 });
   expect(report.results[0]).toMatchObject({
     misses: [{ id: 5, hasSubmission: false }, { id: 2, hasSubmission: true }, { id: 3, hasSubmission: false }],
-    search: { maxRating: 1200, participation: "participated", defaultSort: "rating-asc" }
+    search: { maxRating: 1200, participation: "participated", sort: "rating", direction: "asc" }
   });
 });
 
@@ -103,7 +103,7 @@ it("uses only Participated problems even when participation differs within the s
   expect(report.results[0]).toMatchObject({ level: 1400 });
   expect(report.results[0]!.search).toEqual({
     tags: "dp", judges: "codeforces-contest,codeforces-gym", participation: "participated",
-    defaultSort: "rating-asc", maxRating: 1600
+    sort: "rating", direction: "asc", maxRating: 1600
   });
 });
 
