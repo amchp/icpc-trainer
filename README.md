@@ -94,6 +94,7 @@ pnpm test
 pnpm build
 pnpm perf:check
 pnpm dev
+pnpm preview:local
 pnpm dev:reset
 pnpm catalog:sync
 pnpm catalog:sync:task
@@ -101,6 +102,10 @@ pnpm test:e2e
 ```
 
 `pnpm dev` starts the server on `http://127.0.0.1:3774` and the web app on Vite's local dev URL. The backend default is `http://127.0.0.1:3773` when run directly.
+
+For an isolated preview, configure the local environment above and provide a sanitized read-only SQLite snapshot at `~/.cache/icpc-trainer/preview.sqlite`. Run `pnpm preview:local` in each worktree. It builds the server, creates or reuses the worktree's ignored `.local/preview.sqlite`, and prints the web and API URLs after checking both servers. It ignores hosted database settings and refuses saved judge credentials. If you have no snapshot, use the regular local development setup above.
+
+Use `pnpm preview:local --fresh` for a new copy in a unique directory under `.local`. This preserves earlier experiments. Vite reloads web changes. Press Ctrl+C to stop both servers and rerun the command after server changes.
 
 `pnpm catalog:sync` refreshes the shared Contest Finder catalog for all judges and imports regular Codeforces contest/problem rows. Run it from cron or your scheduler once per day so user-triggered friend submission syncs only update friend participation. Schedulers can also call `POST /internal/tasks/catalog-sync` with `Authorization: Bearer $TASK_TOKEN`.
 
